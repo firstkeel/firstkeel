@@ -1,0 +1,30 @@
+{
+  "name": "{{ project_name }}",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "master",
+  "workspaceFolder": "/workspace",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python"
+      },
+      "extensions": [
+        "ms-python.python",
+        "tamasfe.even-better-toml"
+        {%- if "Claude Code" in development_agents %},
+        "anthropic.claude-code"
+        {%- endif %}
+        {%- if "OpenAI Codex" in development_agents %},
+        "openai.chatgpt"
+        {%- endif %}
+      ]
+    }
+  },
+  // Activate the committed git hooks (.githooks/pre-push guards every push)
+  // - the one piece of per-clone setup git can't inherit from the repo.
+  // Dependencies need no such step: they are baked into the agent target in
+  // .devcontainer/Dockerfile at the exact versions in the lockfiles.
+  // The setting lands in .git/config on the bind mount, so it also covers
+  // git usage from the host.
+  "postCreateCommand": "git config core.hooksPath .githooks"
+}

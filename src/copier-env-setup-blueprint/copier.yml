@@ -1,0 +1,53 @@
+_jinja_extensions:
+    - future_package.copier_extension.CopierExtension
+
+_exclude:
+    - copier.yml
+    - future_package
+    - __pycache__
+    - '*.pyc'
+
+project_name:
+    type: str
+    help: Human-readable project name.
+    default: Paradox Specifier
+
+target_name:
+    type: str
+    help: GitHub user or organization slug (ex. `my-user-1` or `my-org-1`)
+    default: "{{ unset_if_none(slug_or_none(default_git_user)) }}"
+    validator: >-
+        {% if not is_slug(target_name) %}
+        target_name {{ SLUG_HELP }}
+        {% endif %}
+
+repo_name:
+    type: str
+    help: GitHub repository name (ex. `my-repo-1`)
+    default: "{{ unset_if_none(slug_or_none(project_name | slugify)) }}"
+    validator: >-
+        {% if not is_slug(repo_name) %}
+        repo_name {{ SLUG_HELP }}
+        {% endif %}
+
+project_description:
+    type: str
+    help: Short package description.
+    default: "A Python package."
+
+package_name:
+    type: str
+    help: Python import name (letters, digits and underscores; no Python keywords).
+    default: "{{ repo_name | replace('-', '_') }}"
+    validator: >-
+        {% if not is_package_name(package_name) %}
+        package_name must be a valid ASCII Python identifier and not a keyword.
+        {% endif %}
+
+development_agents:
+    type: str
+    choices:
+        - "Claude Code"
+        - "OpenAI Codex"
+    multiselect: true
+    default: '[Claude Code, OpenAI Codex]'

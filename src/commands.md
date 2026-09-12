@@ -1,0 +1,40 @@
+
+# Custom Extensions
+Local extensions (e.g. `p01/pack`) aren't installed packages, so they must be importable via `PYTHONPATH`, and `_jinja_extensions` is an "unsafe" feature that requires `--trust`: 
+- `PYTHONPATH=./p01 copier copy --trust ./p01 ./p01_template_output`
+
+# Copier Commands
+
+- `copier copy path/to/project/template path/to/destination`
+- `copier copy --data-file ./answers.yml ./template ./destination`
+- `PYTHONPATH=./my_template/my_extension copier copy --trust ./my_template ./my_project`
+
+## Python package template (`p01`)
+
+From the repository root, generate a project outside this playground:
+
+```sh
+PYTHONPATH="$PWD/src/project_parts/p01" copier copy --trust \
+  src/project_parts/p01 /tmp/my-python-package
+```
+
+The questionnaire asks for the project title, GitHub owner and repository,
+package description, Python import name, and development agents. The import
+name defaults to the repository name with hyphens replaced by underscores.
+
+The output includes packaging metadata, lockfiles, starter source and tests,
+quality scripts, Git hooks, GitHub workflows and ruleset definitions, editor
+settings, documentation, and the devcontainer. Follow the generated README
+for environment and publishing setup. Copier's answers are saved in
+`.copier-answers.yml`; the template's extension code stays out of the output.
+
+The scaffold is adapted from
+[python-package-blueprint](https://github.com/ka-rb0/python-package-blueprint).
+Its local PyPI simulation is replaced by `scripts/check_build`, which installs
+and exercises a wheel without requiring another Compose service.
+
+Run the template's rendering regression tests with:
+
+```sh
+pytest tests/test_p01_template.py
+```

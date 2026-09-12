@@ -1,0 +1,76 @@
+# {{ project_name }}
+
+{{ project_description }}
+
+[Repository](https://github.com/{{ target_name }}/{{ repo_name }})
+
+## Missing Steps
+- Create a GitHub Personal Access Token (PAT) for the `gh` package used by AI agents. 
+    1. CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
+        - The **only** value that **can't be controlled** by the above URL is the **PAT's access level**.
+    2. On your **browser**:
+        1. Inside the **Repository access** section, SELECT **Only selected repositories**
+        2. On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
+        3. DELETE these instructions from the **description** field
+        4. CLICK the **Generate token** button
+
+## Getting started
+
+1. Initialize the generated project with `git init` if needed.
+2. Copy `.devcontainer/.env.example` to `.devcontainer/.env` and set the data paths.
+3. Open the project in its devcontainer.
+4. Run `uv sync --locked` to install the package and `scripts/test` to verify it.
+
+For development outside the container, install Python 3.14+, uv and Node 26,
+then run `uv sync --locked` and `npm ci`.
+
+## Development
+
+The package lives in `src/{{ package_name }}/`. Replace the starter greeting
+and validation examples and their tests as your package grows. The logging
+configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`.
+
+<!-- prettier-ignore -->
+| Command | Purpose |
+| --- | --- |
+| `uv run {{ repo_name }} greet Ada` | Run the starter CLI |
+| `scripts/lint` | Check Python, typing, spelling, formatting and workflows |
+| `scripts/fix` | Apply automatic fixes |
+| `scripts/test` | Run tests with 100% coverage required |
+| `scripts/test --offline` | Exclude tests marked `online` |
+| `scripts/audit` | Audit dependencies and workflows with network access |
+| `uv build` | Build the sdist and wheel |
+| `scripts/check_build` | Build and test an installed wheel |
+
+Commit both lockfiles. After editing dependencies, run `uv lock` or
+`npm install --package-lock-only` and commit the updated lockfile.
+
+## Releases and repository setup
+
+Versions come from Git tags, with `0.0.0` used before Git metadata exists.
+Create version tags such as `v0.1.0` on commits that have passed CI.
+
+Before publishing a GitHub Release, configure a PyPI Trusted Publisher for
+`{{ target_name }}/{{ repo_name }}`, workflow `publish.yml`, environment
+`production`. Create that GitHub environment and its protection rules. The
+publish workflow builds and uploads the release to PyPI.
+
+The files in `.github/rulesets/` are definitions to import in GitHub settings;
+committing them does not activate branch or tag protection. Enable private
+vulnerability reporting in repository settings. CodeQL requires a public
+repository or the appropriate GitHub security plan; see its workflow comments.
+
+## Agent GitHub access
+
+If your development agents need GitHub access, create a fine-grained token
+using [this prefilled form]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}).
+Choose **Only selected repositories**, select
+`{{ target_name }}/{{ repo_name }}`, remove the setup instructions from the
+form's description, and generate the token. Put it in the variable documented
+in `.devcontainer/.env.example`. Keep `.env` untracked.
+
+## License
+
+MIT; see [LICENSE](LICENSE). This scaffold includes code from
+[python-package-blueprint](https://github.com/ka-rb0/python-package-blueprint);
+its original copyright notice is retained in LICENSE.

@@ -1,0 +1,39 @@
+import keyword
+import re
+
+
+def is_package_name(value: object) -> bool:
+    """Accept a single ASCII Python import name, excluding reserved keywords."""
+    return (
+        isinstance(value, str)
+        and value.isascii()
+        and value.isidentifier()
+        and not keyword.iskeyword(value)
+    )
+
+# Single source of truth for the slug shape. `copier.yml` validators and the
+# default-suggesting helpers below both go through here, so they cannot drift.
+_SLUG = re.compile(r"^[a-z][a-z0-9\-]+$")
+
+SLUG_HELP = (
+    "must start with a letter, followed one or more letters, digits or dashes all lowercase."
+)
+
+
+def is_slug(value: object) -> bool:
+    """Whether a value is a valid slug. Never raises, whatever it is handed."""
+    return isinstance(value, str) and bool(_SLUG.search(value))
+
+
+def slug_or_none(value: object) -> str | None:
+    """
+    Pass a value through only if it is a valid slug.
+
+    Copier validates the rendered `default` of a question and aborts the whole
+    run when it fails, so a helper must never suggest a value it would reject.
+    Returning None lets `copier.yml` render `UNSET` and prompt instead.
+
+    Returns:
+        str | None: The value if it is a valid slug, otherwise None.
+    """
+    return value if is_slug(value) else None

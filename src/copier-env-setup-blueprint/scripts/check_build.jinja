@@ -1,0 +1,9 @@
+#!/bin/sh
+# Verify the built wheel without importing the working tree through PYTHONPATH.
+set -eu
+cd "$(dirname -- "$0")/.."
+build_dir=$(mktemp -d)
+trap 'rm -rf "$build_dir"' EXIT HUP INT TERM
+uv build --out-dir "$build_dir"
+env -u PYTHONPATH uv run --isolated --no-project --with "$build_dir"/*.whl -- \
+  {{ repo_name }} greet "build-test"
