@@ -1,0 +1,22 @@
+{
+    "Mermaid Tree View": {
+        "prefix": "mtree",
+        "body": [
+            "```mermaid",
+            "---",
+            "config:",
+            "    treeView:",
+            "        showIcons: true",
+            "    themeVariables:",
+            "        treeView:",
+            "            labelColor: '#BBBEBF'",
+            "            lineColor: '#BBBEBF'",
+            "---",
+            "treeView-beta",
+            "    ${1:root/}",
+            "        ${2:file.txt}",
+            "```"
+        ],
+        "description": "Insert a Mermaid treeView diagram with dark-theme label color"
+    }
+}

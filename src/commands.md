@@ -1,7 +1,7 @@
 
 # Custom Extensions
 Local extensions (e.g. `p01/pack`) aren't installed packages, so they must be importable via `PYTHONPATH`, and `_jinja_extensions` is an "unsafe" feature that requires `--trust`: 
-- `PYTHONPATH=./p01 copier copy --trust ./p01 ./p01_template_output`
+- `PYTHONPATH=./copier-env-setup-blueprint copier copy --trust ./copier-env-setup-blueprint ./copier-env-setup-blueprint_template_output`
 
 # Copier Commands
 
