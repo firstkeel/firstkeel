@@ -51,3 +51,14 @@ development_agents:
         - "OpenAI Codex"
     multiselect: true
     default: '[Claude Code, OpenAI Codex]'
+
+docker_image_lock:
+    type: str
+    help: >-
+        How should the devcontainer Dockerfile lock its base images
+        (python, node, uv)?
+    choices:
+        "No locking - always use the newest image (python:slim)": latest
+        "Lock version - pin the version tag (python:3.14-slim)": version
+        "Lock version and digest - exact image (python:3.14-slim@sha256:...)": digest
+    default: digest

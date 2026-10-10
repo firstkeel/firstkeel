@@ -1,27 +1,52 @@
+{#- image(name, latest, tag, digest) renders the image reference for the
+    docker_image_lock answer: "latest" -> name:latest, "version" -> name:tag,
+    "digest" -> name:tag@sha256:digest. -#}
+{%- macro image(name, latest, tag, digest) -%}
+{{ name }}:{{ latest if docker_image_lock == "latest" else tag }}
+{%- if docker_image_lock == "digest" %}@sha256:{{ digest }}{% endif %}
+{%- endmacro -%}
 # syntax=docker/dockerfile:1
 
 # uv installs the locked dependencies below. A named stage rather than a
 # direct COPY --from=<image>: Dependabot only bumps FROM lines.
-FROM ghcr.io/astral-sh/uv:0.12.5@sha256:e85be844203885286c60ffad8a858d48afb6c5a5c237ca0e67f12e74b8f174b1 AS uv
+FROM {{ image("ghcr.io/astral-sh/uv", "latest", "0.12.5", "e85be844203885286c60ffad8a858d48afb6c5a5c237ca0e67f12e74b8f174b1") }} AS uv
 
-# Node.js comes from the official image - digest-pinned and Dependabot-bumped
+{% if docker_image_lock == "latest" -%}
+# Node.js comes from the official image, floating on the current release like
+# the other base images. Both node:slim and python:slim track the newest Debian
+# stable release, so the copied binary finds matching shared libraries. Keep
+# engines.node in package.json on the same major when Node releases a new one.
+{%- else -%}
+# Node.js comes from the official image - {% if docker_image_lock == "digest" %}digest-pinned and {% endif %}Dependabot-bumped
 # like the other base images. The Debian release (trixie) matches the Python
 # image, so the copied binary finds matching shared libraries. The major must
 # match engines.node in package.json; tests/test_node_version_consistency.py
 # enforces that.
-FROM node:26-slim@sha256:4ebb5ace66f15a24c14c492e01a8beeed4fddf970a856109f5126e703e5fe503 AS node
+{%- endif %}
+FROM {{ image("node", "slim", "26-slim", "4ebb5ace66f15a24c14c492e01a8beeed4fddf970a856109f5126e703e5fe503") }} AS node
 
+{% if docker_image_lock == "latest" -%}
+# The newest Python release. requires-python in pyproject.toml must still
+# allow it, so a new Python line can break the build until you update it.
+{%- else -%}
 # Pinned to the same Python line as requires-python in pyproject.toml;
-# Dependabot bumps both tags and digests (see .github/dependabot.yml).
-FROM python:3.14-slim@sha256:ce40764625a4ff50df3548277632e7f96c4e77fe75fa848aae9885476e7df5a4 AS base
+# Dependabot bumps {% if docker_image_lock == "digest" %}both tags and digests{% else %}the tags{% endif %} (see .github/dependabot.yml).
+{%- endif %}
+FROM {{ image("python", "slim", "3.14-slim", "ce40764625a4ff50df3548277632e7f96c4e77fe75fa848aae9885476e7df5a4") }} AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
+{% if docker_image_lock == "digest" -%}
 # Deliberately no `apt-get full-upgrade` here: the digest above is the single
 # source of this image's package versions, so builds stay reproducible.
 # Debian security patches arrive as Dependabot digest bumps (upstream rebuilds
 # the Python images on base-image updates) instead of drifting in unpinned at
 # build time - merge those weekly PRs promptly.
+{%- else -%}
+# The base images above are not digest-locked, so every build pulls the newest
+# image published under each tag, including upstream Debian security rebuilds.
+# Builds are not byte-for-byte reproducible as a result.
+{%- endif %}
 
 # Install the runtime Python packages ([project.dependencies], which
 # --no-default-groups narrows the sync to) at the exact versions in uv.lock
