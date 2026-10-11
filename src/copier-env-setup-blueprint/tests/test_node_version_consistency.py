@@ -23,8 +23,6 @@ def test_node_major_version_matches_dockerfile() -> None:
     if re.search(r"^FROM node:slim AS node$", dockerfile, re.MULTILINE):
         pytest.skip("node base image floats on node:slim; no major to compare")
     match = re.search(r"FROM node:(\d+)-slim(?:@sha256:\w+)? AS node", dockerfile)
-    assert match is not None, (
-        "couldn't find the node base image in the Dockerfile"
-    )
+    assert match is not None, "couldn't find the node base image in the Dockerfile"
 
     assert match.group(1) == engines_major

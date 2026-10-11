@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "src/project_parts/p01"
+TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 
 
 def render(destination: Path, *answers: str) -> subprocess.CompletedProcess[str]:
@@ -77,9 +77,73 @@ def test_rendered_package_contracts(tmp_path: Path, agents: list[str]) -> None:
     assert os.access(tmp_path / ".githooks/pre-push", os.X_OK)
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["package_name"] == "custom_package"
+    assert answers["python_package"] is True
     assert not (tmp_path / "future_package").exists()
     assert not (tmp_path / "copier.yml").exists()
     assert not list(tmp_path.rglob("*.jinja"))
+
+
+def test_rendered_application_contracts(tmp_path: Path) -> None:
+    result = render(tmp_path, "python_package=false")
+    assert result.returncode == 0, result.stderr
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    lock = tomllib.loads((tmp_path / "uv.lock").read_text())
+    # No build system: uv installs the dependencies, never the project itself.
+    assert "build-system" not in project
+    assert "scripts" not in project["project"]
+    assert "release" not in project["dependency-groups"]
+    assert project["project"]["version"] == "0.0.0"
+    assert project["project"]["requires-python"] == "==3.14.*"
+    assert "hatch" not in project["tool"]
+    (own,) = (p for p in lock["package"] if p["name"] == "sample-project")
+    assert own["source"] == {"virtual": "."}
+    assert not any(p["name"] == "twine" for p in lock["package"])
+    for packaging_only in (
+        ".github/workflows/publish.yml",
+        "scripts/check_build",
+        "src/sample_project/py.typed",
+    ):
+        assert not (tmp_path / packaging_only).exists(), packaging_only
+    ci = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())
+    assert set(ci["jobs"]) == {"lint", "test"}
+    init = (tmp_path / "src/sample_project/__init__.py").read_text()
+    assert "importlib.metadata" not in init
+    for path in (tmp_path / "src").rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["python_package"] is False
+    assert not (tmp_path / "_partials").exists()
+    assert not list(tmp_path.rglob("*.jinja"))
+
+
+@pytest.mark.parametrize("python_package", [True, False])
+def test_lockfile_matches_pyproject(tmp_path: Path, python_package: bool) -> None:
+    # Each project type ships its own pyproject.toml/uv.lock pair. This catches
+    # a dependency edit in one template that was never re-locked - the
+    # generated project's `uv sync --locked` would otherwise be the first to
+    # notice.
+    result = render(tmp_path, f"python_package={str(python_package).lower()}")
+    assert result.returncode == 0, result.stderr
+    check = subprocess.run(
+        ["uv", "lock", "--check", "--offline"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert check.returncode == 0, check.stderr
+
+
+def test_tool_config_is_shared_between_project_types(tmp_path: Path) -> None:
+    package, application = tmp_path / "package", tmp_path / "application"
+    assert render(package).returncode == 0
+    assert render(application, "python_package=false").returncode == 0
+    package_tools = tomllib.loads((package / "pyproject.toml").read_text())["tool"]
+    application_tools = tomllib.loads((application / "pyproject.toml").read_text())[
+        "tool"
+    ]
+    package_tools.pop("hatch")
+    assert package_tools == application_tools
 
 
 @pytest.mark.parametrize("name", ["class", "bad-name", "9package", "foo/bar"])

@@ -88,6 +88,7 @@ jobs:
         run: uv sync --locked
       - name: pytest
         run: uv run pytest --cov
+{%- if python_package %}
 
   # The lint/test jobs run against the *installed* project (`uv sync`
   # installs it in editable mode); this job separately proves the built
@@ -113,3 +114,4 @@ jobs:
         run: |
           uv run --isolated --no-project --with dist/*.whl -- \
             {{ repo_name }} greet "CI"
+{%- endif %}

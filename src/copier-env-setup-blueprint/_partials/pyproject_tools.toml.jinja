@@ -1,96 +1,3 @@
-[build-system]
-requires = ["hatchling", "hatch-vcs"]
-build-backend = "hatchling.build"
-
-[project]
-name = "{{ repo_name }}"
-# Derived from git tags at build time (see [tool.hatch.version] below) -
-# nothing to hand-bump, nothing that can drift out of sync with a release.
-dynamic = ["version"]
-description = {{ project_description | tojson }}
-readme = "README.md"
-requires-python = ">=3.14"
-license = "MIT"  # PEP 639 license expression
-license-files = ["LICENSE"]
-classifiers = [
-  "Programming Language :: Python :: 3.14",
-  "Typing :: Typed",  # src/{{ package_name }}/py.typed ships type info - PEP 561
-  "Development Status :: 4 - Beta",
-]
-# What the package itself needs at run time. Standards-level metadata
-# (PEP 621) rather than a dependency group, so every tool that reads PEP 621
-# metadata - SBOM generators, dependency scanners - sees the runtime
-# requirements too. Exact versions are pinned in uv.lock (kept current by
-# Dependabot); these are floors. Install without the dev tooling:
-# `uv sync --no-default-groups`.
-dependencies = [
-  "pydantic[email]>=2.13.4",
-]
-authors = [
-  { name = "{{ target_name }}" }
-]
-
-[project.scripts]
-{{ repo_name }} = "{{ package_name }}.cli:main"
-
-[dependency-groups]
-# Development-only dependencies (PEP 735) - runtime requirements live in
-# [project.dependencies] above. Exact versions are pinned in uv.lock, same as
-# above. Install with `uv sync` (runtime + all dev tools) or
-# `uv sync --only-group <name>` (that group alone). The devcontainer base
-# images already ship the dev tools.
-lint = [
-  "codespell>=2.4.2",
-  "ruff>=0.16.0",
-  # pip-audit checks the locked python packages against known-CVE databases
-  "pip-audit>=2.9.0",
-  # zizmor lints the GitHub Actions workflows for security footguns
-  "zizmor>=1.28.0",
-]
-release = [
-  # twine supports manual uploads to a package index.
-  "twine>=6.2.0",
-]
-dev = [
-  { include-group = "lint" },
-  { include-group = "release" },
-  "hypothesis>=6.165.2",
-  "mypy>=2.2.0",
-  "pytest>=9.1.1",
-  "pytest-cov>=7.0.0",
-  "pyyaml>=6.0.3",
-  "types-pyyaml>=6.0.12",
-]
-
-[project.urls]
-Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"
-
-[tool.hatch.version]
-source = "vcs"
-
-# Allow installation before the generated project has its first git commit.
-[tool.hatch.version.raw-options]
-fallback_version = "0.0.0"
-
-[tool.hatch.build.targets.wheel]
-# Map the distribution name to its Python import package explicitly.
-packages = ["src/{{ package_name }}"]
-
-[tool.hatch.build.targets.sdist]
-# An explicit allowlist rather than an exclude list. Hatchling's default
-# sdist selection is "everything git-tracks" - fine for reproducibility, but
-# it drags in devcontainer/CI/lint tooling that a downstream build or
-# `pip download --no-binary` has no use for and that only grows over time as
-# an exclude list would need to keep chasing. Only what's needed to build the
-# wheel and satisfy [project] metadata belongs here: the source, and
-# README.md/LICENSE because `readme` and `license-files` above point at them
-# (hatchling needs them present to reproduce that metadata from the sdist).
-include = [
-  "src/{{ package_name }}",
-  "README.md",
-  "LICENSE",
-]
-
 [tool.codespell]
 # single source of truth for the skip list - run as plain `codespell .`
 # (lockfiles are machine-generated: hashes and package names trip the checker)
@@ -147,9 +54,10 @@ ignore = [
 "tests/*" = ["S"]
 
 [tool.mypy]
-# Run as plain `mypy` after `uv sync` (needs the project package and pytest
-# importable). No python_version: mypy uses the running interpreter, which
-# requires-python pins to the same line - one source of truth.
+# Run as plain `mypy` after `uv sync` (needs the dependencies and pytest
+# importable; the code under src/ resolves through mypy_path below). No
+# python_version: mypy uses the running interpreter, which requires-python
+# pins to the same line - one source of truth.
 files = ["src", "tests"]
 mypy_path = "src"  # so `{{ package_name }}.*` imports resolve without PYTHONPATH (CI)
 strict = true

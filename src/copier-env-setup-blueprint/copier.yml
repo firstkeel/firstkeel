@@ -4,6 +4,8 @@ _jinja_extensions:
 _exclude:
     - copier.yml
     - future_package
+    # Jinja partials pulled in with {% include %} - never output on their own.
+    - _partials
     - __pycache__
     - '*.pyc'
 
@@ -30,10 +32,18 @@ repo_name:
         repo_name {{ SLUG_HELP }}
         {% endif %}
 
+python_package:
+    type: bool
+    help: >-
+        Is this a distributable Python package (built into a wheel and published
+        to PyPI)? Answer no for an application, service or anything else that is
+        only ever run from its own repository.
+    default: true
+
 project_description:
     type: str
-    help: Short package description.
-    default: "A Python package."
+    help: Short project description.
+    default: "{{ 'A Python package.' if python_package else 'A Python project.' }}"
 
 package_name:
     type: str

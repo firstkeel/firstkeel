@@ -4,7 +4,7 @@ Logging setup - one text format for humans, one JSON format for pipelines.
 `configure_logging` reads LOG_LEVEL and LOG_FORMAT (the env vars
 .devcontainer/docker-compose.yml already sets) and points the root logger at
 stderr. Nothing here writes to stdout: that stream belongs to whatever the
-command actually outputs, so `{{ repo_name }} greet Ada` stays pipeable.
+command actually outputs, so `{{ repo_name if python_package else "python -m " ~ package_name ~ ".cli" }} greet Ada` stays pipeable.
 """
 
 import json

@@ -21,32 +21,43 @@
     - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your GitHub Personal Access Token (PAT).
     - Update the data paths (Optional).
 3. Open the project in its devcontainer.
-4. Run `uv sync --locked` to install the package and `scripts/test` to verify it.
+4. Run `uv sync --locked` to install the {{ 'package' if python_package else 'dependencies' }} and `scripts/test` to verify it.
 
 For development outside the container, install Python 3.14+, uv and Node 26,
 then run `uv sync --locked` and `npm ci`.
 
 ## Development
 
+{% if python_package -%}
 The package lives in `src/{{ package_name }}/`. Replace the starter greeting
-and validation examples and their tests as your package grows. The logging
+and validation examples and their tests as your package grows.
+{%- else -%}
+The code lives in `src/{{ package_name }}/`. This is not a distributable
+package: `pyproject.toml` has no build system, so uv installs only the
+dependencies and the code is imported from `src/` (the devcontainer and
+pytest both put it on the path). Replace the starter greeting and validation
+examples and their tests as your project grows.
+{%- endif %} The logging
 configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`.
 
 <!-- prettier-ignore -->
 | Command | Purpose |
 | --- | --- |
-| `uv run {{ repo_name }} greet Ada` | Run the starter CLI |
+{% if python_package %}| `uv run {{ repo_name }} greet Ada` | Run the starter CLI |{% else %}| `uv run python -m {{ package_name }}.cli greet Ada` | Run the starter CLI |{% endif %}
 | `scripts/lint` | Check Python, typing, spelling, formatting and workflows |
 | `scripts/fix` | Apply automatic fixes |
 | `scripts/test` | Run tests with 100% coverage required |
 | `scripts/test --offline` | Exclude tests marked `online` |
 | `scripts/audit` | Audit dependencies and workflows with network access |
+{%- if python_package %}
 | `uv build` | Build the sdist and wheel |
 | `scripts/check_build` | Build and test an installed wheel |
+{%- endif %}
 
 Commit both lockfiles. After editing dependencies, run `uv lock` or
 `npm install --package-lock-only` and commit the updated lockfile.
 
+{% if python_package -%}
 ## Releases and repository setup
 
 Versions come from Git tags, with `0.0.0` used before Git metadata exists.
@@ -56,6 +67,13 @@ Before publishing a GitHub Release, configure a PyPI Trusted Publisher for
 `{{ target_name }}/{{ repo_name }}`, workflow `publish.yml`, environment
 `production`. Create that GitHub environment and its protection rules. The
 publish workflow builds and uploads the release to PyPI.
+{%- else -%}
+## Repository setup
+
+The `version` in `pyproject.toml` is a fixed `0.0.0` placeholder - nothing is
+built or published from it. Track releases with Git tags such as `v0.1.0` on
+commits that have passed CI.
+{%- endif %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
 committing them does not activate branch or tag protection. Enable private

@@ -1,0 +1,54 @@
+[project]
+# Not a distributable package - no [build-system], so uv installs only the
+# dependencies, never the project itself (uv.lock records it as a virtual
+# project). The table records project metadata (the Python version
+# convention, machine-readable) for tools that read it.
+name = "{{ repo_name }}"
+# A placeholder, only here so tools and linters stop flagging the missing key.
+# The project's real version lives in GitHub.
+version = "0.0.0"
+description = {{ project_description | tojson }}
+# Pinned to one Python line, unlike a package's open-ended floor: an
+# application runs on exactly one interpreter - the devcontainer's base image
+# - so this states which, rather than promising compatibility with releases
+# nobody has run it on.
+requires-python = "==3.14.*"
+license = "MIT"  # PEP 639 license expression
+license-files = ["LICENSE"]
+# What the application itself needs at run time. Standards-level metadata
+# (PEP 621) rather than a dependency group, so every tool that reads PEP 621
+# metadata - SBOM generators, dependency scanners - sees the runtime
+# requirements too. Exact versions are pinned in uv.lock (kept current by
+# Dependabot); these are floors. Install without the dev tooling:
+# `uv sync --no-default-groups`.
+dependencies = [
+  "pydantic[email]>=2.13.4",
+]
+
+[dependency-groups]
+# Development-only dependencies (PEP 735) - runtime requirements live in
+# [project.dependencies] above. Exact versions are pinned in uv.lock, same as
+# above. Install with `uv sync` (runtime + all dev tools) or
+# `uv sync --only-group <name>` (that group alone). The devcontainer base
+# images already ship the dev tools.
+lint = [
+  "codespell>=2.4.2",
+  "ruff>=0.16.0",
+  # pip-audit checks the locked python packages against known-CVE databases
+  "pip-audit>=2.9.0",
+  # zizmor lints the GitHub Actions workflows for security footguns
+  "zizmor>=1.28.0",
+]
+dev = [
+  { include-group = "lint" },
+  "hypothesis>=6.165.2",
+  "mypy>=2.2.0",
+  "pytest>=9.1.1",
+  "pytest-cov>=7.0.0",
+  "pyyaml>=6.0.3",
+  "types-pyyaml>=6.0.12",
+]
+
+{# Lint, type-check and test configuration - identical for packages and
+   applications, so it lives in one place. -#}
+{% include "_partials/pyproject_tools.toml.jinja" -%}

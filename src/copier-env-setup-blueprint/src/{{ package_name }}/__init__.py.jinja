@@ -3,12 +3,15 @@ Example package: the sample code this blueprint ships with.
 
 Delete this package (and its tests/) once you have real code to replace it
 with - it exists to prove the toolchain works end to end and to show the
-project layout a package built from this blueprint is expected to follow.
+project layout a {{ "package" if python_package else "project" }} built from this blueprint is expected to follow.
 """
+{%- if python_package %}
 
 from importlib.metadata import PackageNotFoundError, version
+{%- endif %}
 
 from {{ package_name }}.core import Person, greet, is_person, parse_person
+{%- if python_package %}
 
 try:
     __version__ = version("{{ repo_name }}")
@@ -16,3 +19,7 @@ except PackageNotFoundError:  # pragma: no cover - only if the package isn't ins
     __version__ = "0.0.0"
 
 __all__ = ["Person", "__version__", "greet", "is_person", "parse_person"]
+{%- else %}
+
+__all__ = ["Person", "greet", "is_person", "parse_person"]
+{%- endif %}
