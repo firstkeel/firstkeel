@@ -7,20 +7,20 @@
 ## Missing Steps
 
 - Create a GitHub Personal Access Token (PAT) for the `gh` package used by AI agents.
-    1. CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
-        - The **only** value that **can't be controlled** by the above URL is the **PAT's access level**.
-    2. On your **browser**:
-        1. Inside the **Repository access** section, SELECT **Only selected repositories**
-        2. On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
-        3. DELETE these instructions from the **description** field
-        4. CLICK the **Generate token** button
+  1. CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
+     - The **only** value that **can't be controlled** by the above URL is the **PAT's access level**.
+  2. On your **browser**:
+     1. Inside the **Repository access** section, SELECT **Only selected repositories**
+     2. On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
+     3. DELETE these instructions from the **description** field
+     4. CLICK the **Generate token** button
 
 ## Getting started
 
 1. Initialize the generated project with `git init` if needed.
 2. Copy `.devcontainer/.env.example` to `.devcontainer/.env`.
-    - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your GitHub Personal Access Token (PAT).
-    - Update the data paths (Optional).
+   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your GitHub Personal Access Token (PAT).
+   - Update the data paths (Optional).
 3. Open the project in its devcontainer.
 4. Run `uv sync --locked` to install the {{ 'package' if python_package else 'dependencies' }} and `scripts/test` to verify it.
 

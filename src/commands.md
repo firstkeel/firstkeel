@@ -9,6 +9,7 @@ Local extensions (e.g. `p01/pack`) aren't installed packages, so they must be im
 ## For hands-on testing
 
 - `PYTHONPATH=./copier-env-setup-blueprint copier copy --trust ./copier-env-setup-blueprint $DATA_PATH/quick_test`
+  - `PYTHONPATH=./copier-env-setup-blueprint copier recopy --trust $DATA_PATH/quick_test --overwrite --skip-answered`
 
 ## Copier Commands
 
