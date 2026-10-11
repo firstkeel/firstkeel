@@ -61,7 +61,7 @@ treeView-beta
         Dockerfile
 ```
 
-# Example Mermaid Tree View
+## Example Mermaid Tree View
 
 ```mermaid
 ---
@@ -80,4 +80,3 @@ treeView-beta
     Dockerfile
     package.json
 ```
-

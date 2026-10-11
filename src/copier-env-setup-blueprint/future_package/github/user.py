@@ -13,7 +13,7 @@ def _capture(*command: str) -> str | None:
     """Run a command, returning its stripped stdout, or None if it failed."""
     try:
         result = subprocess.run(command, capture_output=True, text=True, check=True)
-    except (subprocess.CalledProcessError, FileNotFoundError):
+    except subprocess.CalledProcessError, FileNotFoundError:
         return None
     return result.stdout.strip() or None
 
@@ -52,7 +52,12 @@ def get_default_username() -> str | None:
     Returns:
         str | None: The GitHub username, or None if no source knows it.
     """
-    for source in (_from_gh_cli, _from_noreply_email, _from_remote_url, _from_git_config):
+    for source in (
+        _from_gh_cli,
+        _from_noreply_email,
+        _from_remote_url,
+        _from_git_config,
+    ):
         username = source()
         if username:
             return username

@@ -33,7 +33,7 @@ services:
     environment:
       # No "${PYTHONPATH}:" prefix: an empty leading entry would put the
       # current working directory on sys.path.
-      PYTHONPATH: /workspace/src;/workspace/src/project_parts/p01  # The second path is a temp solution
+      PYTHONPATH: /workspace/src;/workspace/src/project_parts/p01 # The second path is a temp solution
       # Don't write .pyc files (__pycache__ directories).
       PYTHONDONTWRITEBYTECODE: 1
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

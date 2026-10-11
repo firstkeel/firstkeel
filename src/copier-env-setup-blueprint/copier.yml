@@ -1,74 +1,74 @@
 _jinja_extensions:
-    - future_package.copier_extension.CopierExtension
+  - future_package.copier_extension.CopierExtension
 
 _exclude:
-    - copier.yml
-    - future_package
-    # Jinja partials pulled in with {% include %} - never output on their own.
-    - _partials
-    - __pycache__
-    - '*.pyc'
+  - copier.yml
+  - future_package
+  # Jinja partials pulled in with {% include %} - never output on their own.
+  - _partials
+  - __pycache__
+  - "*.pyc"
 
 project_name:
-    type: str
-    help: Human-readable project name.
-    default: Paradox Specifier
+  type: str
+  help: Human-readable project name.
+  default: Paradox Specifier
 
 target_name:
-    type: str
-    help: GitHub user or organization slug (ex. `my-user-1` or `my-org-1`)
-    default: "{{ unset_if_none(slug_or_none(default_git_user)) }}"
-    validator: >-
-        {% if not is_slug(target_name) %}
-        target_name {{ SLUG_HELP }}
-        {% endif %}
+  type: str
+  help: GitHub user or organization slug (ex. `my-user-1` or `my-org-1`)
+  default: "{{ unset_if_none(slug_or_none(default_git_user)) }}"
+  validator: >-
+    {% if not is_slug(target_name) %}
+    target_name {{ SLUG_HELP }}
+    {% endif %}
 
 repo_name:
-    type: str
-    help: GitHub repository name (ex. `my-repo-1`)
-    default: "{{ unset_if_none(slug_or_none(project_name | slugify)) }}"
-    validator: >-
-        {% if not is_slug(repo_name) %}
-        repo_name {{ SLUG_HELP }}
-        {% endif %}
+  type: str
+  help: GitHub repository name (ex. `my-repo-1`)
+  default: "{{ unset_if_none(slug_or_none(project_name | slugify)) }}"
+  validator: >-
+    {% if not is_slug(repo_name) %}
+    repo_name {{ SLUG_HELP }}
+    {% endif %}
 
 python_package:
-    type: bool
-    help: >-
-        Is this a distributable Python package (built into a wheel and published
-        to PyPI)? Answer no for an application, service or anything else that is
-        only ever run from its own repository.
-    default: true
+  type: bool
+  help: >-
+    Is this a distributable Python package (built into a wheel and published
+    to PyPI)? Answer no for an application, service or anything else that is
+    only ever run from its own repository.
+  default: true
 
 project_description:
-    type: str
-    help: Short project description.
-    default: "{{ 'A Python package.' if python_package else 'A Python project.' }}"
+  type: str
+  help: Short project description.
+  default: "{{ 'A Python package.' if python_package else 'A Python project.' }}"
 
 package_name:
-    type: str
-    help: Python import name (letters, digits and underscores; no Python keywords).
-    default: "{{ repo_name | replace('-', '_') }}"
-    validator: >-
-        {% if not is_package_name(package_name) %}
-        package_name must be a valid ASCII Python identifier and not a keyword.
-        {% endif %}
+  type: str
+  help: Python import name (letters, digits and underscores; no Python keywords).
+  default: "{{ repo_name | replace('-', '_') }}"
+  validator: >-
+    {% if not is_package_name(package_name) %}
+    package_name must be a valid ASCII Python identifier and not a keyword.
+    {% endif %}
 
 development_agents:
-    type: str
-    choices:
-        - "Claude Code"
-        - "OpenAI Codex"
-    multiselect: true
-    default: '[Claude Code, OpenAI Codex]'
+  type: str
+  choices:
+    - "Claude Code"
+    - "OpenAI Codex"
+  multiselect: true
+  default: "[Claude Code, OpenAI Codex]"
 
 docker_image_lock:
-    type: str
-    help: >-
-        How should the devcontainer Dockerfile lock its base images
-        (python, node, uv)?
-    choices:
-        "No locking - always use the newest image (python:slim)": latest
-        "Lock version - pin the version tag (python:3.14-slim)": version
-        "Lock version and digest - exact image (python:3.14-slim@sha256:...)": digest
-    default: digest
+  type: str
+  help: >-
+    How should the devcontainer Dockerfile lock its base images
+    (python, node, uv)?
+  choices:
+    "No locking - always use the newest image (python:slim)": latest
+    "Lock version - pin the version tag (python:3.14-slim)": version
+    "Lock version and digest - exact image (python:3.14-slim@sha256:...)": digest
+  default: digest

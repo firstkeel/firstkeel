@@ -1,15 +1,18 @@
+# Commands
 
-# Custom Extensions
-Local extensions (e.g. `p01/pack`) aren't installed packages, so they must be importable via `PYTHONPATH`, and `_jinja_extensions` is an "unsafe" feature that requires `--trust`: 
+## Custom Extensions
+
+Local extensions (e.g. `p01/pack`) aren't installed packages, so they must be importable via `PYTHONPATH`, and `_jinja_extensions` is an "unsafe" feature that requires `--trust`:
+
 - `PYTHONPATH=./copier-env-setup-blueprint copier copy --trust ./copier-env-setup-blueprint ./copier-env-setup-blueprint_template_output`
 
-# Copier Commands
+## Copier Commands
 
 - `copier copy path/to/project/template path/to/destination`
 - `copier copy --data-file ./answers.yml ./template ./destination`
 - `PYTHONPATH=./my_template/my_extension copier copy --trust ./my_template ./my_project`
 
-## Python package template (`p01`)
+### Python package template (`p01`)
 
 From the repository root, generate a project outside this playground:
 

@@ -1,5 +1,6 @@
 from future_package import validation
 
+
 def test_bad_reply_func(name: str | None = None) -> str | None:
     """
     Suggest a default for `test_bad_reply`, deliberately from a bad value.

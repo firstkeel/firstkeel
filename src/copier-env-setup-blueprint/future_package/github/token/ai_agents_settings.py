@@ -1,7 +1,9 @@
 _WARNING = "\n\nDON'T CREATE AS IS!\nON REPOSITORY ACCESS CLICK 'Only selected repositories'\nAND SELECT '{target_name}/{repo_name}'"
 
 PARTIAL_NAME = "ai-agents_{repo_name}"
-PARTIAL_DESCRIPTION = f"Specific repository access PAT for AI-agent development.{_WARNING}"
+PARTIAL_DESCRIPTION = (
+    f"Specific repository access PAT for AI-agent development.{_WARNING}"
+)
 ACCOUNT_PERMISSIONS = {}
 REPOSITORY_PERMISSIONS = {
     "actions": "read",

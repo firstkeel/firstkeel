@@ -1,12 +1,15 @@
-from jinja2.ext import Extension
+from future_package import (
+    copier_questionnaire_defaults as cqd,
+)
 from future_package import (
     slug,
-    validation,
-    copier_questionnaire_defaults as cqd,
     test_delete,
+    validation,
 )
-from future_package.github.user import get_default_username
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
+from future_package.github.user import get_default_username
+from jinja2.ext import Extension
+
 
 class CopierExtension(Extension):
     def __init__(self, environment):
