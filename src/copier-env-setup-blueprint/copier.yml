@@ -9,6 +9,21 @@ _exclude:
   - __pycache__
   - "*.pyc"
 
+# The lockfiles are generated, not templated: once pyproject.toml and
+# package.json are rendered, uv and npm resolve the lockfiles from them, so
+# the two always match whatever the answers put in. Runs on `copier update`
+# too, where both keep the versions already locked and only add or drop what
+# changed. Needs uv, npm and network access wherever copier runs
+# (`--skip-tasks` renders without them, and without lockfiles).
+_tasks:
+  - >-
+    for tool in uv npm; do
+    command -v "$tool" >/dev/null 2>&1 ||
+    { echo "copier: $tool is not on PATH - it generates the lockfiles." >&2; exit 1; };
+    done
+  - uv lock
+  - npm install --package-lock-only --no-audit --no-fund
+
 project_name:
   type: str
   help: Human-readable project name.
@@ -61,6 +76,26 @@ development_agents:
     - "OpenAI Codex"
   multiselect: true
   default: "[Claude Code, OpenAI Codex]"
+
+# Which packages go into pyproject.toml and package.json is predefined per
+# set in future_package/dependencies/catalog.py.
+package_set:
+  type: str
+  help: Which predefined set of packages should the project depend on?
+  choices:
+    "Essential - the toolchain the project needs": essential
+    "All - essential plus optional extras": all
+  default: essential
+
+dependency_versions:
+  type: str
+  help: >-
+    How should pyproject.toml and package.json state each package's version?
+    The lockfiles pin exact versions either way.
+  choices:
+    "Minimum - a floor known to work (>=x.y.z, ^x.y.z)": minimum
+    "Latest fixed - the newest release, pinned exactly (==x.y.z, x.y.z)": latest-fixed
+  default: minimum
 
 docker_image_lock:
   type: str

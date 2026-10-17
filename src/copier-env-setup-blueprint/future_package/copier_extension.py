@@ -6,6 +6,7 @@ from future_package import (
     test_delete,
     validation,
 )
+from future_package.dependencies.catalog import npm_requirements, python_requirements
 from future_package.docker.registry import get_latest_digest
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
 from future_package.github.user import get_default_username
@@ -28,3 +29,5 @@ class CopierExtension(Extension):
         environment.globals["test_bad_reply_func"] = test_delete.test_bad_reply_func
         environment.globals["get_pat_url_for_ai_agents"] = get_pat_url_for_ai_agents
         environment.globals["get_latest_digest"] = get_latest_digest
+        environment.globals["python_requirements"] = python_requirements
+        environment.globals["npm_requirements"] = npm_requirements

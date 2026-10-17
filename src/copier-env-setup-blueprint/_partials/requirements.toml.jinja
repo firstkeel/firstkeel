@@ -1,0 +1,10 @@
+{#- requirement_lines(group) renders one pyproject.toml array entry per line
+    for a group in future_package/dependencies/catalog.py, following the
+    package_set and dependency_versions answers. Import it `with context` so
+    it sees them. -#}
+{%- macro requirement_lines(group) -%}
+{%- for requirement in python_requirements(group, package_set, dependency_versions) -%}
+{%- if requirement.comment %}  # {{ requirement.comment }}
+{% endif %}  "{{ requirement.name }}{{ requirement.version }}",
+{% endfor -%}
+{%- endmacro -%}
