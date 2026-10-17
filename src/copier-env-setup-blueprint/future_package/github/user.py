@@ -12,7 +12,7 @@ _REMOTE_OWNER = re.compile(
 def _capture(*command: str) -> str | None:
     """Run a command, returning its stripped stdout, or None if it failed."""
     try:
-        # S603 is safe to silence: only called with the fixed commands below
+        # S603 is safe to silence: only called with the fixed commands below (aka: never user input)
         result = subprocess.run(  # noqa: S603
             command, capture_output=True, text=True, check=True
         )
