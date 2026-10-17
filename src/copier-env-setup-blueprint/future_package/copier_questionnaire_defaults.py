@@ -5,10 +5,11 @@
 # rather than a trap - there's no such thing as "no default" in a file body.
 
 from jinja2 import pass_context
+from jinja2.runtime import Context
 
 
 @pass_context
-def unset_if_none(context, value: object) -> object:
+def unset_if_none(context: Context, value: object) -> object:
     """
     Turn a Python None into Copier's `UNSET`, leaving every other value alone.
 

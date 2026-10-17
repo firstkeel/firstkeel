@@ -4,7 +4,7 @@ PARTIAL_NAME = "ai-agents_{repo_name}"
 PARTIAL_DESCRIPTION = (
     f"Specific repository access PAT for AI-agent development.{_WARNING}"
 )
-ACCOUNT_PERMISSIONS = {}
+ACCOUNT_PERMISSIONS: dict[str, str] = {}
 REPOSITORY_PERMISSIONS = {
     "actions": "read",
     "administration": "read",
@@ -22,4 +22,4 @@ REPOSITORY_PERMISSIONS = {
     "pull_requests": "read",
     "repository_hooks": "read",
 }
-ORGANIZATION_PERMISSIONS = {}
+ORGANIZATION_PERMISSIONS: dict[str, str] = {}

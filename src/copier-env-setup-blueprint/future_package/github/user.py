@@ -12,14 +12,17 @@ _REMOTE_OWNER = re.compile(
 def _capture(*command: str) -> str | None:
     """Run a command, returning its stripped stdout, or None if it failed."""
     try:
-        result = subprocess.run(command, capture_output=True, text=True, check=True)
+        # S603 is safe to silence: only called with the fixed commands below
+        result = subprocess.run(  # noqa: S603
+            command, capture_output=True, text=True, check=True
+        )
     except subprocess.CalledProcessError, FileNotFoundError:
         return None
     return result.stdout.strip() or None
 
 
 def _from_gh_cli() -> str | None:
-    """The authenticated GitHub login, straight from the API."""
+    """Return the authenticated GitHub login, straight from the API."""
     return _capture("gh", "api", "user", "--jq", ".login")
 
 
@@ -31,14 +34,14 @@ def _from_noreply_email() -> str | None:
 
 
 def _from_remote_url() -> str | None:
-    """The owner of the surrounding repo, which is only ever a guess at the target."""
+    """Return the surrounding repo's owner, which is only ever a guess at the target."""
     url = _capture("git", "remote", "get-url", "origin")
     match = _REMOTE_OWNER.search(url) if url else None
     return match.group("owner") if match else None
 
 
 def _from_git_config() -> str | None:
-    """The local Git display name, which is free text and only sometimes a login."""
+    """Return the local Git display name: free text, only sometimes a login."""
     return _capture("git", "config", "user.name")
 
 

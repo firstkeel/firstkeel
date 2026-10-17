@@ -9,11 +9,13 @@ from future_package import (
 from future_package.docker.registry import get_latest_digest
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
 from future_package.github.user import get_default_username
+from jinja2 import Environment
 from jinja2.ext import Extension
 
 
 class CopierExtension(Extension):
-    def __init__(self, environment):
+    def __init__(self, environment: Environment) -> None:
+        """Register the project's filters and globals on the Jinja environment."""
         super().__init__(environment)
         environment.filters["slugify"] = slug.slugify
         environment.filters["acronym"] = slug.acronym
