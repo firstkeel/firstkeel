@@ -1,5 +1,5 @@
 {
-  "name": "Copier Playground",
+  "name": "Copier env setup blueprint",
   "dockerComposeFile": "docker-compose.yml",
   "service": "master",
   "workspaceFolder": "/workspace",
