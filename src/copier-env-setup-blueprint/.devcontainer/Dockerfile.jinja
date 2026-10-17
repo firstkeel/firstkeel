@@ -1,15 +1,17 @@
-{#- image(name, latest, tag, digest) renders the image reference for the
+{#- image(name, latest, tag) renders the image reference for the
     docker_image_lock answer: "latest" -> name:latest, "version" -> name:tag,
-    "digest" -> name:tag@sha256:digest. -#}
-{%- macro image(name, latest, tag, digest) -%}
+    "digest" -> name:tag@sha256:<digest>. The digest is whatever the registry
+    serves for the tag right now (future_package/docker/registry.py), and is
+    only looked up - over the network - when "digest" was chosen. -#}
+{%- macro image(name, latest, tag) -%}
 {{ name }}:{{ latest if docker_image_lock == "latest" else tag }}
-{%- if docker_image_lock == "digest" %}@sha256:{{ digest }}{% endif %}
+{%- if docker_image_lock == "digest" %}@{{ get_latest_digest(name, tag) }}{% endif %}
 {%- endmacro -%}
 # syntax=docker/dockerfile:1
 
 # uv installs the locked dependencies below. A named stage rather than a
 # direct COPY --from=<image>: Dependabot only bumps FROM lines.
-FROM {{ image("ghcr.io/astral-sh/uv", "latest", "0.12.5", "e85be844203885286c60ffad8a858d48afb6c5a5c237ca0e67f12e74b8f174b1") }} AS uv
+FROM {{ image("ghcr.io/astral-sh/uv", "latest", "0.13.1") }} AS uv
 
 {% if docker_image_lock == "latest" -%}
 # Node.js comes from the official image, floating on the current release like
@@ -23,7 +25,7 @@ FROM {{ image("ghcr.io/astral-sh/uv", "latest", "0.12.5", "e85be844203885286c60f
 # match engines.node in package.json; tests/test_node_version_consistency.py
 # enforces that.
 {%- endif %}
-FROM {{ image("node", "slim", "26-slim", "4ebb5ace66f15a24c14c492e01a8beeed4fddf970a856109f5126e703e5fe503") }} AS node
+FROM {{ image("node", "slim", "26-slim") }} AS node
 
 {% if docker_image_lock == "latest" -%}
 # The newest Python release. requires-python in pyproject.toml must still
@@ -32,7 +34,7 @@ FROM {{ image("node", "slim", "26-slim", "4ebb5ace66f15a24c14c492e01a8beeed4fddf
 # Pinned to the same Python line as requires-python in pyproject.toml;
 # Dependabot bumps {% if docker_image_lock == "digest" %}both tags and digests{% else %}the tags{% endif %} (see .github/dependabot.yml).
 {%- endif %}
-FROM {{ image("python", "slim", "3.14-slim", "ce40764625a4ff50df3548277632e7f96c4e77fe75fa848aae9885476e7df5a4") }} AS base
+FROM {{ image("python", "slim", "3.14-slim") }} AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
