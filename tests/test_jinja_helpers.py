@@ -1,0 +1,87 @@
+"""Unit tests for the filters and globals the template's Jinja extension adds."""
+
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from future_package import copier_extension, slug, test_delete, validation
+from future_package.copier_questionnaire_defaults import unset_if_none
+from future_package.github.token import url_generation
+from jinja2 import Environment
+
+
+def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(copier_extension, "get_default_username", lambda: "octocat")
+    env = Environment(extensions=[copier_extension.CopierExtension])
+    assert env.filters["slugify"] is slug.slugify
+    assert env.filters["acronym"] is slug.acronym
+    assert env.globals["default_git_user"] == "octocat"
+    assert env.globals["is_slug"] is validation.is_slug
+    assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
+    assert env.from_string("{{ 'My Project' | slugify }}").render() == "my-project"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"), [(None, "UNSET"), (False, False), (0, 0), ("", "")]
+)
+def test_unset_if_none(value: object, expected: object) -> None:
+    env = Environment()
+    env.globals.update(unset_if_none=unset_if_none, UNSET="UNSET")
+    assert env.compile_expression("unset_if_none(value)")(value=value) == expected
+
+
+def test_slugify() -> None:
+    assert slug.slugify("My Cool Project") == "my-cool-project"
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [("my_cool-project  name", "MCPN"), ("  solo ", "S"), ("", ""), ("-_-", "")],
+)
+def test_acronym(name: str, expected: str) -> None:
+    assert slug.acronym(name) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("my_package", True),
+        ("class", False),
+        ("9package", False),
+        ("bad-name", False),
+        ("café", False),
+        (None, False),
+    ],
+)
+def test_is_package_name(value: object, expected: bool) -> None:
+    assert validation.is_package_name(value) is expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("my-project2", "my-project2"),
+        ("a", None),
+        ("My-Project", None),
+        ("2project", None),
+        (42, None),
+    ],
+)
+def test_slug_or_none(value: object, expected: str | None) -> None:
+    assert validation.is_slug(value) is (expected is not None)
+    assert validation.slug_or_none(value) == expected
+
+
+def test_bad_reply_default_is_dropped() -> None:
+    assert test_delete.test_bad_reply_func("anything") is None
+
+
+def test_pat_url_for_ai_agents() -> None:
+    url = url_generation.get_pat_url_for_ai_agents("owner", "repo")
+    parts = urlsplit(url)
+    assert f"{parts.scheme}://{parts.netloc}{parts.path}" == url_generation.BASE_URL
+    query = {k: v for k, (v,) in parse_qs(parts.query).items()}
+    assert query["name"] == "ai-agents_repo"
+    assert query["description"].endswith("SELECT 'owner/repo'")
+    assert query["target_name"] == "owner"
+    assert query["expires_in"] == "30"
+    assert query["contents"] == "read"

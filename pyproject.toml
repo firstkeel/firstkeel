@@ -106,8 +106,8 @@ ignore = [
 # No python_version: mypy uses the running interpreter, which requires-python
 # pins to the same line - one source of truth.
 files = ["src", "tests"]
-# src/ for the app; the template dir so its `future_package.*` imports resolve
-mypy_path = ["src", "src/copier-env-setup-blueprint"]
+# the template dir, so its `future_package.*` imports resolve
+mypy_path = ["src/copier-env-setup-blueprint"]
 # map files to modules by path (relative to mypy_path) - future_package has no
 # __init__.py files
 explicit_package_bases = true
@@ -130,21 +130,22 @@ max_line_length = 88
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]  # so tests can import `app.*` without PYTHONPATH (CI)
+# the template dir, so tests can import `future_package.*` without PYTHONPATH (CI)
+pythonpath = ["src/copier-env-setup-blueprint"]
 markers = [
   # deselect with `pytest -m 'not online'` (what `scripts/test --offline` runs)
   "online: needs outbound internet access",
 ]
 
 [tool.coverage.run]
-# source = ["app"] is the *package* name, not a path - it resolves
-# regardless of the interpreter's cwd.
-source = ["app"]
+# source = ["future_package"] is the *package* name, not a path - it resolves
+# regardless of the interpreter's cwd. It is measured by its unit tests, not by
+# the copier runs in test_p01_template.py (those happen in subprocesses).
+source = ["future_package"]
 branch = true
 
 [tool.coverage.report]
 show_missing = true
-# 100 is honest while the app is this small - every function has a test. If a
-# project grown from this template needs to lower it, lower it deliberately
-# here (one source of truth: CI and the pre-push hook run plain `pytest --cov`)
+# 100 is honest while future_package is this small - every function has a
+# test. If it ever needs lowering, lower it deliberately here (one source of truth: CI and the pre-push hook run plain `pytest --cov`)
 fail_under = 100
