@@ -35,4 +35,4 @@ def slug_or_none(value: object) -> str | None:
     Returns:
         str | None: The value if it is a valid slug, otherwise None.
     """
-    return value if is_slug(value) else None
+    return str(value) if is_slug(value) else None

@@ -1,12 +1,13 @@
 # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens?productId=account-and-profile
 
 from urllib.parse import urlencode
+
 from future_package.github.token.ai_agents_settings import (
-    PARTIAL_NAME,
-    PARTIAL_DESCRIPTION,
     ACCOUNT_PERMISSIONS,
-    REPOSITORY_PERMISSIONS,
     ORGANIZATION_PERMISSIONS,
+    PARTIAL_DESCRIPTION,
+    PARTIAL_NAME,
+    REPOSITORY_PERMISSIONS,
 )
 
 BASE_URL = "https://github.com/settings/personal-access-tokens/new"

@@ -71,4 +71,4 @@ docker_image_lock:
     "No locking - always use the newest image (python:slim)": latest
     "Lock version - pin the version tag (python:3.14-slim)": version
     "Lock version and digest - exact image (python:3.14-slim@sha256:...)": digest
-  default: digest
+  default: version
