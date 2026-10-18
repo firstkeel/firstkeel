@@ -16,6 +16,9 @@ _exclude:
 # changed. Needs uv, npm and network access wherever copier runs
 # (`--skip-tasks` renders without them, and without lockfiles).
 _tasks:
+  # Seed the dev container's .env from the rendered example. Only when it is
+  # missing: on `copier update` it already holds the user's own values.
+  - "[ -e .devcontainer/.env ] || cp .devcontainer/.env.example .devcontainer/.env"
   - >-
     for tool in uv npm; do
     command -v "$tool" >/dev/null 2>&1 ||

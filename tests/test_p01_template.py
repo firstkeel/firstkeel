@@ -160,6 +160,10 @@ def test_tasks_generate_matching_lockfiles(
         tasks=True,
     )
     assert result.returncode == 0, result.stderr
+    devcontainer = tmp_path / ".devcontainer"
+    assert (devcontainer / ".env").read_text() == (
+        devcontainer / ".env.example"
+    ).read_text()
     check = subprocess.run(
         ["uv", "lock", "--check", "--offline"],
         cwd=tmp_path,
