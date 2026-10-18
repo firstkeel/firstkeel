@@ -5,6 +5,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from future_package import copier_extension, slug, test_delete, validation
 from future_package.copier_questionnaire_defaults import unset_if_none
+from future_package.dependencies import catalog
 from future_package.github.token import url_generation
 from jinja2 import Environment
 
@@ -17,6 +18,8 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.globals["default_git_user"] == "octocat"
     assert env.globals["is_slug"] is validation.is_slug
     assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
+    assert env.globals["python_requirements"] is catalog.python_requirements
+    assert env.globals["npm_requirements"] is catalog.npm_requirements
     assert env.from_string("{{ 'My Project' | slugify }}").render() == "my-project"
 
 

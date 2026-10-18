@@ -1,3 +1,5 @@
+{#- The dependency lists come from future_package/dependencies/catalog.py. -#}
+{%- from "_partials/requirements.toml.jinja" import requirement_lines with context -%}
 [build-system]
 requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
@@ -21,10 +23,10 @@ classifiers = [
 # (PEP 621) rather than a dependency group, so every tool that reads PEP 621
 # metadata - SBOM generators, dependency scanners - sees the runtime
 # requirements too. Exact versions are pinned in uv.lock (kept current by
-# Dependabot); these are floors. Install without the dev tooling:
-# `uv sync --no-default-groups`.
+# Dependabot); {{ 'these are floors' if dependency_versions == 'minimum' else 'these pin the newest releases at generation time' }}.
+# Install without the dev tooling: `uv sync --no-default-groups`.
 dependencies = [
-  "pydantic[email]>=2.13.4",
+{{ requirement_lines("runtime") -}}
 ]
 authors = [
   { name = "{{ target_name }}" }
@@ -40,26 +42,15 @@ authors = [
 # `uv sync --only-group <name>` (that group alone). The devcontainer base
 # images already ship the dev tools.
 lint = [
-  "codespell>=2.4.2",
-  "ruff>=0.16.0",
-  # pip-audit checks the locked python packages against known-CVE databases
-  "pip-audit>=2.9.0",
-  # zizmor lints the GitHub Actions workflows for security footguns
-  "zizmor>=1.28.0",
+{{ requirement_lines("lint") -}}
 ]
 release = [
-  # twine supports manual uploads to a package index.
-  "twine>=6.2.0",
+{{ requirement_lines("release") -}}
 ]
 dev = [
   { include-group = "lint" },
   { include-group = "release" },
-  "hypothesis>=6.165.2",
-  "mypy>=2.2.0",
-  "pytest>=9.1.1",
-  "pytest-cov>=7.0.0",
-  "pyyaml>=6.0.3",
-  "types-pyyaml>=6.0.12",
+{{ requirement_lines("dev") -}}
 ]
 
 [project.urls]

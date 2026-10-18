@@ -5,6 +5,7 @@ import os
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -12,11 +13,16 @@ import yaml
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 
 
-def render(destination: Path, *answers: str) -> subprocess.CompletedProcess[str]:
+def render(
+    destination: Path, *answers: str, tasks: bool = False
+) -> subprocess.CompletedProcess[str]:
+    # Tasks off by default: they generate the lockfiles, which needs uv, npm
+    # and network access - only the `online` tests turn them on.
     command = [
         "copier",
         "copy",
         "--trust",
+        *([] if tasks else ["--skip-tasks"]),
         "--defaults",
         "--quiet",
         "-d",
@@ -47,17 +53,14 @@ def test_rendered_package_contracts(tmp_path: Path, agents: list[str]) -> None:
     )
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
-    lock = tomllib.loads((tmp_path / "uv.lock").read_text())
     assert project["project"]["name"] == "sample-project"
     assert project["project"]["description"] == 'A "quoted" description'
     assert project["project"]["scripts"] == {
         "sample-project": "custom_package.cli:main"
     }
     assert project["tool"]["coverage"]["run"]["source"] == ["custom_package"]
-    assert any(p["name"] == "sample-project" for p in lock["package"])
     package = json.loads((tmp_path / "package.json").read_text())
-    npm_lock = json.loads((tmp_path / "package-lock.json").read_text())
-    assert package["name"] == npm_lock["name"] == npm_lock["packages"][""]["name"]
+    assert package["name"] == "sample-project-tools"
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
@@ -87,7 +90,6 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     result = render(tmp_path, "python_package=false")
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
-    lock = tomllib.loads((tmp_path / "uv.lock").read_text())
     # No build system: uv installs the dependencies, never the project itself.
     assert "build-system" not in project
     assert "scripts" not in project["project"]
@@ -95,9 +97,6 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert project["project"]["version"] == "0.0.0"
     assert project["project"]["requires-python"] == "==3.14.*"
     assert "hatch" not in project["tool"]
-    (own,) = (p for p in lock["package"] if p["name"] == "sample-project")
-    assert own["source"] == {"virtual": "."}
-    assert not any(p["name"] == "twine" for p in lock["package"])
     for packaging_only in (
         ".github/workflows/publish.yml",
         "scripts/check_build",
@@ -116,14 +115,55 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert not list(tmp_path.rglob("*.jinja"))
 
 
-@pytest.mark.parametrize("python_package", [True, False])
-def test_lockfile_matches_pyproject(tmp_path: Path, python_package: bool) -> None:
-    # Each project type ships its own pyproject.toml/uv.lock pair. This catches
-    # a dependency edit in one template that was never re-locked - the
-    # generated project's `uv sync --locked` would otherwise be the first to
-    # notice.
-    result = render(tmp_path, f"python_package={str(python_package).lower()}")
+def python_requirements(project: dict[str, Any]) -> list[str]:
+    """Every requirement string in a pyproject.toml, include-group entries aside."""
+    groups = [
+        project["project"]["dependencies"],
+        *project["dependency-groups"].values(),
+    ]
+    return [entry for group in groups for entry in group if isinstance(entry, str)]
+
+
+@pytest.mark.parametrize(
+    ("package_set", "extras"), [("essential", False), ("all", True)]
+)
+def test_package_set_selects_the_packages(
+    tmp_path: Path, package_set: str, extras: bool
+) -> None:
+    result = render(tmp_path, f"package_set={package_set}")
     assert result.returncode == 0, result.stderr
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    package = json.loads((tmp_path / "package.json").read_text())
+    assert ("pyjokes>=0.8.3" in project["dependency-groups"]["dev"]) is extras
+    assert ("is-odd" in package["devDependencies"]) is extras
+    # "minimum" is the default answer: floors, never exact pins.
+    assert all(">=" in requirement for requirement in python_requirements(project))
+    assert all(v.startswith("^") for v in package["devDependencies"].values())
+    # The lockfiles come from the tasks, which render() skipped - never from
+    # a template.
+    assert not (tmp_path / "uv.lock").exists()
+    assert not (tmp_path / "package-lock.json").exists()
+
+
+@pytest.mark.online
+@pytest.mark.parametrize("package_set", ["essential", "all"])
+@pytest.mark.parametrize("python_package", [True, False])
+def test_tasks_generate_matching_lockfiles(
+    tmp_path: Path, python_package: bool, package_set: str
+) -> None:
+    # The generated project's `uv sync --locked` and `npm ci` refuse a
+    # lockfile that doesn't match its manifest - this catches that first.
+    result = render(
+        tmp_path,
+        f"python_package={str(python_package).lower()}",
+        f"package_set={package_set}",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    devcontainer = tmp_path / ".devcontainer"
+    assert (devcontainer / ".env").read_text() == (
+        devcontainer / ".env.example"
+    ).read_text()
     check = subprocess.run(
         ["uv", "lock", "--check", "--offline"],
         cwd=tmp_path,
@@ -132,6 +172,41 @@ def test_lockfile_matches_pyproject(tmp_path: Path, python_package: bool) -> Non
         check=False,
     )
     assert check.returncode == 0, check.stderr
+    locked = {
+        p["name"]: p
+        for p in tomllib.loads((tmp_path / "uv.lock").read_text())["package"]
+    }
+    source = {"editable": "."} if python_package else {"virtual": "."}
+    assert locked["sample-project"]["source"] == source
+    assert ("twine" in locked) is python_package
+    assert ("pyjokes" in locked) is (package_set == "all")
+    package = json.loads((tmp_path / "package.json").read_text())
+    npm_lock = json.loads((tmp_path / "package-lock.json").read_text())
+    assert npm_lock["name"] == npm_lock["packages"][""]["name"] == package["name"]
+    assert npm_lock["packages"][""]["devDependencies"] == package["devDependencies"]
+    assert ("node_modules/is-odd" in npm_lock["packages"]) is (package_set == "all")
+
+
+@pytest.mark.online
+def test_latest_fixed_pins_exact_versions(tmp_path: Path) -> None:
+    # Looks every package up on PyPI and npm, then locks the result - so this
+    # also catches the day the newest releases stop resolving together.
+    result = render(
+        tmp_path, "package_set=all", "dependency_versions=latest-fixed", tasks=True
+    )
+    assert result.returncode == 0, result.stderr
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    locked = {
+        p["name"]: p.get("version")
+        for p in tomllib.loads((tmp_path / "uv.lock").read_text())["package"]
+    }
+    for requirement in python_requirements(project):
+        name, version = requirement.split("==")
+        assert locked[name.split("[")[0]] == version, requirement
+    package = json.loads((tmp_path / "package.json").read_text())
+    npm_lock = json.loads((tmp_path / "package-lock.json").read_text())
+    for name, version in package["devDependencies"].items():
+        assert npm_lock["packages"][f"node_modules/{name}"]["version"] == version
 
 
 def test_tool_config_is_shared_between_project_types(tmp_path: Path) -> None:
