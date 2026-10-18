@@ -1,5 +1,5 @@
 {#- The dependency lists come from future_package/dependencies/catalog.py. -#}
-{%- from "_partials/requirements.toml.jinja" import requirement_lines with context -%}
+{%- from "_partials/requirements.toml.jinja" import requirement_lines, version_policy with context -%}
 [build-system]
 requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
@@ -23,7 +23,7 @@ classifiers = [
 # (PEP 621) rather than a dependency group, so every tool that reads PEP 621
 # metadata - SBOM generators, dependency scanners - sees the runtime
 # requirements too. Exact versions are pinned in uv.lock (kept current by
-# Dependabot); {{ 'these are floors' if dependency_versions == 'minimum' else 'these pin the newest releases at generation time' }}.
+# Dependabot); {{ version_policy() }}.
 # Install without the dev tooling: `uv sync --no-default-groups`.
 dependencies = [
 {{ requirement_lines("runtime") -}}
