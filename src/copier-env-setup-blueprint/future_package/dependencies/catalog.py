@@ -5,7 +5,9 @@
 # consistently.
 #
 # Three independent answers, joined only in dependencies():
-#   package_set         WHICH packages - package_sets.toml, names only.
+#   package_set         WHICH packages - package_sets.toml, names only. The
+#                       project type adds sets of its own on top (see
+#                       future_package/project_types/).
 #   version_source      WHERE their versions come from - cached_versions.json
 #                       (a snapshot refreshed by hand with
 #                       scripts/update_cached_versions) or the registries, live.
@@ -130,7 +132,9 @@ class Package:
 @dataclass(frozen=True)
 class PackageSet:
     name: str
-    label: str
+    # None for a building block: project types and other sets use it, the
+    # questionnaire doesn't offer it.
+    label: str | None
     extends: tuple[str, ...]
     # Only what this set adds itself - Catalog.packages() folds in the sets it
     # extends.
@@ -159,17 +163,23 @@ class Catalog:
 
     def choices(self) -> dict[str, str]:
         """
-        List the `package_set` choices.
+        List the `package_set` choices - the sets with a label.
 
         Returns:
             dict[str, str]: Each set's label mapped to its name, as copier's
                 `choices:` expects them.
         """
-        return {package_set.label: name for name, package_set in self.sets.items()}
+        return {
+            package_set.label: name
+            for name, package_set in self.sets.items()
+            if package_set.label is not None
+        }
 
-    def packages(self, set_name: str) -> dict[Ecosystem, dict[str, list[Package]]]:
+    def packages(
+        self, set_names: Iterable[str]
+    ) -> dict[Ecosystem, dict[str, list[Package]]]:
         """
-        List everything one set puts into the manifests, extended sets included.
+        List everything some sets put into the manifests, extended sets included.
 
         Returns:
             dict[Ecosystem, dict[str, list[Package]]]: Every group of every
@@ -177,15 +187,24 @@ class Catalog:
                 sorted by name, the order npm and uv write themselves.
 
         Raises:
-            ValueError: If there is no such set.
+            ValueError: If one of them is no such set.
         """
-        if set_name not in self.sets:
-            raise ValueError(f"unknown package_set {set_name!r}")
+        set_names = list(set_names)
+        for set_name in set_names:
+            if set_name not in self.sets:
+                raise ValueError(f"unknown package_set {set_name!r}")
         merged: dict[Ecosystem, dict[str, dict[str, Package]]] = {
             ecosystem: {group: {} for group in GROUPS[ecosystem]}
             for ecosystem in Ecosystem
         }
-        for package_set in self._lineage(set_name, set()):
+        # One `seen` for all of them, so a set two of them share counts once.
+        seen: set[str] = set()
+        lineage = (
+            package_set
+            for set_name in set_names
+            for package_set in self._lineage(set_name, seen)
+        )
+        for package_set in lineage:
             for ecosystem, groups in package_set.packages.items():
                 for group, packages in groups.items():
                     by_name = merged[ecosystem][group]
@@ -253,7 +272,7 @@ def _parse_set(name: str, raw: dict[str, Any]) -> PackageSet:
     where = f"sets.{name}"
     raw = dict(raw)
     label = raw.pop("label", None)
-    if not isinstance(label, str) or not label:
+    if label is not None and (not isinstance(label, str) or not label):
         raise CatalogError(f"{where}.label must be a non-empty string")
     extends = tuple(_strings(raw.pop("extends", []), f"{where}.extends"))
     packages: dict[Ecosystem, dict[str, tuple[Package, ...]]] = {}
@@ -320,8 +339,8 @@ def load_catalog(path: Path = PACKAGE_SETS_FILE) -> Catalog:
         name: _parse_set(name, _table(body, f"sets.{name}"))
         for name, body in _table(raw.get("sets", {}), "sets").items()
     }
-    if not sets:
-        raise CatalogError(f"{path.name} defines no sets")
+    if not any(package_set.label is not None for package_set in sets.values()):
+        raise CatalogError(f"{path.name} offers no set to choose (none has a label)")
     _check_extends(sets)
     notes: dict[Ecosystem, dict[str, str]] = {ecosystem: {} for ecosystem in Ecosystem}
     for key, table in _table(raw.get("notes", {}), "notes").items():
@@ -437,10 +456,14 @@ def _answer[E: StrEnum](kind: type[E], value: str, question: str) -> E:
 
 @cache
 def dependencies(
-    package_set: str, version_source: str, version_constraint: str
+    package_sets: tuple[str, ...], version_source: str, version_constraint: str
 ) -> dict[str, dict[str, tuple[Requirement, ...]]]:
     """
     Resolve the answers into what the manifests list.
+
+    `package_sets` are merged: the `package_set` answer plus whatever the
+    project type adds (future_package/project_types/catalog.py builds the
+    tuple - a tuple, not a list, so the cache can key on it).
 
     Cached, so the templates can call it once per group while the versions
     are read - or looked up over the network - only once per render.
@@ -453,7 +476,7 @@ def dependencies(
     source = _answer(VersionSource, version_source, "version_source")
     constraint = _answer(VersionConstraint, version_constraint, "version_constraint")
     current = catalog()
-    packages = current.packages(package_set)
+    packages = current.packages(package_sets)
     wanted = {
         ecosystem: {package.name for group in groups.values() for package in group}
         for ecosystem, groups in packages.items()

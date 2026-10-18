@@ -1,0 +1,82 @@
+"""
+The HTTP API - a FastAPI application over the plain functions in core.
+
+Serve it with `uvicorn --app-dir src {{ package_name }}.app:app` (the README
+lists the dev-server and container-image commands). The routes stay thin on
+purpose: validation belongs to the pydantic models and logic to core, both
+testable without HTTP. Split the routes into more APIRouter modules as the
+API grows and include each one in create_app.
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Literal
+
+from fastapi import APIRouter, FastAPI, HTTPException, status
+from pydantic import BaseModel
+
+from {{ package_name }}.core import Person, greet
+from {{ package_name }}.logging_config import configure_logging
+
+router = APIRouter()
+
+
+class Health(BaseModel):
+    status: Literal["ok"] = "ok"
+
+
+class Greeting(BaseModel):
+    message: str
+
+
+@router.get("/health")
+def read_health() -> Health:
+    """Report that the service is up - for load balancers and orchestrators."""
+    return Health()
+
+
+@router.get("/greetings/{name}")
+def read_greeting(name: str) -> Greeting:
+    """Greet *name* - core.greet's rules, its ValueError as a 422."""
+    try:
+        return Greeting(message=greet(name))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+        ) from exc
+
+
+@router.post("/greetings")
+def create_greeting(person: Person) -> Greeting:
+    """Greet a person - FastAPI validates the body against core.Person first."""
+    return Greeting(message=greet(person.name))
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Configure logging once, as the server starts and before any request."""
+    configure_logging()
+    yield
+
+
+def create_app() -> FastAPI:
+    """
+    Build the application.
+
+    A factory rather than only a module-level instance, so every test gets a
+    fresh app - with its own dependency overrides, if it sets any.
+
+    Returns:
+        FastAPI: The app, with every router included.
+    """
+    app = FastAPI(
+        title={{ project_name | tojson }},
+        description={{ project_description | tojson }},
+        lifespan=lifespan,
+    )
+    app.include_router(router)
+    return app
+
+
+# What uvicorn serves: `uvicorn {{ package_name }}.app:app`.
+app = create_app()

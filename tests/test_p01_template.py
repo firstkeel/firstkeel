@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import yaml
+from future_package.project_types.catalog import Feature, project_types
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 # The versions `version_source: cached` renders - read, never hard-coded, so
@@ -16,6 +17,20 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint
 CACHED_VERSIONS = json.loads(
     (TEMPLATE / "future_package/dependencies/cached_versions.json").read_text()
 )
+# Every project type project_types.toml defines - a type added there is
+# rendered, locked and gated by the tests below without touching this file.
+PROJECT_TYPES = list(project_types())
+# The files each feature brings - and that a type without it must not get.
+# test_every_feature_names_its_files keeps this in step with Feature.
+FEATURE_FILES = {
+    Feature.DISTRIBUTABLE: (
+        ".github/workflows/publish.yml",
+        "scripts/check_build",
+        "src/sample_project/py.typed",
+    ),
+    Feature.CLI: ("src/sample_project/cli.py", "tests/test_cli.py"),
+    Feature.WEB_API: ("src/sample_project/app.py", "tests/test_app.py"),
+}
 
 
 def render(
@@ -85,14 +100,41 @@ def test_rendered_package_contracts(tmp_path: Path, agents: list[str]) -> None:
     assert os.access(tmp_path / ".githooks/pre-push", os.X_OK)
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["package_name"] == "custom_package"
-    assert answers["python_package"] is True
+    assert answers["project_type"] == "python-package"
+    # Computed from project_type on every run - never recorded.
+    assert "features" not in answers
     assert not (tmp_path / "future_package").exists()
     assert not (tmp_path / "copier.yml").exists()
     assert not list(tmp_path.rglob("*.jinja"))
 
 
+def test_every_feature_names_its_files() -> None:
+    assert set(FEATURE_FILES) == set(Feature)
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_features_decide_the_files(tmp_path: Path, project_type: str) -> None:
+    result = render(tmp_path, f"project_type={project_type}")
+    assert result.returncode == 0, result.stderr
+    features = project_types()[project_type].features
+    for feature, relative_paths in FEATURE_FILES.items():
+        for relative in relative_paths:
+            assert (tmp_path / relative).is_file() is (feature in features), relative
+    for path in (tmp_path / "src").rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["project_type"] == project_type
+    assert not list(tmp_path.rglob("*.jinja"))
+
+
+def test_unknown_project_type_is_rejected(tmp_path: Path) -> None:
+    result = render(tmp_path, "project_type=nope")
+    assert result.returncode != 0
+    assert "project_type" in result.stderr
+
+
 def test_rendered_application_contracts(tmp_path: Path) -> None:
-    result = render(tmp_path, "python_package=false")
+    result = render(tmp_path, "project_type=python-project")
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     # No build system: uv installs the dependencies, never the project itself.
@@ -102,22 +144,48 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert project["project"]["version"] == "0.0.0"
     assert project["project"]["requires-python"] == "==3.14.*"
     assert "hatch" not in project["tool"]
-    for packaging_only in (
-        ".github/workflows/publish.yml",
-        "scripts/check_build",
-        "src/sample_project/py.typed",
-    ):
-        assert not (tmp_path / packaging_only).exists(), packaging_only
     ci = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())
     assert set(ci["jobs"]) == {"lint", "test"}
     init = (tmp_path / "src/sample_project/__init__.py").read_text()
     assert "importlib.metadata" not in init
     for path in (tmp_path / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
-    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
-    assert answers["python_package"] is False
     assert not (tmp_path / "_partials").exists()
-    assert not list(tmp_path.rglob("*.jinja"))
+
+
+def test_rendered_fastapi_contracts(tmp_path: Path) -> None:
+    result = render(tmp_path, "project_type=fastapi-service")
+    assert result.returncode == 0, result.stderr
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    # A service, not a package: no build system, no console script.
+    assert "build-system" not in project
+    assert "scripts" not in project["project"]
+    assert project["project"]["description"] == "A FastAPI web service."
+    runtime = project["project"]["dependencies"]
+    assert f"fastapi>={CACHED_VERSIONS['python']['fastapi']}" in runtime
+    assert any(r.startswith("uvicorn[standard]>=") for r in runtime)
+    assert "release" not in project["dependency-groups"]
+    assert any(r.startswith("httpx>=") for r in python_requirements(project))
+    app = (tmp_path / "src/sample_project/app.py").read_text()
+    assert 'title="Paradox Specifier"' in app
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    assert "FROM base AS service" in dockerfile
+    assert '"sample_project.app:app"' in dockerfile
+    devcontainer = (tmp_path / ".devcontainer/devcontainer.json").read_text()
+    assert '"forwardPorts": [8000]' in devcontainer
+    ci = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())
+    assert set(ci["jobs"]) == {"lint", "test", "image"}
+    readme = (tmp_path / "README.md").read_text()
+    assert "uvicorn --app-dir src sample_project.app:app --reload" in readme
+    assert "greet Ada" not in readme
+
+
+def test_other_types_get_no_service_image(tmp_path: Path) -> None:
+    assert render(tmp_path, "project_type=python-project").returncode == 0
+    assert "AS service" not in (tmp_path / ".devcontainer/Dockerfile").read_text()
+    assert (
+        "forwardPorts" not in (tmp_path / ".devcontainer/devcontainer.json").read_text()
+    )
 
 
 def python_requirements(project: dict[str, Any]) -> list[str]:
@@ -175,15 +243,15 @@ def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
 
 @pytest.mark.online
 @pytest.mark.parametrize("package_set", ["essential", "all"])
-@pytest.mark.parametrize("python_package", [True, False])
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_tasks_generate_matching_lockfiles(
-    tmp_path: Path, python_package: bool, package_set: str
+    tmp_path: Path, project_type: str, package_set: str
 ) -> None:
     # The generated project's `uv sync --locked` and `npm ci` refuse a
     # lockfile that doesn't match its manifest - this catches that first.
     result = render(
         tmp_path,
-        f"python_package={str(python_package).lower()}",
+        f"project_type={project_type}",
         f"package_set={package_set}",
         tasks=True,
     )
@@ -204,9 +272,12 @@ def test_tasks_generate_matching_lockfiles(
         p["name"]: p
         for p in tomllib.loads((tmp_path / "uv.lock").read_text())["package"]
     }
-    source = {"editable": "."} if python_package else {"virtual": "."}
+    features = project_types()[project_type].features
+    distributable = Feature.DISTRIBUTABLE in features
+    source = {"editable": "."} if distributable else {"virtual": "."}
     assert locked["sample-project"]["source"] == source
-    assert ("twine" in locked) is python_package
+    assert ("twine" in locked) is distributable
+    assert ("fastapi" in locked) is (Feature.WEB_API in features)
     assert ("pyjokes" in locked) is (package_set == "all")
     package = json.loads((tmp_path / "package.json").read_text())
     npm_lock = json.loads((tmp_path / "package-lock.json").read_text())
@@ -242,16 +313,46 @@ def test_fixed_versions_lock_as_pinned(tmp_path: Path, version_source: str) -> N
         assert npm_lock["packages"][f"node_modules/{name}"]["version"] == version
 
 
+@pytest.mark.online
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_generated_project_passes_its_own_gates(
+    tmp_path: Path, project_type: str
+) -> None:
+    # The end-to-end proof for a type: what it generates installs from its
+    # own lockfile and passes its own lint, type-check and 100%-coverage test
+    # gates. (prettier, markdownlint and zizmor are left to the generated
+    # project's CI - they need its npm tools.)
+    result = render(tmp_path, f"project_type={project_type}", tasks=True)
+    assert result.returncode == 0, result.stderr
+    # Its own .venv: UV_PROJECT_ENVIRONMENT would otherwise point uv sync at
+    # this devcontainer's system interpreter, PYTHONPATH at this repo's code.
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
+    }
+    for gate in (
+        ["uv", "sync", "--locked"],
+        ["uv", "run", "ruff", "check", "."],
+        ["uv", "run", "ruff", "format", "--check", "."],
+        ["uv", "run", "mypy"],
+        ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
+    ):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
 def test_tool_config_is_shared_between_project_types(tmp_path: Path) -> None:
-    package, application = tmp_path / "package", tmp_path / "application"
-    assert render(package).returncode == 0
-    assert render(application, "python_package=false").returncode == 0
-    package_tools = tomllib.loads((package / "pyproject.toml").read_text())["tool"]
-    application_tools = tomllib.loads((application / "pyproject.toml").read_text())[
-        "tool"
-    ]
-    package_tools.pop("hatch")
-    assert package_tools == application_tools
+    tools = []
+    for project_type in PROJECT_TYPES:
+        destination = tmp_path / project_type
+        assert render(destination, f"project_type={project_type}").returncode == 0
+        tool = tomllib.loads((destination / "pyproject.toml").read_text())["tool"]
+        tool.pop("hatch", None)  # a distributable package's build config
+        tools.append(tool)
+    assert all(tool == tools[0] for tool in tools)
 
 
 @pytest.mark.parametrize("name", ["class", "bad-name", "9package", "foo/bar"])

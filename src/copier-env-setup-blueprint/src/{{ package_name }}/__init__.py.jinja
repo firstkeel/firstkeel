@@ -3,15 +3,15 @@ Example package: the sample code this blueprint ships with.
 
 Delete this package (and its tests/) once you have real code to replace it
 with - it exists to prove the toolchain works end to end and to show the
-project layout a {{ "package" if python_package else "project" }} built from this blueprint is expected to follow.
+project layout a project built from this blueprint is expected to follow.
 """
-{%- if python_package %}
+{%- if 'distributable' in features %}
 
 from importlib.metadata import PackageNotFoundError, version
 {%- endif %}
 
 from {{ package_name }}.core import Person, greet, is_person, parse_person
-{%- if python_package %}
+{%- if 'distributable' in features %}
 
 try:
     __version__ = version("{{ repo_name }}")

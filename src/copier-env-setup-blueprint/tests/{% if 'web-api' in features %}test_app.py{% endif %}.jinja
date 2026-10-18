@@ -1,0 +1,73 @@
+"""Tests for the {{ package_name }}.app HTTP API."""
+
+import logging
+from collections.abc import Iterator
+
+import pytest
+from fastapi import status
+from fastapi.testclient import TestClient
+
+from {{ package_name }}.app import create_app
+from {{ package_name }}.logging_config import HANDLER_NAME
+
+ADA = {"name": "Ada", "age": 36, "email": "ada@example.com"}
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    # The context manager runs the app's lifespan, as a real server would.
+    with TestClient(create_app()) as client:
+        yield client
+
+
+def test_health(client: TestClient) -> None:
+    response = client.get("/health")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"status": "ok"}
+
+
+def test_greeting_by_name(client: TestClient) -> None:
+    response = client.get("/greetings/Ada")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"message": "Hello, Ada!"}
+
+
+def test_blank_name_is_unprocessable(client: TestClient) -> None:
+    response = client.get("/greetings/%20%20")
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json() == {"detail": "name must not be empty"}
+
+
+def test_greeting_for_a_person(client: TestClient) -> None:
+    response = client.post("/greetings", json=ADA)
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"message": "Hello, Ada!"}
+
+
+@pytest.mark.parametrize(
+    ("field", "value"), [("email", "not-an-email"), ("age", 0), ("name", None)]
+)
+def test_invalid_person_is_unprocessable(
+    client: TestClient, field: str, value: object
+) -> None:
+    response = client.post("/greetings", json=ADA | {field: value})
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["detail"][0]["loc"] == ["body", field]
+
+
+def test_startup_configures_logging(client: TestClient) -> None:
+    # The fixture's TestClient has already run the lifespan.
+    handlers = [handler.name for handler in logging.getLogger().handlers]
+
+    assert HANDLER_NAME in handlers
+
+
+def test_openapi_documents_every_route(client: TestClient) -> None:
+    paths = client.get("/openapi.json").json()["paths"]
+
+    assert set(paths) == {"/health", "/greetings/{name}", "/greetings"}

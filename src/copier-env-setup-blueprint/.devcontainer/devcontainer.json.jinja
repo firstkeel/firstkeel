@@ -3,6 +3,11 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "master",
   "workspaceFolder": "/workspace",
+  {%- if 'web-api' in features %}
+  // The dev server's port (README: `uvicorn ... --reload`) - forwarded to the
+  // host, so the API and its /docs open in the host's browser.
+  "forwardPorts": [8000],
+  {%- endif %}
   "customizations": {
     "vscode": {
       "settings": {

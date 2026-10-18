@@ -1,5 +1,5 @@
 """
-{%- if python_package %}
+{%- if 'distributable' in features %}
 Console-script entry point - see `[project.scripts]` in pyproject.toml.
 {%- else %}
 Command-line entry point - run it with `python -m {{ package_name }}.cli`.
@@ -7,7 +7,7 @@ Command-line entry point - run it with `python -m {{ package_name }}.cli`.
 
 Configures logging (see logging_config) and prints the greeting - the
 command's actual output - to stdout. The two stay separate on purpose so
-`{{ repo_name if python_package else "python -m " ~ package_name ~ ".cli" }} greet Ada` stays pipeable and diagnostics don't pollute it.
+`{{ repo_name if 'distributable' in features else "python -m " ~ package_name ~ ".cli" }} greet Ada` stays pipeable and diagnostics don't pollute it.
 """
 
 import argparse

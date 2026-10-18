@@ -60,7 +60,27 @@ ENV UV_PROJECT_ENVIRONMENT=/usr/local
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --no-cache --inexact --no-default-groups --no-install-project
+{% if 'web-api' in features %}
+# The production image - the distribution branch: base's runtime packages plus
+# the source, none of the dev or agent tooling below. The devcontainer never
+# builds it; build and run it with
+#   docker build --file .devcontainer/Dockerfile --target service --tag {{ repo_name }} .
+#   docker run --rm --publish 8000:8000 {{ repo_name }}
+FROM base AS service
 
+# The app needs no root - nor write access to its own code.
+RUN useradd --system --no-create-home --uid 10001 app
+WORKDIR /app
+COPY src/ src/
+# No build system, so nothing is installed: the code is imported from src/,
+# same as in the devcontainer.
+ENV PYTHONPATH=/app/src \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+USER app
+EXPOSE 8000
+CMD ["uvicorn", "{{ package_name }}.app:app", "--host", "0.0.0.0", "--port", "8000"]
+{% endif %}
 # The dev and agent stages form the desktop-development branch.
 FROM base AS dev
 

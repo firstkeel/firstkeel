@@ -6,6 +6,8 @@
   },
   "python": {
     "codespell": "2.4.3",
+    "fastapi": "0.146.0",
+    "httpx": "0.28.1",
     "hypothesis": "6.170.1",
     "mypy": "2.4.0",
     "pip-audit": "2.10.1",
@@ -17,6 +19,7 @@
     "ruff": "0.17.1",
     "twine": "7.0.0",
     "types-pyyaml": "6.0.12.20260906",
+    "uvicorn": "0.54.0",
     "zizmor": "1.31.1"
   }
 }
