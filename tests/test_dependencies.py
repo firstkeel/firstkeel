@@ -436,7 +436,7 @@ def test_several_sets_are_resolved_together() -> None:
     deps = catalog.dependencies(("fastapi", "essential"), "cached", "minimum")
     runtime = names(deps["python"]["runtime"])
     assert runtime == ["fastapi", "pydantic[email]", "uvicorn[standard]"]
-    assert "httpx" in names(deps["python"]["dev"])
+    assert "httpx2" in names(deps["python"]["dev"])
     assert "twine" not in names(deps["python"]["release"])
 
 

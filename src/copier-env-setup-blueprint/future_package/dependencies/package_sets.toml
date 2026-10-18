@@ -49,11 +49,12 @@ npm.dev = ["is-odd"]
 [sets.packaging]
 python.release = ["twine"]
 
-# The web stack of the `web-api` feature. httpx is what FastAPI's TestClient
-# sends its requests with.
+# The web stack of the `web-api` feature. httpx2 is what FastAPI's TestClient
+# (Starlette's) sends its requests with - plain httpx still works there, but
+# only with a deprecation warning.
 [sets.fastapi]
 python.runtime = ["fastapi", "uvicorn[standard]"]
-python.dev = ["httpx"]
+python.dev = ["httpx2"]
 
 # One line about a package. Per package, not per set: it describes the
 # package wherever it is used. Python notes are rendered as a comment above

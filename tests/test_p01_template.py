@@ -165,7 +165,7 @@ def test_rendered_fastapi_contracts(tmp_path: Path) -> None:
     assert f"fastapi>={CACHED_VERSIONS['python']['fastapi']}" in runtime
     assert any(r.startswith("uvicorn[standard]>=") for r in runtime)
     assert "release" not in project["dependency-groups"]
-    assert any(r.startswith("httpx>=") for r in python_requirements(project))
+    assert any(r.startswith("httpx2>=") for r in python_requirements(project))
     app = (tmp_path / "src/sample_project/app.py").read_text()
     assert 'title="Paradox Specifier"' in app
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
