@@ -49,7 +49,8 @@ dev = [
 # single source of truth for the skip list - run as plain `codespell .`
 # (lockfiles are machine-generated: hashes and package names trip the checker)
 # (codespell does not read .gitignore, so it needs its own entries)
-skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data"
+# (hands-on render output - src/commands.md - is gitignored as **_template_output)
+skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data,./src/*_template_output"
 
 [tool.ruff]
 exclude = [".claude/"]
@@ -112,8 +113,13 @@ mypy_path = ["src/copier-env-setup-blueprint"]
 # __init__.py files
 explicit_package_bases = true
 # the template's tests are type-checked in each generated project instead; here
-# they would clash with tests/ of the same name
-exclude = ["^src/copier-env-setup-blueprint/tests/"]
+# they would clash with tests/ of the same name. Hands-on render output
+# (src/commands.md; gitignored as **_template_output) is a separate project
+# with its own dependencies - mypy doesn't read .gitignore, so skip it here too.
+exclude = [
+  "^src/copier-env-setup-blueprint/tests/",
+  "_template_output/",
+]
 strict = true
 
 [[tool.mypy.overrides]]

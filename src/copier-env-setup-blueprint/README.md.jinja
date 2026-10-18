@@ -22,35 +22,46 @@
    - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your GitHub Personal Access Token (PAT).
    - Update the data paths (Optional).
 3. Open the project in its devcontainer.
-4. Run `uv sync --locked` to install the {{ 'package' if python_package else 'dependencies' }} and `scripts/test` to verify it.
+4. Run `uv sync --locked` to install the {{ 'package' if 'distributable' in features else 'dependencies' }} and `scripts/test` to verify it.
 
 For development outside the container, install Python 3.14+, uv and Node 26,
 then run `uv sync --locked` and `npm ci`.
 
 ## Development
 
-{% if python_package -%}
-The package lives in `src/{{ package_name }}/`. Replace the starter greeting
-and validation examples and their tests as your package grows.
+{% if 'distributable' in features -%}
+The package lives in `src/{{ package_name }}/`.
 {%- else -%}
 The code lives in `src/{{ package_name }}/`. This is not a distributable
 package: `pyproject.toml` has no build system, so uv installs only the
 dependencies and the code is imported from `src/` (the devcontainer and
-pytest both put it on the path). Replace the starter greeting and validation
-examples and their tests as your project grows.
-{%- endif %} The logging
-configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`.
+pytest both put it on the path).
+{%- endif %}
+{%- if 'web-api' in features %}
+`app.py` is the FastAPI application - thin routes over the plain functions in
+`core.py`. While the dev server runs, the interactive API docs are at
+<http://localhost:8000/docs>.
+{%- endif %}
+Replace the starter greeting and validation examples and their tests as your
+{{ 'package' if 'distributable' in features else 'project' }} grows. The logging configuration supports `LOG_LEVEL` and
+`LOG_FORMAT=text` or `json`.
 
 <!-- prettier-ignore -->
 | Command | Purpose |
 | --- | --- |
-{% if python_package %}| `uv run {{ repo_name }} greet Ada` | Run the starter CLI |{% else %}| `uv run python -m {{ package_name }}.cli greet Ada` | Run the starter CLI |{% endif %}
+{% if 'cli' in features -%}
+| `uv run {{ repo_name if 'distributable' in features else 'python -m ' ~ package_name ~ '.cli' }} greet Ada` | Run the starter CLI |
+{% endif -%}
+{% if 'web-api' in features -%}
+| `uv run uvicorn --app-dir src {{ package_name }}.app:app --reload` | Serve the API on port 8000, reloading on changes |
+| `docker build -f .devcontainer/Dockerfile --target service -t {{ repo_name }} .` | Build the production image |
+{% endif -%}
 | `scripts/lint` | Check Python, typing, spelling, formatting and workflows |
 | `scripts/fix` | Apply automatic fixes |
 | `scripts/test` | Run tests with 100% coverage required |
 | `scripts/test --offline` | Exclude tests marked `online` |
 | `scripts/audit` | Audit dependencies and workflows with network access |
-{%- if python_package %}
+{%- if 'distributable' in features %}
 | `uv build` | Build the sdist and wheel |
 | `scripts/check_build` | Build and test an installed wheel |
 {%- endif %}
@@ -58,7 +69,7 @@ configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`.
 Commit both lockfiles. After editing dependencies, run `uv lock` or
 `npm install --package-lock-only` and commit the updated lockfile.
 
-{% if python_package -%}
+{% if 'distributable' in features -%}
 ## Releases and repository setup
 
 Versions come from Git tags, with `0.0.0` used before Git metadata exists.
@@ -74,6 +85,13 @@ publish workflow builds and uploads the release to PyPI.
 The `version` in `pyproject.toml` is a fixed `0.0.0` placeholder - nothing is
 built or published from it. Track releases with Git tags such as `v0.1.0` on
 commits that have passed CI.
+{%- endif %}
+{%- if 'web-api' in features %}
+
+The production image is the `service` stage of `.devcontainer/Dockerfile`:
+the runtime dependencies and `src/`, run by uvicorn as an unprivileged user.
+CI's `image` job builds it on every push; push it to your registry of choice
+from there.
 {%- endif %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;

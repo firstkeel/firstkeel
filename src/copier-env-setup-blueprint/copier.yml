@@ -50,18 +50,27 @@ repo_name:
     repo_name {{ SLUG_HELP }}
     {% endif %}
 
-python_package:
-  type: bool
-  help: >-
-    Is this a distributable Python package (built into a wheel and published
-    to PyPI)? Answer no for an application, service or anything else that is
-    only ever run from its own repository.
-  default: true
+# The choices are the types in future_package/project_types/project_types.toml
+# - a type added there shows up here without touching this file.
+project_type:
+  type: str
+  help: What kind of project is this?
+  choices: "{{ project_type_choices() | tojson }}"
+  default: python-package
+
+# Computed, never asked and never recorded in the answers file (when: false):
+# the chosen type's features. Templates switch on these -
+# `{% if 'web-api' in features %}` - never on the type's name, so types that
+# share a feature share its files.
+features:
+  type: yaml
+  default: "{{ project_type_spec(project_type).features | list | tojson }}"
+  when: false
 
 project_description:
   type: str
   help: Short project description.
-  default: "{{ 'A Python package.' if python_package else 'A Python project.' }}"
+  default: "{{ project_type_spec(project_type).description }}"
 
 package_name:
   type: str
@@ -81,9 +90,11 @@ development_agents:
   default: "[Claude Code, OpenAI Codex]"
 
 # The dependency questions are independent: package_set picks WHICH packages
-# go into pyproject.toml and package.json, version_source WHERE their versions
-# come from, version_constraint HOW the manifests state them. See
-# future_package/dependencies/catalog.py.
+# go into pyproject.toml and package.json (on top of those project_type adds),
+# version_source WHERE their versions come from, version_constraint HOW the
+# manifests state them. See future_package/dependencies/catalog.py.
+# version_source also decides where the Dockerfile's base image tags and
+# digests come from - see future_package/docker/catalog.py.
 
 # The choices are the sets in future_package/dependencies/package_sets.toml -
 # a set added there shows up here without touching this file.
@@ -96,11 +107,11 @@ package_set:
 version_source:
   type: str
   help: >-
-    Where should each package's version come from? The lockfiles pin exact
-    versions either way.
+    Where should each package's version, and each Docker base image's tag
+    and digest, come from? The lockfiles pin exact versions either way.
   choices:
     "Cached - the snapshot shipped with this template (no lookup)": cached
-    "Latest - the newest releases, looked up on PyPI and npm now": latest
+    "Latest - the newest releases, looked up on PyPI, npm and the Docker registries now": latest
   default: cached
 
 version_constraint:

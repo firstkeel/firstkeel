@@ -6,4 +6,8 @@ build_dir=$(mktemp -d)
 trap 'rm -rf "$build_dir"' EXIT HUP INT TERM
 uv build --out-dir "$build_dir"
 env -u PYTHONPATH uv run --isolated --no-project --with "$build_dir"/*.whl -- \
+{%- if 'cli' in features %}
   {{ repo_name }} greet "build-test"
+{%- else %}
+  python -c "import {{ package_name }}"
+{%- endif %}

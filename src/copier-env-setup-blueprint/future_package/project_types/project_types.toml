@@ -1,0 +1,50 @@
+# The kinds of project the template generates - the `project_type` answer.
+#
+# A type is data, not template code: the templates never test a type by name,
+# only the features it has (`{% if 'web-api' in features %}`). A new type
+# that combines existing features needs no template change at all, and two
+# types sharing a feature share its files.
+#
+# A type:
+#   label         - the text copier shows for the choice. Types appear in the
+#                   questionnaire in the order they appear here.
+#   description   - the suggested `project_description`.
+#   features      - what the generated project has (Feature in catalog.py):
+#     distributable  built into a wheel and published to PyPI: [build-system],
+#                    version from git tags, py.typed, publish.yml,
+#                    scripts/check_build and CI's build job
+#     cli            a command-line entry point: src/<package>/cli.py - a
+#                    console script when distributable, `python -m` otherwise
+#     web-api        a FastAPI app: src/<package>/app.py, the forwarded port,
+#                    the Dockerfile's production `service` stage and CI's
+#                    image job
+#   package_sets  - sets from ../dependencies/package_sets.toml merged into
+#                   whatever `package_set` the user picks (optional) -
+#                   usually label-less building blocks.
+#
+# Adding a type:
+#   1. Add it below.
+#   2. If it needs packages nothing pulls in yet, add a building-block set to
+#      package_sets.toml and run scripts/update_cached_versions.
+#   3. If it needs something no feature provides, add the feature to Feature
+#      in catalog.py, then gate its files on it - in file names
+#      (`{% if 'x' in features %}name{% endif %}.jinja`) and inside templates.
+# tests/test_p01_template.py renders, locks and runs the gates of every type
+# listed here.
+
+[types.python-project]
+label = "Python project - an application or scripts, run from its repository"
+description = "A Python project."
+features = ["cli"]
+
+[types.python-package]
+label = "Python package - built into a wheel and published to PyPI"
+description = "A Python package."
+features = ["distributable", "cli"]
+package_sets = ["packaging"]
+
+[types.fastapi-service]
+label = "FastAPI service - an HTTP API, shipped as a container image"
+description = "A FastAPI web service."
+features = ["web-api"]
+package_sets = ["fastapi"]

@@ -6,12 +6,15 @@
 #
 # A set:
 #   label    - the text copier shows for the choice. Sets appear in the
-#              questionnaire in the order they appear here.
+#              questionnaire in the order they appear here. A set without a
+#              label is a building block: the questionnaire doesn't offer
+#              it, but other sets can extend it and project types
+#              (../project_types/project_types.toml) pull it in on top of
+#              whatever set the user picks.
 #   extends  - sets whose packages this one includes too (optional).
 #   <ecosystem>.<group> - the packages it adds there:
 #     python.runtime                  [project.dependencies]
-#     python.lint / .release / .dev   [dependency-groups]; release is only
-#                                     rendered for a distributable package
+#     python.lint / .release / .dev   [dependency-groups]
 #     npm.dev                         package.json devDependencies
 #   Python packages may carry extras: "pydantic[email]". A package two sets
 #   both pull in keeps the union of their extras.
@@ -19,20 +22,11 @@
 # Adding a set is two steps: add it below, then run
 # scripts/update_cached_versions so its packages get a cached version. The
 # tests fail until every package named here has one.
-#
-# Example - a future web-service flavour:
-#
-#   [sets.fastapi-website]
-#   label = "FastAPI website - essential plus a web stack"
-#   extends = ["essential"]
-#   python.runtime = ["fastapi", "uvicorn[standard]"]
-#   python.dev = ["httpx"]
 
 [sets.essential]
 label = "Essential - the toolchain the project needs"
 python.runtime = ["pydantic[email]"]
 python.lint = ["codespell", "pip-audit", "ruff", "zizmor"]
-python.release = ["twine"]
 python.dev = [
   "hypothesis",
   "mypy",
@@ -49,6 +43,19 @@ extends = ["essential"]
 python.dev = ["pyjokes"]
 npm.dev = ["is-odd"]
 
+# --- building blocks: no label, pulled in by project types --------------------
+
+# What a distributable package (the `distributable` feature) needs to release.
+[sets.packaging]
+python.release = ["twine"]
+
+# The web stack of the `web-api` feature. httpx2 is what FastAPI's TestClient
+# (Starlette's) sends its requests with - plain httpx still works there, but
+# only with a deprecation warning.
+[sets.fastapi]
+python.runtime = ["fastapi", "uvicorn[standard]"]
+python.dev = ["httpx2"]
+
 # One line about a package. Per package, not per set: it describes the
 # package wherever it is used. Python notes are rendered as a comment above
 # the package's entry in pyproject.toml; npm notes only document it here,
@@ -57,6 +64,7 @@ npm.dev = ["is-odd"]
 pip-audit = "pip-audit checks the locked python packages against known-CVE databases"
 zizmor = "zizmor lints the GitHub Actions workflows for security footguns"
 twine = "twine supports manual uploads to a package index."
+uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
 pyjokes = "Example of an `all`-only package: one-liner programmer jokes"
 
 [notes.npm]

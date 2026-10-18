@@ -88,7 +88,7 @@ jobs:
         run: uv sync --locked
       - name: pytest
         run: uv run pytest --cov
-{%- if python_package %}
+{%- if 'distributable' in features %}
 
   # The lint/test jobs run against the *installed* project (`uv sync`
   # installs it in editable mode); this job separately proves the built
@@ -110,8 +110,35 @@ jobs:
           enable-cache: true
       - name: Build sdist and wheel
         run: uv build
+{%- if 'cli' in features %}
       - name: Verify the wheel installs and the console script runs
         run: |
           uv run --isolated --no-project --with dist/*.whl -- \
             {{ repo_name }} greet "CI"
+{%- else %}
+      - name: Verify the wheel installs and imports
+        run: |
+          uv run --isolated --no-project --with dist/*.whl -- \
+            python -c "import {{ package_name }}"
+{%- endif %}
+{%- endif %}
+{%- if 'web-api' in features %}
+
+  # The lint/test jobs run the app from the source tree; this job builds the
+  # production image (.devcontainer/Dockerfile's `service` stage) and proves
+  # the app imports inside it, with only the runtime dependencies installed.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the service image
+        run: |
+          docker build --file .devcontainer/Dockerfile --target service \
+            --tag {{ repo_name }}:ci .
+      - name: Verify the app imports in the image
+        run: docker run --rm {{ repo_name }}:ci python -c "import {{ package_name }}.app"
 {%- endif %}

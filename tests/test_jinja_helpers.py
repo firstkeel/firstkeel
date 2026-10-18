@@ -7,6 +7,7 @@ from future_package import copier_extension, slug, test_delete, validation
 from future_package.copier_questionnaire_defaults import unset_if_none
 from future_package.dependencies import catalog
 from future_package.github.token import url_generation
+from future_package.project_types import catalog as project_types
 from jinja2 import Environment
 
 
@@ -18,8 +19,10 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.globals["default_git_user"] == "octocat"
     assert env.globals["is_slug"] is validation.is_slug
     assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
-    assert env.globals["dependencies"] is catalog.dependencies
+    assert env.globals["dependencies"] is project_types.project_dependencies
     assert env.globals["package_set_choices"] is catalog.package_set_choices
+    assert env.globals["project_type_choices"] is project_types.project_type_choices
+    assert env.globals["project_type_spec"] is project_types.project_type_spec
     assert env.from_string("{{ 'My Project' | slugify }}").render() == "my-project"
 
 

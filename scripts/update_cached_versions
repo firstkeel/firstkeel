@@ -1,9 +1,12 @@
 #!/bin/sh
-# Refresh the template's cached package versions
-# (src/copier-env-setup-blueprint/future_package/dependencies/cached_versions.json)
-# to the newest releases on PyPI and npm, which is what a project generated with
-# `version_source: cached` gets. Needs network access. Copier never runs this:
-# run it by hand, review the diff, commit it.
+# Refresh the template's cached versions to the newest releases - which is what
+# a project generated with `version_source: cached` gets:
+#   package versions, from PyPI and npm
+#     (src/copier-env-setup-blueprint/future_package/dependencies/cached_versions.json)
+#   Docker base image tags and digests, from their registries
+#     (src/copier-env-setup-blueprint/future_package/docker/cached_images.json)
+# Needs network access. Copier never runs this: run it by hand, review the
+# diff, commit it.
 #
 # `scripts/update_cached_versions --check` only reports what would change, and
 # exits 1 if anything would.
@@ -11,4 +14,8 @@
 
 # The template directory, so `future_package` imports as it does under copier.
 export PYTHONPATH="src/copier-env-setup-blueprint"
-exec uv run python -m future_package.dependencies.refresh "$@"
+# Both run even when the first fails, so one run reports everything.
+status=0
+uv run python -m future_package.dependencies.refresh "$@" || status=1
+uv run python -m future_package.docker.refresh "$@" || status=1
+exit "$status"
