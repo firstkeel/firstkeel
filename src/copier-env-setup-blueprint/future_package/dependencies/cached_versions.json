@@ -1,0 +1,22 @@
+{
+  "npm": {
+    "is-odd": "3.0.1",
+    "markdownlint-cli2": "0.23.3",
+    "prettier": "3.9.10"
+  },
+  "python": {
+    "codespell": "2.4.3",
+    "hypothesis": "6.170.1",
+    "mypy": "2.4.0",
+    "pip-audit": "2.10.1",
+    "pydantic": "2.14.1",
+    "pyjokes": "0.8.3",
+    "pytest": "9.1.1",
+    "pytest-cov": "7.1.0",
+    "pyyaml": "6.0.3",
+    "ruff": "0.17.1",
+    "twine": "7.0.0",
+    "types-pyyaml": "6.0.12.20260906",
+    "zizmor": "1.31.1"
+  }
+}

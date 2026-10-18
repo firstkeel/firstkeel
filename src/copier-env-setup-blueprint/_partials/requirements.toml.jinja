@@ -1,10 +1,20 @@
-{#- requirement_lines(group) renders one pyproject.toml array entry per line
-    for a group in future_package/dependencies/catalog.py, following the
-    package_set and dependency_versions answers. Import it `with context` so
-    it sees them. -#}
+{#- Helpers for the pyproject.toml dependency lists, which come from
+    future_package/dependencies/catalog.py and follow the package_set,
+    version_source and version_constraint answers. Import them `with context`
+    so they see those answers. -#}
+
+{#- requirement_lines(group) renders one array entry per line for one
+    pyproject.toml group ("runtime", "lint", "release" or "dev"). -#}
 {%- macro requirement_lines(group) -%}
-{%- for requirement in python_requirements(group, package_set, dependency_versions) -%}
+{%- for requirement in dependencies(package_set, version_source, version_constraint).python[group] -%}
 {%- if requirement.comment %}  # {{ requirement.comment }}
 {% endif %}  "{{ requirement.name }}{{ requirement.version }}",
 {% endfor -%}
+{%- endmacro -%}
+
+{#- version_policy() says, in a comment-ready phrase, what the rendered
+    versions mean. -#}
+{%- macro version_policy() -%}
+{{ 'these are floors' if version_constraint == 'minimum' else 'these pin exact versions' }}
+{%- if version_source == 'latest' %}, set to the newest releases at generation time{% endif -%}
 {%- endmacro -%}

@@ -16,7 +16,7 @@ license-files = ["LICENSE"]
 # Exact versions are pinned in uv.lock (kept current by Dependabot); these
 # are floors. Install without the dev tooling: `uv sync --no-default-groups`.
 dependencies = [
-  "pydantic>=2.13.4",
+  "pydantic>=2.14.1",
   "jinja2>=3.1.6",
   "copier>=9.17.1",
 ]
@@ -28,19 +28,19 @@ dependencies = [
 # `uv sync --only-group <name>` (that group alone). The devcontainer base
 # images already ship the dev tools.
 lint = [
-  "codespell>=2.4.2",
+  "codespell>=2.4.3",
   "djlint>=1.43.1",
-  "ruff>=0.16.0",
+  "ruff>=0.17.1",
   # pip-audit checks the locked python packages against known-CVE databases
-  "pip-audit>=2.9.0",
+  "pip-audit>=2.10.1",
   # zizmor lints the GitHub Actions workflows for security footguns
-  "zizmor>=1.28.0",
+  "zizmor>=1.31.1",
 ]
 dev = [
   { include-group = "lint" },
-  "mypy>=2.2.0",
+  "mypy>=2.4.0",
   "pytest>=9.1.1",
-  "pytest-cov>=7.0.0",
+  "pytest-cov>=7.1.0",
   "pyyaml>=6.0.3",
   "types-pyyaml>=6.0.12",
 ]

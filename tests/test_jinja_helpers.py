@@ -18,8 +18,8 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.globals["default_git_user"] == "octocat"
     assert env.globals["is_slug"] is validation.is_slug
     assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
-    assert env.globals["python_requirements"] is catalog.python_requirements
-    assert env.globals["npm_requirements"] is catalog.npm_requirements
+    assert env.globals["dependencies"] is catalog.dependencies
+    assert env.globals["package_set_choices"] is catalog.package_set_choices
     assert env.from_string("{{ 'My Project' | slugify }}").render() == "my-project"
 
 

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Refresh the template's cached package versions
+# (src/copier-env-setup-blueprint/future_package/dependencies/cached_versions.json)
+# to the newest releases on PyPI and npm, which is what a project generated with
+# `version_source: cached` gets. Needs network access. Copier never runs this:
+# run it by hand, review the diff, commit it.
+#
+# `scripts/update_cached_versions --check` only reports what would change, and
+# exits 1 if anything would.
+. "$(dirname -- "$0")/lib.sh"
+
+# The template directory, so `future_package` imports as it does under copier.
+export PYTHONPATH="src/copier-env-setup-blueprint"
+exec uv run python -m future_package.dependencies.refresh "$@"

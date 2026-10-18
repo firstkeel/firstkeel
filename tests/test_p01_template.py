@@ -11,6 +11,11 @@ import pytest
 import yaml
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
+# The versions `version_source: cached` renders - read, never hard-coded, so
+# scripts/update_cached_versions doesn't break the tests.
+CACHED_VERSIONS = json.loads(
+    (TEMPLATE / "future_package/dependencies/cached_versions.json").read_text()
+)
 
 
 def render(
@@ -134,15 +139,38 @@ def test_package_set_selects_the_packages(
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     package = json.loads((tmp_path / "package.json").read_text())
-    assert ("pyjokes>=0.8.3" in project["dependency-groups"]["dev"]) is extras
+    pyjokes = f"pyjokes>={CACHED_VERSIONS['python']['pyjokes']}"
+    assert (pyjokes in project["dependency-groups"]["dev"]) is extras
     assert ("is-odd" in package["devDependencies"]) is extras
-    # "minimum" is the default answer: floors, never exact pins.
+    # "cached" + "minimum" are the default answers: floors, never exact pins.
     assert all(">=" in requirement for requirement in python_requirements(project))
     assert all(v.startswith("^") for v in package["devDependencies"].values())
     # The lockfiles come from the tasks, which render() skipped - never from
     # a template.
     assert not (tmp_path / "uv.lock").exists()
     assert not (tmp_path / "package-lock.json").exists()
+
+
+def test_unknown_package_set_is_rejected(tmp_path: Path) -> None:
+    # The choices come from package_sets.toml, and copier still enforces them.
+    result = render(tmp_path, "package_set=nope")
+    assert result.returncode != 0
+    assert "package_set" in result.stderr
+
+
+def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
+    # No network: "cached" reads the snapshot shipped with the template.
+    result = render(
+        tmp_path, "package_set=all", "version_source=cached", "version_constraint=fixed"
+    )
+    assert result.returncode == 0, result.stderr
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    package = json.loads((tmp_path / "package.json").read_text())
+    for requirement in python_requirements(project):
+        name, version = requirement.split("==")
+        assert CACHED_VERSIONS["python"][name.split("[")[0]] == version, requirement
+    assert package["devDependencies"] == CACHED_VERSIONS["npm"]
+    assert "these pin exact versions." in (tmp_path / "pyproject.toml").read_text()
 
 
 @pytest.mark.online
@@ -188,11 +216,16 @@ def test_tasks_generate_matching_lockfiles(
 
 
 @pytest.mark.online
-def test_latest_fixed_pins_exact_versions(tmp_path: Path) -> None:
-    # Looks every package up on PyPI and npm, then locks the result - so this
-    # also catches the day the newest releases stop resolving together.
+@pytest.mark.parametrize("version_source", ["cached", "latest"])
+def test_fixed_versions_lock_as_pinned(tmp_path: Path, version_source: str) -> None:
+    # Locks exactly the pinned versions - so this also catches the day the
+    # cached snapshot, or the newest releases, stop resolving together.
     result = render(
-        tmp_path, "package_set=all", "dependency_versions=latest-fixed", tasks=True
+        tmp_path,
+        "package_set=all",
+        f"version_source={version_source}",
+        "version_constraint=fixed",
+        tasks=True,
     )
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
