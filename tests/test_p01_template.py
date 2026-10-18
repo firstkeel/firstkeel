@@ -11,6 +11,11 @@ import pytest
 import yaml
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
+# The versions `version_source: cached` renders - read, never hard-coded, so
+# scripts/update_cached_versions doesn't break the tests.
+CACHED_VERSIONS = json.loads(
+    (TEMPLATE / "future_package/dependencies/cached_versions.json").read_text()
+)
 
 
 def render(
@@ -134,7 +139,8 @@ def test_package_set_selects_the_packages(
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     package = json.loads((tmp_path / "package.json").read_text())
-    assert ("pyjokes>=0.8.3" in project["dependency-groups"]["dev"]) is extras
+    pyjokes = f"pyjokes>={CACHED_VERSIONS['python']['pyjokes']}"
+    assert (pyjokes in project["dependency-groups"]["dev"]) is extras
     assert ("is-odd" in package["devDependencies"]) is extras
     # "cached" + "minimum" are the default answers: floors, never exact pins.
     assert all(">=" in requirement for requirement in python_requirements(project))
@@ -160,13 +166,10 @@ def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     package = json.loads((tmp_path / "package.json").read_text())
-    cached = json.loads(
-        (TEMPLATE / "future_package/dependencies/cached_versions.json").read_text()
-    )
     for requirement in python_requirements(project):
         name, version = requirement.split("==")
-        assert cached["python"][name.split("[")[0]] == version, requirement
-    assert package["devDependencies"] == cached["npm"]
+        assert CACHED_VERSIONS["python"][name.split("[")[0]] == version, requirement
+    assert package["devDependencies"] == CACHED_VERSIONS["npm"]
     assert "these pin exact versions." in (tmp_path / "pyproject.toml").read_text()
 
 

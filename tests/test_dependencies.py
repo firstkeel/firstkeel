@@ -314,23 +314,30 @@ def names(requirements: tuple[Requirement, ...]) -> list[str]:
 
 
 def test_cached_minimum_renders_floors() -> None:
+    # Versions read from the shipped cache, so a refresh doesn't break this.
+    python, npm = (catalog.load_cached_versions()[e] for e in Ecosystem)
     deps = catalog.dependencies("essential", "cached", "minimum")
-    assert deps["python"]["runtime"] == (Requirement("pydantic[email]", ">=2.13.4"),)
+    assert deps["python"]["runtime"] == (
+        Requirement("pydantic[email]", f">={python['pydantic']}"),
+    )
     assert deps["python"]["lint"][1] == Requirement(
         "pip-audit",
-        ">=2.9.0",
+        f">={python['pip-audit']}",
         "pip-audit checks the locked python packages against known-CVE databases",
     )
     assert deps["npm"]["dev"] == (
-        Requirement("markdownlint-cli2", "^0.23.2"),
-        Requirement("prettier", "^3.9.6"),
+        Requirement("markdownlint-cli2", f"^{npm['markdownlint-cli2']}"),
+        Requirement("prettier", f"^{npm['prettier']}"),
     )
 
 
 def test_cached_fixed_pins_the_cached_versions() -> None:
+    python, npm = (catalog.load_cached_versions()[e] for e in Ecosystem)
     deps = catalog.dependencies("essential", "cached", "fixed")
-    assert deps["python"]["runtime"] == (Requirement("pydantic[email]", "==2.13.4"),)
-    assert deps["npm"]["dev"][1] == Requirement("prettier", "3.9.6")
+    assert deps["python"]["runtime"] == (
+        Requirement("pydantic[email]", f"=={python['pydantic']}"),
+    )
+    assert deps["npm"]["dev"][1] == Requirement("prettier", npm["prettier"])
 
 
 def test_all_adds_the_extras_to_essential() -> None:
