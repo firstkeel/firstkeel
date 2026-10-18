@@ -17,6 +17,10 @@ TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint
 CACHED_VERSIONS = json.loads(
     (TEMPLATE / "future_package/dependencies/cached_versions.json").read_text()
 )
+# The base images `version_source: cached` renders - same reasoning.
+CACHED_IMAGES = json.loads(
+    (TEMPLATE / "future_package/docker/cached_images.json").read_text()
+)
 # Every project type project_types.toml defines - a type added there is
 # rendered, locked and gated by the tests below without touching this file.
 PROJECT_TYPES = list(project_types())
@@ -239,6 +243,26 @@ def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
         assert CACHED_VERSIONS["python"][name.split("[")[0]] == version, requirement
     assert package["devDependencies"] == CACHED_VERSIONS["npm"]
     assert "these pin exact versions." in (tmp_path / "pyproject.toml").read_text()
+
+
+@pytest.mark.parametrize("lock", ["latest", "version", "digest"])
+def test_cached_images_render_for_each_lock(tmp_path: Path, lock: str) -> None:
+    # No network either: "cached" reads the image snapshot, digests included.
+    result = render(tmp_path, "version_source=cached", f"docker_image_lock={lock}")
+    assert result.returncode == 0, result.stderr
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    pulled = [
+        line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ")
+    ]
+    expected = {
+        "latest": ["ghcr.io/astral-sh/uv:latest", "node:slim", "python:slim"],
+        "version": [f"{p['name']}:{p['tag']}" for p in CACHED_IMAGES.values()],
+        "digest": [
+            f"{p['name']}:{p['tag']}@{p['digest']}" for p in CACHED_IMAGES.values()
+        ],
+    }[lock]
+    # base, dev and agent build on earlier stages.
+    assert sorted(pulled[:3]) == sorted(expected)
 
 
 @pytest.mark.online

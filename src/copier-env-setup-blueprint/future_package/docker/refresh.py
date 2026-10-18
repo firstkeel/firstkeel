@@ -1,0 +1,86 @@
+# Refresh cached_images.json - the snapshot the `version_source: cached`
+# answer renders the Dockerfile's base images from. Never runs during
+# `copier copy` / `copier update`: run it by hand with
+# scripts/update_cached_versions whenever the snapshot should move, review the
+# diff, and commit it with the template.
+#
+# Covers every image in images.toml - a new tag and digest for each - and
+# drops the ones it no longer lists.
+
+import argparse
+import sys
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+
+from future_package.docker.catalog import (
+    CACHED_IMAGES_FILE,
+    IMAGES_FILE,
+    REFRESH_COMMAND,
+    Pin,
+    Pins,
+    dump_cached_images,
+    latest_pins,
+    load_cached_images,
+    load_images,
+)
+
+
+def _spell(pin: Pin) -> str:
+    return f"{pin.name}:{pin.tag}@{pin.digest}"
+
+
+def _changes(old: Pins, new: Pins) -> Iterator[str]:
+    for key in sorted(old.keys() | new.keys()):
+        was, now = old.get(key), new.get(key)
+        if was == now:
+            continue
+        match was, now:
+            case None, Pin():
+                yield f"+ {key} {_spell(now)}"
+            case Pin(), None:
+                yield f"- {key} {_spell(was)}"
+            case Pin(), Pin():
+                yield f"~ {key} {_spell(was)} -> {_spell(now)}"
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    images: Path = IMAGES_FILE,
+    cached_images: Path = CACHED_IMAGES_FILE,
+) -> int:
+    """
+    Look every catalogued image up and rewrite the cache with the results.
+
+    Returns:
+        int: The exit status - 1 when `--check` finds the cache out of date.
+    """
+    parser = argparse.ArgumentParser(
+        prog=REFRESH_COMMAND,
+        description="Update cached_images.json to the newest tags and digests.",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="only report what would change; exit 1 if anything would",
+    )
+    args = parser.parse_args(argv)
+
+    old = load_cached_images(cached_images) if cached_images.exists() else {}
+    new = latest_pins(load_images(images))
+    changes = list(_changes(old, new))
+    for change in changes:
+        sys.stdout.write(f"{change}\n")
+    if not changes:
+        sys.stdout.write(f"{cached_images.name} is up to date.\n")
+        return 0
+    if args.check:
+        sys.stdout.write(f"{cached_images.name} is out of date.\n")
+        return 1
+    dump_cached_images(new, cached_images)
+    sys.stdout.write(f"Updated {cached_images.name} - review and commit the diff.\n")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

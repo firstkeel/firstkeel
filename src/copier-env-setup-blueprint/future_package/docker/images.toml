@@ -1,0 +1,37 @@
+# The base images the generated .devcontainer/Dockerfile pulls - which image,
+# and how its tag is chosen. The tags and digests themselves are a separate
+# concern (the `version_source` and `docker_image_lock` answers, see
+# catalog.py).
+#
+# An image:
+#   name      - the image, as `FROM` names it: `python`, `ghcr.io/owner/image`.
+#   floating  - the tag `docker_image_lock: latest` uses, which moves with
+#               every release: `latest`, `slim`.
+#   and exactly one of
+#   tag       - the version tag, fixed here. For images whose line other
+#               files depend on, so it may only move by hand, together with
+#               them.
+#   track     - a regular expression the whole tag must match. The version tag
+#               is the newest tag that does, comparing the numbers in them.
+#
+# Adding an image, or changing a tag or track, is two steps: change it below,
+# then run scripts/update_cached_versions so it gets a cached tag and digest.
+# The tests fail until every image here has one that fits.
+
+[images.uv]
+name = "ghcr.io/astral-sh/uv"
+floating = "latest"
+# Releases only: no pre-releases, no `0.13.1-python3.14-trixie` variants.
+track = '\d+\.\d+\.\d+'
+
+[images.node]
+name = "node"
+floating = "slim"
+# The major must match engines.node in package.json.jinja.
+tag = "26-slim"
+
+[images.python]
+name = "python"
+floating = "slim"
+# The line must match requires-python in the pyproject.toml templates.
+tag = "3.14-slim"
