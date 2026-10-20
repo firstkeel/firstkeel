@@ -139,7 +139,7 @@ testpaths = ["tests"]
 # the template dir, so tests can import `future_package.*` without PYTHONPATH (CI)
 pythonpath = ["src/copier-env-setup-blueprint"]
 markers = [
-  # deselect with `pytest -m 'not online'` (what `scripts/test --offline` runs)
+  # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
   "online: needs outbound internet access",
 ]
 

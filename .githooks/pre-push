@@ -1,6 +1,8 @@
 #!/bin/sh
 # Blocks a push to any branch unless the checks CI runs (see
 # .github/workflows/ci.yml) pass locally: scripts/lint + scripts/test.
+# scripts/test runs offline by default - the `online` tests are left to CI
+# and `scripts/test --online`.
 # The security audits that need network access (pip-audit, npm audit,
 # zizmor's online audits) are not run here - run scripts/audit for those.
 # Tag pushes and deletion-only pushes are not guarded - they introduce no
