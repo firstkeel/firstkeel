@@ -1,15 +1,19 @@
-# The GitHub Actions the generated workflows use - which action, and how its
-# version tag is chosen. The tags and the commit SHAs they point at are a
-# separate concern (the `version_source` answer, see catalog.py). Workflows
-# always pin the commit SHA, with the tag as a comment: zizmor's
-# unpinned-uses audit, which the generated project's own lint gate runs,
-# refuses anything less for third-party actions.
+# The GitHub Actions the generated workflows use - which action, how its
+# version tag is chosen, and which ref floats along with it. The tags and the
+# commit SHAs they point at are a separate concern (the `version_source`
+# answer), and so is which of them a workflow names (the `github_action_lock`
+# answer) - see catalog.py.
 #
 # An action:
 #   repository - the GitHub repository it lives in: `owner/repo`. A workflow
 #                may use an action from a subdirectory of it
 #                (`github/codeql-action/init`): the template names the path,
 #                the pin is the repository's.
+#   floating   - the ref `github_action_lock: major` uses, `{major}` standing
+#                for the major of the version tag. Optional: `v{major}`, the
+#                major tag most actions move with every release (`v7`).
+#                `false` for an action that has none: `major` pins its
+#                version tag instead.
 #   and exactly one of
 #   tag        - the version tag, fixed here. For actions that may only move
 #                by hand.
@@ -36,6 +40,8 @@ track = 'v\d+\.\d+\.\d+'
 
 [actions.setup-uv]
 repository = "astral-sh/setup-uv"
+# Floating major tags stop at v7: releases since are immutable, exact tags only.
+floating = false
 track = 'v\d+\.\d+\.\d+'
 
 [actions.codeql]
@@ -45,4 +51,6 @@ track = 'v\d+\.\d+\.\d+'
 
 [actions.pypi-publish]
 repository = "pypa/gh-action-pypi-publish"
+# No major tags: the major floats on a release branch instead.
+floating = "release/v{major}"
 track = 'v\d+\.\d+\.\d+'

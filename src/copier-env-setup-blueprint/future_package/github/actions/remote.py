@@ -1,11 +1,13 @@
-# The tags of a GitHub repository and the commits they point at, read with
-# `git ls-remote` - git's own protocol rather than the REST API, so there is
-# no rate limit to run into and no token to find. copier needs git anyway.
+# The tags and branches of a GitHub repository, and the commits its tags
+# point at, read with `git ls-remote` - git's own protocol rather than the
+# REST API, so there is no rate limit to run into and no token to find. copier
+# needs git anyway.
 # https://git-scm.com/docs/git-ls-remote
 
 import os
 import re
 import subprocess
+from dataclasses import dataclass
 from functools import cache
 
 GITHUB = "https://github.com"
@@ -14,7 +16,7 @@ TIMEOUT_SECONDS = 30
 _SHA = re.compile(r"[0-9a-f]{40}")
 # `^{}` marks the peeled line of an annotated tag: the commit the tag object
 # points at, listed right after the tag object itself.
-_TAG_REF = re.compile(r"refs/tags/(?P<tag>[^\s^]+)(?P<peeled>\^\{\})?")
+_REF = re.compile(r"refs/(?P<kind>tags|heads)/(?P<name>[^\s^]+)(?P<peeled>\^\{\})?")
 _REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 # What a tag may be here: it lands verbatim in the workflow's `# tag` comment.
 _TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}")
@@ -24,11 +26,20 @@ class ActionLookupError(RuntimeError):
     pass
 
 
+@dataclass(frozen=True)
+class _Refs:
+    # Each tag mapped to the SHA of the commit it points at - for an annotated
+    # tag the commit, not the tag object, since that is what `uses:` pins.
+    tags: dict[str, str]
+    branches: frozenset[str]
+
+
 def _ls_remote(repository: str) -> str:
     # No terminal prompt: a repository that doesn't exist - or is private -
-    # fails instead of waiting for credentials nobody will type.
+    # fails instead of waiting for credentials nobody will type. Tags and
+    # branches only: a bare ls-remote also lists every pull request's refs.
     result = subprocess.run(  # noqa: S603 - a fixed command, the repository checked
-        ["git", "ls-remote", "--tags", f"{GITHUB}/{repository}.git"],  # noqa: S607
+        ["git", "ls-remote", "--tags", "--heads", f"{GITHUB}/{repository}.git"],  # noqa: S607
         capture_output=True,
         text=True,
         check=True,
@@ -39,17 +50,15 @@ def _ls_remote(repository: str) -> str:
 
 
 @cache
-def _tags(repository: str) -> dict[str, str]:
+def _refs(repository: str) -> _Refs:
     """
-    List a repository's tags.
+    List a repository's tags and branches.
 
-    Cached, so a repository is only asked once however many tags it's asked
+    Cached, so a repository is only asked once however many refs it's asked
     about.
 
     Returns:
-        dict[str, str]: Each tag mapped to the SHA of the commit it points at
-            - for an annotated tag, the commit, not the tag object, since that
-            is what `uses:` has to pin.
+        _Refs: The tags, with their commits, and the branch names.
 
     Raises:
         ActionLookupError: If git can't reach the repository, or answers in a
@@ -71,13 +80,18 @@ def _tags(repository: str) -> dict[str, str]:
         ) from error
     direct: dict[str, str] = {}
     peeled: dict[str, str] = {}
+    branches: set[str] = set()
     for line in listing.splitlines():
         sha, _, ref = line.partition("\t")
-        match = _TAG_REF.fullmatch(ref)
+        match = _REF.fullmatch(ref)
         if match is None or not _SHA.fullmatch(sha):
             raise ActionLookupError(f"git ls-remote returned {line!r} for {repository}")
-        (peeled if match["peeled"] else direct)[match["tag"]] = sha
-    return {tag: peeled.get(tag, sha) for tag, sha in direct.items()}
+        if match["kind"] == "heads":
+            branches.add(match["name"])
+        else:
+            (peeled if match["peeled"] else direct)[match["name"]] = sha
+    tags = {tag: peeled.get(tag, sha) for tag, sha in direct.items()}
+    return _Refs(tags, frozenset(branches))
 
 
 def _version_key(tag: str) -> tuple[int, ...]:
@@ -103,7 +117,7 @@ def get_latest_tag(repository: str, pattern: str) -> str:
     matching = re.compile(pattern)
     tags = [
         tag
-        for tag in _tags(repository)
+        for tag in _refs(repository).tags
         if matching.fullmatch(tag) and _TAG.fullmatch(tag)
     ]
     if not tags:
@@ -123,6 +137,18 @@ def get_commit(repository: str, tag: str) -> str:
             tag.
     """
     try:
-        return _tags(repository)[tag]
+        return _refs(repository).tags[tag]
     except KeyError:
         raise ActionLookupError(f"{repository} has no tag {tag!r}.") from None
+
+
+def require_ref(repository: str, ref: str) -> None:
+    """
+    Make sure a repository has a tag or branch of some name.
+
+    Raises:
+        ActionLookupError: If the repository can't be reached or has neither.
+    """
+    refs = _refs(repository)
+    if ref not in refs.tags and ref not in refs.branches:
+        raise ActionLookupError(f"{repository} has no tag or branch {ref!r}.")

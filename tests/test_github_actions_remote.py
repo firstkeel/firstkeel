@@ -22,15 +22,18 @@ LISTING = (
     # An annotated tag: the tag object, then the commit it points at.
     f"{TAG_OBJECT}\trefs/tags/v1.2.3\n"
     f"{COMMIT}\trefs/tags/v1.2.3^{{}}\n"
+    # Branches: only their names matter.
+    f"{OLD}\trefs/heads/main\n"
+    f"{OLD}\trefs/heads/release/v1\n"
 )
 RELEASE = r"v\d+\.\d+\.\d+"
 
 
 @pytest.fixture(autouse=True)
 def clear_cache() -> Iterator[None]:
-    remote._tags.cache_clear()
+    remote._refs.cache_clear()
     yield
-    remote._tags.cache_clear()
+    remote._refs.cache_clear()
 
 
 def install(
@@ -57,7 +60,7 @@ def test_tags_peel_annotated_tags(monkeypatch: pytest.MonkeyPatch) -> None:
     assert remote.get_commit("owner/repo", "v1.2.3") == COMMIT
     assert remote.get_commit("owner/repo", "v1.9.0") == OLD
     assert commands == [
-        ["git", "ls-remote", "--tags", "https://github.com/owner/repo.git"]
+        ["git", "ls-remote", "--tags", "--heads", "https://github.com/owner/repo.git"]
     ]
 
 
@@ -83,6 +86,26 @@ def test_tag_that_cannot_be_a_comment_is_skipped(
     assert remote.get_latest_tag("owner/repo", r"v.*") == "v1"
 
 
+def test_branches_are_no_tags(monkeypatch: pytest.MonkeyPatch) -> None:
+    install(monkeypatch, LISTING)
+    with pytest.raises(ActionLookupError, match="has no tag 'main'"):
+        remote.get_commit("owner/repo", "main")
+
+
+@pytest.mark.parametrize("ref", ["v1", "v1.2.3", "main", "release/v1"])
+def test_require_ref_accepts_tags_and_branches(
+    monkeypatch: pytest.MonkeyPatch, ref: str
+) -> None:
+    install(monkeypatch, LISTING)
+    remote.require_ref("owner/repo", ref)
+
+
+def test_require_ref_names_the_missing_ref(monkeypatch: pytest.MonkeyPatch) -> None:
+    install(monkeypatch, LISTING)
+    with pytest.raises(ActionLookupError, match="has no tag or branch 'release/v2'"):
+        remote.require_ref("owner/repo", "release/v2")
+
+
 def test_missing_tag_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, LISTING)
     with pytest.raises(ActionLookupError, match=r"owner/repo has no tag 'v0.0.1'"):
@@ -105,7 +128,7 @@ def test_malformed_repository_never_reaches_git(
     "line",
     [
         "not a listing",
-        f"{COMMIT}\trefs/heads/main",
+        f"{COMMIT}\trefs/pull/1/head",
         f"{'g' * 40}\trefs/tags/v1",
         f"{COMMIT}\trefs/tags/",
     ],

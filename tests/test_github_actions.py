@@ -37,8 +37,12 @@ def fake_github(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
         asked.append(("commit", repository, tag))
         return NEW_SHA
 
+    def require_ref(repository: str, ref: str) -> None:
+        asked.append(("ref", repository, ref))
+
     monkeypatch.setattr(catalog, "get_latest_tag", get_latest_tag)
     monkeypatch.setattr(catalog, "get_commit", get_commit)
+    monkeypatch.setattr(catalog, "require_ref", require_ref)
     return asked
 
 
@@ -62,6 +66,9 @@ def test_actions_toml_loads() -> None:
         "pypi-publish",
     }
     assert actions["codeql"].repository == "github/codeql-action"
+    assert actions["checkout"].floating == "v{major}"
+    assert actions["pypi-publish"].floating_ref("v1.14.2") == "release/v1"
+    assert actions["setup-uv"].floating_ref("v10.3.0") == "v10.3.0"
     assert actions["checkout"].fits("v7.0.1")
     # Neither the floating major nor another tag family.
     assert not actions["checkout"].fits("v7")
@@ -81,6 +88,18 @@ def test_actions_toml_loads() -> None:
         ("[actions.a]\nrepository = 'o/a'\ntrack = '('", r"actions\.a\.track"),
         ("[actions.a]\nrepository = 'o/a'\ntag = 'v1'\npath = 'x'", "unknown keys"),
         ("actions = 1", "actions must be a table"),
+        (
+            "[actions.a]\nrepository = 'o/a'\ntag = 'v1'\nfloating = 'a b'",
+            r"actions\.a\.floating must be",
+        ),
+        (
+            "[actions.a]\nrepository = 'o/a'\ntag = 'v1'\nfloating = 1",
+            r"actions\.a\.floating must be",
+        ),
+        (
+            "[actions.a]\nrepository = 'o/a'\ntag = 'v1'\nfloating = true",
+            r"actions\.a\.floating must be",
+        ),
     ],
 )
 def test_malformed_actions_are_rejected(
@@ -138,13 +157,18 @@ def test_malformed_cached_actions_are_rejected(
 
 
 @pytest.mark.parametrize("key", sorted(catalog.load_actions()))
-def test_cached_source_renders_the_cache(
+def test_cached_source_renders_the_cache_for_each_lock(
     monkeypatch: pytest.MonkeyPatch, key: str
 ) -> None:
     asked = fake_github(monkeypatch)
-    pin = catalog.load_cached_actions()[key]
-    assert catalog.github_action(key, "cached") == (
-        f"{pin.repository}@{pin.sha} # {pin.tag}"
+    action, pin = catalog.load_actions()[key], catalog.load_cached_actions()[key]
+    name = pin.repository
+    assert catalog.github_action(key, "cached", "sha") == (
+        f"{name}@{pin.sha} # {pin.tag}"
+    )
+    assert catalog.github_action(key, "cached", "version") == f"{name}@{pin.tag}"
+    assert catalog.github_action(key, "cached", "major") == (
+        f"{name}@{action.floating_ref(pin.tag)}"
     )
     assert asked == []
 
@@ -152,38 +176,74 @@ def test_cached_source_renders_the_cache(
 def test_path_names_the_subdirectory(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_github(monkeypatch)
     pin = catalog.load_cached_actions()["codeql"]
-    assert catalog.github_action("codeql", "cached", "init") == (
+    assert catalog.github_action("codeql", "cached", "sha", "init") == (
         f"github/codeql-action/init@{pin.sha} # {pin.tag}"
     )
-    assert catalog.github_action("codeql", "latest", "upload-sarif") == (
-        f"github/codeql-action/upload-sarif@{NEW_SHA} # v9.9.9"
+    assert catalog.github_action("codeql", "latest", "major", "upload-sarif") == (
+        "github/codeql-action/upload-sarif@v9"
     )
 
 
 @pytest.mark.parametrize("path", ["/init", "init/", "a//b", "in it", "x\n# y"])
 def test_malformed_path_is_rejected(path: str) -> None:
     with pytest.raises(ValueError, match="malformed path"):
-        catalog.github_action("codeql", "cached", path)
+        catalog.github_action("codeql", "cached", "sha", path)
 
 
-def test_latest_source_looks_up_tag_and_commit(
+@pytest.mark.parametrize(
+    ("lock", "expected", "lookups"),
+    [
+        ("sha", f"actions/checkout@{NEW_SHA} # v9.9.9", [("commit", "v9.9.9")]),
+        ("version", "actions/checkout@v9.9.9", []),
+        ("major", "actions/checkout@v9", [("ref", "v9")]),
+    ],
+)
+def test_latest_source_looks_up_only_what_the_lock_needs(
     monkeypatch: pytest.MonkeyPatch,
+    lock: str,
+    expected: str,
+    lookups: list[tuple[str, str]],
 ) -> None:
     asked = fake_github(monkeypatch)
-    assert catalog.github_action("checkout", "latest") == (
-        f"actions/checkout@{NEW_SHA} # v9.9.9"
-    )
+    assert catalog.github_action("checkout", "latest", lock) == expected
     assert asked == [
         ("tag", "actions/checkout", RELEASE),
-        ("commit", "actions/checkout", "v9.9.9"),
+        *((kind, "actions/checkout", ref) for kind, ref in lookups),
     ]
 
 
-def test_fixed_tag_needs_no_tag_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_latest_pins_check_the_floating_ref(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = fake_github(monkeypatch)
-    action = Action("o/a", "v1.2.3")
+    action = Action("o/a", "v1.2.3", "release/v{major}")
     assert catalog.latest_pins({"a": action}) == {"a": Pin("o/a", "v1.2.3", NEW_SHA)}
-    assert asked == [("commit", "o/a", "v1.2.3")]
+    # A fixed tag needs no tag lookup.
+    assert asked == [("ref", "o/a", "release/v1"), ("commit", "o/a", "v1.2.3")]
+
+
+@pytest.mark.parametrize(
+    ("floating", "tag", "expected"),
+    [
+        ("v{major}", "v7.0.1", "v7"),
+        ("release/v{major}", "v1.14.2", "release/v1"),
+        ("v{major}", "10.3.0", "v10"),
+        ("main", "anything", "main"),
+        (None, "v10.3.0", "v10.3.0"),
+    ],
+)
+def test_floating_ref(floating: str | None, tag: str, expected: str) -> None:
+    assert Action("o/a", tag, floating).floating_ref(tag) == expected
+
+
+def test_floating_false_loads_as_none(tmp_path: Path) -> None:
+    path = write_actions(
+        tmp_path, "[actions.a]\nrepository = 'o/a'\ntag = 'v1'\nfloating = false"
+    )
+    assert catalog.load_actions(path)["a"].floating is None
+
+
+def test_floating_ref_needs_a_major() -> None:
+    with pytest.raises(ActionCatalogError, match="has no major"):
+        Action("o/a", "main").floating_ref("main")
 
 
 @pytest.mark.parametrize(
@@ -206,7 +266,7 @@ def test_stale_cached_pin_names_the_fix(
     with pytest.raises(
         ActionCatalogError, match=r"checkout action.*run scripts/update_cached_versions"
     ):
-        catalog.github_action("checkout", "cached")
+        catalog.github_action("checkout", "cached", "sha")
 
 
 def test_stale_fixed_tag_is_caught() -> None:
@@ -217,9 +277,11 @@ def test_stale_fixed_tag_is_caught() -> None:
 
 def test_unknown_answers_are_rejected() -> None:
     with pytest.raises(ValueError, match="unknown action 'nope'"):
-        catalog.github_action("nope", "cached")
+        catalog.github_action("nope", "cached", "sha")
     with pytest.raises(ValueError, match="unknown version_source 'newest'"):
-        catalog.github_action("checkout", "newest")
+        catalog.github_action("checkout", "newest", "sha")
+    with pytest.raises(ValueError, match="unknown github_action_lock 'tag'"):
+        catalog.github_action("checkout", "cached", "tag")
 
 
 def test_latest_pins_of_nothing_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -275,9 +337,13 @@ def test_refresh_rewrites_the_cache(
     capsys: pytest.CaptureFixture[str],
     refresh_files: tuple[Path, Path],
 ) -> None:
-    fake_github(monkeypatch)
+    asked = fake_github(monkeypatch)
     status, out = run_refresh(capsys, refresh_files)
     assert status == 0
+    assert {(repo, ref) for kind, repo, ref in asked if kind == "ref"} == {
+        ("owner/base", "v1"),
+        ("owner/tool", "v9"),
+    }
     assert out == [
         f"~ base owner/base@{SHA} (v1.0.0) -> owner/base@{NEW_SHA} (v1.0.0)",
         f"- gone owner/gone@{SHA} (v1.0.0)",

@@ -1,4 +1,4 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
 # Runs on every push and pull request: the same lint and test gates
 # scripts/lint and scripts/test run locally (and the pre-push hook runs
 # before every push - see .githooks/pre-push). Same tools, listed as
@@ -6,7 +6,7 @@
 # Actions UI beat deduplicating into a single `scripts/lint` call - keep the
 # two lists in sync.
 #
-# Same pinning rules as audit.yml: actions pinned to commit SHAs, kept
+# Same pinning rules as audit.yml: actions pinned to {{ pinned_to() }}, kept
 # current by Dependabot (.github/dependabot.yml).
 name: CI
 

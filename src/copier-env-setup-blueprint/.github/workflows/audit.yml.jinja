@@ -1,4 +1,4 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
 # Re-runs the security audits on a weekly schedule: advisories are published
 # on their own clock, not the repo's push cadence, so a repo with no pushes
 # would otherwise never learn that a *currently pinned* dependency has a
@@ -7,7 +7,7 @@
 # additionally queries PyPA's, and zizmor's online audits check the
 # workflows themselves.
 #
-# Same pinning rules as ci.yml: actions pinned to commit SHAs, kept current
+# Same pinning rules as ci.yml: actions pinned to {{ pinned_to() }}, kept current
 # by Dependabot.
 #
 # GitHub auto-disables scheduled workflows in public repos after 60 days

@@ -1,5 +1,5 @@
 # Keeps every pinned version from silently aging - one entry per lock point:
-# GitHub Actions (SHA-pinned in ci.yml), python packages (uv.lock), npm lint
+# GitHub Actions (pinned in the workflows), python packages (uv.lock), npm lint
 # tools (package-lock.json), and the Docker images pulled in the consolidated
 # .devcontainer/Dockerfile (python, uv, and node). The agent CLIs float by design
 # (installer scripts, no lockfile).

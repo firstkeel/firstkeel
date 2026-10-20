@@ -1,4 +1,4 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
 # Publishes a tagged release to PyPI via Trusted Publishing (OIDC) - no API
 # token stored or rotated. Only fires when a GitHub Release is published
 # (hatch-vcs derives the version from the tag the release points at - see
@@ -20,7 +20,7 @@
 # sdist/wheel here rather than reusing ci.yml's, so what gets uploaded is
 # built from exactly the tagged commit.
 #
-# Same pinning rules as ci.yml: actions pinned to commit SHAs, kept current
+# Same pinning rules as ci.yml: actions pinned to {{ pinned_to() }}, kept current
 # by Dependabot (.github/dependabot.yml).
 name: Publish
 

@@ -1,4 +1,4 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
 # CodeQL static analysis of the python package. Findings appear under the
 # repo's Security tab (Code scanning alerts). Advisory, not a merge gate -
 # `lint` and `test` are the only required checks (.github/rulesets/).
@@ -8,7 +8,7 @@
 # private repos requires paid GitHub Advanced Security, and the results upload
 # fails without it.
 #
-# Same pinning rules as ci.yml: actions pinned to commit SHAs, kept current by
+# Same pinning rules as ci.yml: actions pinned to {{ pinned_to() }}, kept current by
 # Dependabot.
 name: CodeQL
 

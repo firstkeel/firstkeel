@@ -96,7 +96,8 @@ development_agents:
 # version_source also decides where the Dockerfile's base image tags and
 # digests come from - see future_package/docker/catalog.py - and the
 # workflows' GitHub Actions tags and commit SHAs - see
-# future_package/github/actions/catalog.py.
+# future_package/github/actions/catalog.py. docker_image_lock and
+# github_action_lock decide HOW the Dockerfile and the workflows state those.
 
 # The choices are the sets in future_package/dependencies/package_sets.toml -
 # a set added there shows up here without touching this file.
@@ -135,3 +136,16 @@ docker_image_lock:
     "Lock version - pin the version tag (python:3.14-slim)": version
     "Lock version and digest - exact image (python:3.14-slim@sha256:...)": digest
   default: version
+
+# zizmor - in the generated project's lint gate - wants commit SHAs. The
+# other two answers also render .github/zizmor.yml, which lets it accept them.
+github_action_lock:
+  type: str
+  help: >-
+    How should the GitHub workflows lock the actions they use
+    (checkout, setup-python, ...)?
+  choices:
+    "No locking - float on the major, where the action has one (actions/checkout@v7)": major
+    "Lock version - pin the release tag (actions/checkout@v7.0.1)": version
+    "Lock version and SHA - exact commit (actions/checkout@<sha> # v7.0.1)": sha
+  default: sha
