@@ -151,6 +151,15 @@ def test_missing_digest_is_reported(
         registry.get_latest_digest("python", "3.14")
 
 
+def test_non_https_requests_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Unreachable through the lookups (they only build https URLs): the guard
+    # is the last line of defence, so exercise it directly.
+    requests = install(monkeypatch)
+    with pytest.raises(registry.ImageLookupError, match="non-https registry URL"):
+        registry._request("http://registry.example.com/v2/", {})
+    assert requests == []
+
+
 # --- tags ---------------------------------------------------------------------
 
 RELEASE = r"\d+\.\d+\.\d+"

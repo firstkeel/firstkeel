@@ -94,7 +94,10 @@ development_agents:
 # version_source WHERE their versions come from, version_constraint HOW the
 # manifests state them. See future_package/dependencies/catalog.py.
 # version_source also decides where the Dockerfile's base image tags and
-# digests come from - see future_package/docker/catalog.py.
+# digests come from - see future_package/docker/catalog.py - and the
+# workflows' GitHub Actions tags and commit SHAs - see
+# future_package/github/actions/catalog.py. docker_image_lock and
+# github_action_lock decide HOW the Dockerfile and the workflows state those.
 
 # The choices are the sets in future_package/dependencies/package_sets.toml -
 # a set added there shows up here without touching this file.
@@ -107,11 +110,12 @@ package_set:
 version_source:
   type: str
   help: >-
-    Where should each package's version, and each Docker base image's tag
-    and digest, come from? The lockfiles pin exact versions either way.
+    Where should each package's version, each Docker base image's tag and
+    digest, and each GitHub Action's tag and commit SHA come from? The
+    lockfiles pin exact versions either way.
   choices:
     "Cached - the snapshot shipped with this template (no lookup)": cached
-    "Latest - the newest releases, looked up on PyPI, npm and the Docker registries now": latest
+    "Latest - the newest releases, looked up on PyPI, npm, the Docker registries and GitHub now": latest
   default: cached
 
 version_constraint:
@@ -132,3 +136,16 @@ docker_image_lock:
     "Lock version - pin the version tag (python:3.14-slim)": version
     "Lock version and digest - exact image (python:3.14-slim@sha256:...)": digest
   default: version
+
+# zizmor - in the generated project's lint gate - wants commit SHAs. The
+# other two answers also render .github/zizmor.yml, which lets it accept them.
+github_action_lock:
+  type: str
+  help: >-
+    How should the GitHub workflows lock the actions they use
+    (checkout, setup-python, ...)?
+  choices:
+    "No locking - float on the major, where the action has one (actions/checkout@v7)": major
+    "Lock version - pin the release tag (actions/checkout@v7.0.1)": version
+    "Lock version and SHA - exact commit (actions/checkout@<sha> # v7.0.1)": sha
+  default: sha

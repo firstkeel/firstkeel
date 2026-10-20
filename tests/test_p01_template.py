@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Any
 
 import pytest
 import yaml
+from future_package.github.actions.catalog import load_actions
 from future_package.project_types.catalog import Feature, project_types
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
@@ -20,6 +22,10 @@ CACHED_VERSIONS = json.loads(
 # The base images `version_source: cached` renders - same reasoning.
 CACHED_IMAGES = json.loads(
     (TEMPLATE / "future_package/docker/cached_images.json").read_text()
+)
+# The GitHub Actions `version_source: cached` renders - same reasoning.
+CACHED_ACTIONS = json.loads(
+    (TEMPLATE / "future_package/github/actions/cached_actions.json").read_text()
 )
 # Every project type project_types.toml defines - a type added there is
 # rendered, locked and gated by the tests below without touching this file.
@@ -263,6 +269,77 @@ def test_cached_images_render_for_each_lock(tmp_path: Path, lock: str) -> None:
     }[lock]
     # base, dev and agent build on earlier stages.
     assert sorted(pulled[:3]) == sorted(expected)
+
+
+def test_workflow_templates_pin_no_action_themselves() -> None:
+    # Every `uses:` goes through the action() macro, so cached_actions.json is
+    # the one place the template's SHAs live.
+    for path in (TEMPLATE / ".github/workflows").iterdir():
+        text = path.read_text()
+        assert path.name.endswith(".jinja"), path.name
+        assert not re.search(r"@[0-9a-f]{40}", text), path.name
+        assert "uses:" not in text.replace("uses: {{ action(", ""), path.name
+
+
+# What a rendered `uses:` line looks like for each github_action_lock answer:
+# the repository, then an optional subdirectory, then the ref.
+USES = {
+    "major": r"(?P<name>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@(?P<ref>[\w./-]+)",
+    "version": r"(?P<name>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@(?P<tag>v[\d.]+)",
+    "sha": (
+        r"(?P<name>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?"
+        r"@(?P<sha>[0-9a-f]{40}) # (?P<tag>\S+)"
+    ),
+}
+
+
+@pytest.mark.parametrize("lock", list(USES))
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_cached_actions_render_for_each_lock(
+    tmp_path: Path, project_type: str, lock: str
+) -> None:
+    # No network either: "cached" reads the actions snapshot.
+    result = render(
+        tmp_path,
+        "version_source=cached",
+        f"project_type={project_type}",
+        f"github_action_lock={lock}",
+    )
+    assert result.returncode == 0, result.stderr
+    actions = load_actions()
+    pins = {pin["repository"]: (key, pin) for key, pin in CACHED_ACTIONS.items()}
+    used = set()
+    for path in (tmp_path / ".github/workflows").glob("*.yml"):
+        for line in path.read_text().splitlines():
+            if "uses:" not in line:
+                continue
+            match = re.fullmatch(r"\s+(?:- )?uses: " + USES[lock], line)
+            assert match is not None, f"{path.name}: {line}"
+            key, pin = pins[match["name"]]
+            groups = match.groupdict()
+            assert groups.get("sha", pin["sha"]) == pin["sha"], line
+            assert groups.get("tag", pin["tag"]) == pin["tag"], line
+            floating = actions[key].floating_ref(pin["tag"])
+            assert groups.get("ref", floating) == floating, line
+            used.add(match["name"])
+    assert {"actions/checkout", "github/codeql-action"} <= used
+    # zizmor accepts anything less than a SHA only with the config.
+    assert (tmp_path / ".github/zizmor.yml").is_file() is (lock != "sha")
+
+
+@pytest.mark.parametrize("lock", list(USES))
+def test_rendered_workflows_pass_zizmor(tmp_path: Path, lock: str) -> None:
+    # The generated project's own lint gate, offline, for every answer.
+    result = render(tmp_path, f"github_action_lock={lock}")
+    assert result.returncode == 0, result.stderr
+    zizmor = subprocess.run(
+        ["zizmor", "--offline", ".github/workflows/"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert zizmor.returncode == 0, zizmor.stdout + zizmor.stderr
 
 
 @pytest.mark.online

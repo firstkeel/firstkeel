@@ -58,8 +58,8 @@ Replace the starter greeting and validation examples and their tests as your
 {% endif -%}
 | `scripts/lint` | Check Python, typing, spelling, formatting and workflows |
 | `scripts/fix` | Apply automatic fixes |
-| `scripts/test` | Run tests with 100% coverage required |
-| `scripts/test --offline` | Exclude tests marked `online` |
+| `scripts/test` | Run tests except those marked `online`, with 100% coverage required |
+| `scripts/test --online` | Run the full suite, including tests marked `online` |
 | `scripts/audit` | Audit dependencies and workflows with network access |
 {%- if 'distributable' in features %}
 | `uv build` | Build the sdist and wheel |

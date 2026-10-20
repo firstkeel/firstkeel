@@ -6,9 +6,9 @@
   },
   "python": {
     "codespell": "2.4.3",
-    "fastapi": "0.146.0",
-    "httpx2": "2.14.0",
-    "hypothesis": "6.170.1",
+    "fastapi": "0.150.0",
+    "httpx2": "2.15.1",
+    "hypothesis": "6.170.5",
     "mypy": "2.4.0",
     "pip-audit": "2.10.1",
     "pydantic": "2.14.1",

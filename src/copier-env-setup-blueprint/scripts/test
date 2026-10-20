@@ -1,23 +1,23 @@
 #!/bin/sh
-# The full test suite - the same pytest invocation CI's test job uses (mypy
-# lives in CI's lint job, same split as scripts/lint / scripts/test here),
-# with coverage measured and enforced ([tool.coverage.*] in pyproject.toml is
-# the single source of truth).
+# The test suite, with coverage measured and enforced ([tool.coverage.*] in
+# pyproject.toml is the single source of truth).
 #
-# `scripts/test --offline` deselects the tests marked `online` (the ones that
-# need outbound internet access) so an offline run stays green instead of
-# skipping or timing out on the network.
+# Offline by default: deselects the tests marked `online` (the ones that need
+# outbound internet access) so local runs and the pre-push hook stay green
+# instead of skipping or timing out on the network. `scripts/test --online`
+# runs the full suite - the same pytest invocation CI's test job uses (mypy
+# lives in CI's lint job, same split as scripts/lint / scripts/test here).
 . "$(dirname -- "$0")/lib.sh"
 
 # Matching "$*" (the whole argument list), not "$1": extra arguments after
-# --offline hit the usage error instead of being silently dropped. Arguments
+# --online hit the usage error instead of being silently dropped. Arguments
 # are deliberately not forwarded to pytest - a partial run (say -k) would
 # just trip the enforced coverage threshold; run pytest directly for that.
 case "$*" in
-  --offline) check uv run pytest --cov -m "not online" ;;
-  "") check uv run pytest --cov ;;
+  "") check uv run pytest --cov -m "not online" ;;
+  --online) check uv run pytest --cov ;;
   *)
-    echo "usage: $script_name [--offline]" >&2
+    echo "usage: $script_name [--online]" >&2
     exit 2
     ;;
 esac

@@ -73,7 +73,7 @@ disallow_untyped_calls = false
 testpaths = ["tests"]
 pythonpath = ["src"]  # so tests can import `{{ package_name }}.*` without PYTHONPATH (CI)
 markers = [
-  # deselect with `pytest -m 'not online'` (what `scripts/test --offline` runs)
+  # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
   "online: needs outbound internet access (add it to tests that call a real network service)",
 ]
 

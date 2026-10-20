@@ -1,0 +1,56 @@
+# The GitHub Actions the generated workflows use - which action, how its
+# version tag is chosen, and which ref floats along with it. The tags and the
+# commit SHAs they point at are a separate concern (the `version_source`
+# answer), and so is which of them a workflow names (the `github_action_lock`
+# answer) - see catalog.py.
+#
+# An action:
+#   repository - the GitHub repository it lives in: `owner/repo`. A workflow
+#                may use an action from a subdirectory of it
+#                (`github/codeql-action/init`): the template names the path,
+#                the pin is the repository's.
+#   floating   - the ref `github_action_lock: major` uses, `{major}` standing
+#                for the major of the version tag. Optional: `v{major}`, the
+#                major tag most actions move with every release (`v7`).
+#                `false` for an action that has none: `major` pins its
+#                version tag instead.
+#   and exactly one of
+#   tag        - the version tag, fixed here. For actions that may only move
+#                by hand.
+#   track      - a regular expression the whole tag must match. The version
+#                tag is the newest tag that does, comparing the numbers in
+#                them.
+#
+# Adding an action, or changing a tag or track, is two steps: change it below,
+# then run scripts/update_cached_versions so it gets a cached tag and SHA.
+# The tests fail until every action here has one that fits.
+
+[actions.checkout]
+repository = "actions/checkout"
+# Full releases only: not the floating `v7` tag, no pre-releases.
+track = 'v\d+\.\d+\.\d+'
+
+[actions.setup-python]
+repository = "actions/setup-python"
+track = 'v\d+\.\d+\.\d+'
+
+[actions.setup-node]
+repository = "actions/setup-node"
+track = 'v\d+\.\d+\.\d+'
+
+[actions.setup-uv]
+repository = "astral-sh/setup-uv"
+# Floating major tags stop at v7: releases since are immutable, exact tags only.
+floating = false
+track = 'v\d+\.\d+\.\d+'
+
+[actions.codeql]
+repository = "github/codeql-action"
+# Not the `codeql-bundle-*` tags the repository also carries.
+track = 'v\d+\.\d+\.\d+'
+
+[actions.pypi-publish]
+repository = "pypa/gh-action-pypi-publish"
+# No major tags: the major floats on a release branch instead.
+floating = "release/v{major}"
+track = 'v\d+\.\d+\.\d+'
