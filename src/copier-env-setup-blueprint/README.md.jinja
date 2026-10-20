@@ -24,7 +24,7 @@
 3. Open the project in its devcontainer.
 4. Run `uv sync --locked` to install the {{ 'package' if 'distributable' in features else 'dependencies' }} and `scripts/test` to verify it.
 
-For development outside the container, install Python {{ python_version_spec(python_version).line }}+,
+For development outside the container, install Python {{ python_version_spec(python_version).line }}{{ ' or newer' if 'distributable' in features }},
 uv and Node 26, then run `uv sync --locked` and `npm ci`.
 
 ## Development
