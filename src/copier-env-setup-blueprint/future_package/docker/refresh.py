@@ -39,7 +39,8 @@ def _changes(old: Pins, new: Pins) -> Iterator[str]:
                 yield f"+ {key} {_spell(now)}"
             case Pin(), None:
                 yield f"- {key} {_spell(was)}"
-            case Pin(), Pin():
+            # No fall-through: `was == now` above already skipped None, None.
+            case Pin(), Pin():  # pragma: no branch
                 yield f"~ {key} {_spell(was)} -> {_spell(now)}"
 
 
