@@ -6,8 +6,8 @@
   },
   "codeql": {
     "repository": "github/codeql-action",
-    "sha": "5595ccaf912efad79be6eef63a5619ff05969be3",
-    "tag": "v4.37.6"
+    "sha": "6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee",
+    "tag": "v4.39.0"
   },
   "pypi-publish": {
     "repository": "pypa/gh-action-pypi-publish",
@@ -16,8 +16,8 @@
   },
   "setup-node": {
     "repository": "actions/setup-node",
-    "sha": "820762786026740c76f36085b0efc47a31fe5020",
-    "tag": "v7.0.0"
+    "sha": "949feb2413d6458794dcd2491c4babbbce0c15c1",
+    "tag": "v7.1.0"
   },
   "setup-python": {
     "repository": "actions/setup-python",
@@ -26,7 +26,7 @@
   },
   "setup-uv": {
     "repository": "astral-sh/setup-uv",
-    "sha": "ae62891fec2bb8e7d6c99fc78c9fec3a63790f8d",
-    "tag": "v10.0.0"
+    "sha": "1c37ad07a6a961277cf70c0d37d6f313000f5884",
+    "tag": "v10.3.0"
   }
 }
