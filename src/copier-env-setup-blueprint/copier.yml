@@ -81,6 +81,24 @@ package_name:
     package_name must be a valid ASCII Python identifier and not a keyword.
     {% endif %}
 
+# The choices are the versions in future_package/python/versions.toml, each
+# shown with the line it stands for today. The answer names a role, so
+# `copier update` moves the project along when that file moves the lines.
+python_version:
+  type: str
+  help: >-
+    Which Python version should the project use?
+  choices: "{{ python_version_choices() | tojson }}"
+  default: latest
+
+# Computed, never asked and never recorded (when: false): the python_version
+# answer's base image in future_package/docker/images.toml. The Dockerfile
+# pulls it, and docker_image_lock's choices below show it as their example.
+python_image:
+  type: str
+  default: "{{ python_version_spec(python_version).image }}"
+  when: false
+
 development_agents:
   type: str
   choices:
@@ -126,15 +144,18 @@ version_constraint:
     "Fixed - pinned exactly (==x.y.z, x.y.z)": fixed
   default: minimum
 
+# The examples are the chosen Python's real references, read offline from the
+# snapshot: images.toml fixes the python tags, so either version_source
+# renders the same ones.
 docker_image_lock:
   type: str
   help: >-
     How should the devcontainer Dockerfile lock its base images
     (python, node, uv)?
   choices:
-    "No locking - always use the newest image (python:slim)": latest
-    "Lock version - pin the version tag (python:3.14-slim)": version
-    "Lock version and digest - exact image (python:3.14-slim@sha256:...)": digest
+    "No locking - always use the newest image ({{ docker_image(python_image, 'cached', 'latest') }})": latest
+    "Lock version - pin the version tag ({{ docker_image(python_image, 'cached', 'version') }})": version
+    "Lock version and digest - exact image ({{ docker_image(python_image, 'cached', 'version') }}@sha256:...)": digest
   default: version
 
 # zizmor - in the generated project's lint gate - wants commit SHAs. The

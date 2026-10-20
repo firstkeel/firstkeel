@@ -56,8 +56,8 @@ ignore = [
 [tool.mypy]
 # Run as plain `mypy` after `uv sync` (needs the dependencies and pytest
 # importable; the code under src/ resolves through mypy_path below). No
-# python_version: mypy uses the running interpreter, which requires-python
-# pins to the same line - one source of truth.
+# python_version: mypy uses the running interpreter - the devcontainer's,
+# on the line requires-python names - one source of truth.
 files = ["src", "tests"]
 mypy_path = "src"  # so `{{ package_name }}.*` imports resolve without PYTHONPATH (CI)
 strict = true

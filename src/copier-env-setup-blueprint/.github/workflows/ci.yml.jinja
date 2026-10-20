@@ -74,6 +74,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+{%- if 'distributable' in features %}
+    # Every line the classifiers in pyproject.toml claim - requires-python's
+    # floor and each newer one (see tests/test_python_version_consistency.py).
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
+{%- endif %}
     steps:
       - uses: {{ action("checkout") }}
         with:
@@ -81,7 +89,11 @@ jobs:
           fetch-depth: 0
       - uses: {{ action("setup-python") }}
         with:
+{%- if 'distributable' in features %}
+          python-version: {% raw %}${{ matrix.python-version }}{% endraw %}
+{%- else %}
           python-version-file: pyproject.toml
+{%- endif %}
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true

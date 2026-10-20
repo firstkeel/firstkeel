@@ -14,7 +14,7 @@ description = {{ project_description | tojson }}
 # application runs on exactly one interpreter - the devcontainer's base image
 # - so this states which, rather than promising compatibility with releases
 # nobody has run it on.
-requires-python = "==3.14.*"
+requires-python = "=={{ python_version_spec(python_version).line }}.*"
 license = "MIT"  # PEP 639 license expression
 license-files = ["LICENSE"]
 # What the application itself needs at run time. Standards-level metadata

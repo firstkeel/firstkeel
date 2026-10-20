@@ -1,0 +1,69 @@
+"""
+Guards a promise made in .devcontainer/Dockerfile's comments.
+
+requires-python in pyproject.toml names the project's Python line, and the
+pinned Python base image must run that same line: the devcontainer is where
+the code is developed and tested.
+{%- if 'distributable' in features %} A package's line is a floor, and every
+newer line is open to it too - the classifiers must claim exactly what CI's
+test matrix runs, starting at that floor.
+{%- endif %}
+"""
+{% if 'distributable' in features %}
+import json
+{%- endif %}
+import re
+import tomllib
+from pathlib import Path
+
+import pytest
+
+REPO_ROOT = Path(__file__).parent.parent
+PROJECT = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]
+
+
+def required_line() -> str:
+    requires = PROJECT["requires-python"]
+    match = re.fullmatch(r"(?:==|>=)(\d+\.\d+)(?:\.\*)?", requires)
+    assert match is not None, f"unexpected requires-python {requires!r}"
+    return match[1]
+
+
+def test_python_line_matches_dockerfile() -> None:
+    dockerfile = (REPO_ROOT / ".devcontainer" / "Dockerfile").read_text()
+    if re.search(r"^FROM python:slim AS base$", dockerfile, re.MULTILINE):
+        pytest.skip("python base image floats on python:slim; no line to compare")
+    match = re.search(
+        r"^FROM python:(\d+\.\d+)-slim(?:@sha256:\w+)? AS base$",
+        dockerfile,
+        re.MULTILINE,
+    )
+    assert match is not None, "couldn't find the python base image in the Dockerfile"
+
+    assert match[1] == required_line()
+{%- if 'distributable' in features %}
+
+
+def by_version(line: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in line.split("."))
+
+
+def test_classifiers_match_ci_test_matrix() -> None:
+    prefix = "Programming Language :: Python :: "
+    claimed = sorted(
+        (
+            classifier.removeprefix(prefix)
+            for classifier in PROJECT["classifiers"]
+            if re.fullmatch(re.escape(prefix) + r"\d+\.\d+", classifier)
+        ),
+        key=by_version,
+    )
+    assert claimed, f"no `{prefix}X.Y` classifier in pyproject.toml"
+    assert claimed[0] == required_line()
+
+    ci = (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    match = re.search(r"^ +python-version: (\[.*\])$", ci, re.MULTILINE)
+    assert match is not None, "couldn't find the test matrix in ci.yml"
+    # Quoted in the workflow - unquoted, YAML would read 3.10 as 3.1.
+    assert sorted(json.loads(match[1]), key=by_version) == claimed
+{%- endif %}

@@ -30,8 +30,16 @@ floating = "slim"
 # The major must match engines.node in package.json.jinja.
 tag = "26-slim"
 
-[images.python]
+# One image per `python_version` answer, keyed python-<answer>: the line must
+# match that answer's in ../python/versions.toml, which requires-python is
+# rendered from. `slim` is always the newest line, so only `latest` floats on
+# it - an older line floats on its own tag, which follows its patch releases.
+[images.python-latest]
 name = "python"
 floating = "slim"
-# The line must match requires-python in the pyproject.toml templates.
+tag = "3.15-slim"
+
+[images.python-previous]
+name = "python"
+floating = "3.14-slim"
 tag = "3.14-slim"

@@ -1,0 +1,28 @@
+# The Python lines a generated project can run on - the `python_version`
+# answer. Everything that names the line is rendered from here:
+# requires-python and a package's classifiers in pyproject.toml, the
+# devcontainer's base image, CI's test matrix and the README.
+#
+# A version:
+#   label  - the text copier shows for the choice, followed by the line:
+#            `Latest` reads `Latest (Python 3.15)`. Versions appear in the
+#            questionnaire in the order they appear here.
+#   line   - the Python release line, `major.minor`.
+#
+# The answers name a role, not a line, so a project generated as `latest`
+# moves to the new line on `copier update` once this file does.
+#
+# A new Python line ships every October. Moving the lines is three steps:
+#   1. Change `line` below.
+#   2. Change the tag (and floating tag) of the matching python-<answer>
+#      image in ../docker/images.toml to the same line.
+#   3. Run scripts/update_cached_versions so the images get cached digests.
+# The tests fail until the two files agree and the cache fits them.
+
+[versions.latest]
+label = "Latest"
+line = "3.15"
+
+[versions.previous]
+label = "Previous"
+line = "3.14"
