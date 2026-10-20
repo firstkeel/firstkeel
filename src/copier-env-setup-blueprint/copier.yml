@@ -94,7 +94,9 @@ development_agents:
 # version_source WHERE their versions come from, version_constraint HOW the
 # manifests state them. See future_package/dependencies/catalog.py.
 # version_source also decides where the Dockerfile's base image tags and
-# digests come from - see future_package/docker/catalog.py.
+# digests come from - see future_package/docker/catalog.py - and the
+# workflows' GitHub Actions tags and commit SHAs - see
+# future_package/github/actions/catalog.py.
 
 # The choices are the sets in future_package/dependencies/package_sets.toml -
 # a set added there shows up here without touching this file.
@@ -107,11 +109,12 @@ package_set:
 version_source:
   type: str
   help: >-
-    Where should each package's version, and each Docker base image's tag
-    and digest, come from? The lockfiles pin exact versions either way.
+    Where should each package's version, each Docker base image's tag and
+    digest, and each GitHub Action's tag and commit SHA come from? The
+    lockfiles pin exact versions either way.
   choices:
     "Cached - the snapshot shipped with this template (no lookup)": cached
-    "Latest - the newest releases, looked up on PyPI, npm and the Docker registries now": latest
+    "Latest - the newest releases, looked up on PyPI, npm, the Docker registries and GitHub now": latest
   default: cached
 
 version_constraint:

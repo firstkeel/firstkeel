@@ -8,6 +8,7 @@ from future_package import (
 )
 from future_package.dependencies.catalog import package_set_choices
 from future_package.docker.catalog import docker_image
+from future_package.github.actions.catalog import github_action
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
 from future_package.github.user import get_default_username
 from future_package.project_types.catalog import (
@@ -34,6 +35,7 @@ class CopierExtension(Extension):
         environment.globals["test_bad_reply_func"] = test_delete.test_bad_reply_func
         environment.globals["get_pat_url_for_ai_agents"] = get_pat_url_for_ai_agents
         environment.globals["docker_image"] = docker_image
+        environment.globals["github_action"] = github_action
         environment.globals["dependencies"] = project_dependencies
         environment.globals["package_set_choices"] = package_set_choices
         environment.globals["project_type_choices"] = project_type_choices

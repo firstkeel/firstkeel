@@ -1,3 +1,4 @@
+{%- from "_partials/github_actions.yml.jinja" import action with context -%}
 # CodeQL static analysis of the python package. Findings appear under the
 # repo's Security tab (Code scanning alerts). Advisory, not a merge gate -
 # `lint` and `test` are the only required checks (.github/rulesets/).
@@ -24,8 +25,8 @@ on:
 # share this group (github.ref is the default branch there too), so exempt
 # them - the weekly re-scan is the one run nothing else repeats.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  group: {% raw %}${{ github.workflow }}{% endraw %}-{% raw %}${{ github.ref }}{% endraw %}
+  cancel-in-progress: {% raw %}${{ github.event_name != 'schedule' }}{% endraw %}
 
 # default to nothing; the job grants itself exactly what it needs
 permissions: {}
@@ -45,11 +46,11 @@ jobs:
       matrix:
         language: [python]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: {{ action("checkout") }}
         with:
           # don't leave the workflow token in .git/config for later steps
           persist-credentials: false
-      - uses: github/codeql-action/init@5595ccaf912efad79be6eef63a5619ff05969be3 # v4.37.6
+      - uses: {{ action("codeql", "init") }}
         with:
-          languages: ${{ matrix.language }}
-      - uses: github/codeql-action/analyze@5595ccaf912efad79be6eef63a5619ff05969be3 # v4.37.6
+          languages: {% raw %}${{ matrix.language }}{% endraw %}
+      - uses: {{ action("codeql", "analyze") }}

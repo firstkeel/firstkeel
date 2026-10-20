@@ -1,0 +1,10 @@
+{#- action(key, path) renders what a workflow's `uses:` says for an action in
+    future_package/github/actions/actions.toml: `owner/repo@<sha> # <tag>`,
+    or `owner/repo/<path>@<sha> # <tag>` for an action in a subdirectory of
+    its repository. The version_source answer decides where tag and SHA come
+    from: the snapshot in cached_actions.json, or GitHub - over the network -
+    right now (future_package/github/actions/catalog.py).
+    Import it `with context`, so it sees the answers. -#}
+{%- macro action(key, path="") -%}
+{{ github_action(key, version_source, path) }}
+{%- endmacro -%}

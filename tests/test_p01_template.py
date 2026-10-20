@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import tomllib
 from pathlib import Path
@@ -20,6 +21,10 @@ CACHED_VERSIONS = json.loads(
 # The base images `version_source: cached` renders - same reasoning.
 CACHED_IMAGES = json.loads(
     (TEMPLATE / "future_package/docker/cached_images.json").read_text()
+)
+# The GitHub Actions `version_source: cached` renders - same reasoning.
+CACHED_ACTIONS = json.loads(
+    (TEMPLATE / "future_package/github/actions/cached_actions.json").read_text()
 )
 # Every project type project_types.toml defines - a type added there is
 # rendered, locked and gated by the tests below without touching this file.
@@ -263,6 +268,40 @@ def test_cached_images_render_for_each_lock(tmp_path: Path, lock: str) -> None:
     }[lock]
     # base, dev and agent build on earlier stages.
     assert sorted(pulled[:3]) == sorted(expected)
+
+
+def test_workflow_templates_pin_no_action_themselves() -> None:
+    # Every `uses:` goes through the action() macro, so cached_actions.json is
+    # the one place the template's SHAs live.
+    for path in (TEMPLATE / ".github/workflows").iterdir():
+        text = path.read_text()
+        assert path.name.endswith(".jinja"), path.name
+        assert not re.search(r"@[0-9a-f]{40}", text), path.name
+        assert "uses:" not in text.replace("uses: {{ action(", ""), path.name
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_cached_actions_render_pinned(tmp_path: Path, project_type: str) -> None:
+    # No network either: "cached" reads the actions snapshot.
+    result = render(tmp_path, "version_source=cached", f"project_type={project_type}")
+    assert result.returncode == 0, result.stderr
+    pins = {
+        (pin["repository"], pin["sha"], pin["tag"]) for pin in CACHED_ACTIONS.values()
+    }
+    used = set()
+    for path in (tmp_path / ".github/workflows").glob("*.yml"):
+        for line in path.read_text().splitlines():
+            if "uses:" not in line:
+                continue
+            match = re.fullmatch(
+                r"\s+(?:- )?uses: (?P<name>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?"
+                r"@(?P<sha>[0-9a-f]{40}) # (?P<tag>\S+)",
+                line,
+            )
+            assert match is not None, f"{path.name}: {line}"
+            assert (match["name"], match["sha"], match["tag"]) in pins, line
+            used.add(match["name"])
+    assert {"actions/checkout", "github/codeql-action"} <= used
 
 
 @pytest.mark.online

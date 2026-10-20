@@ -1,0 +1,48 @@
+# The GitHub Actions the generated workflows use - which action, and how its
+# version tag is chosen. The tags and the commit SHAs they point at are a
+# separate concern (the `version_source` answer, see catalog.py). Workflows
+# always pin the commit SHA, with the tag as a comment: zizmor's
+# unpinned-uses audit, which the generated project's own lint gate runs,
+# refuses anything less for third-party actions.
+#
+# An action:
+#   repository - the GitHub repository it lives in: `owner/repo`. A workflow
+#                may use an action from a subdirectory of it
+#                (`github/codeql-action/init`): the template names the path,
+#                the pin is the repository's.
+#   and exactly one of
+#   tag        - the version tag, fixed here. For actions that may only move
+#                by hand.
+#   track      - a regular expression the whole tag must match. The version
+#                tag is the newest tag that does, comparing the numbers in
+#                them.
+#
+# Adding an action, or changing a tag or track, is two steps: change it below,
+# then run scripts/update_cached_versions so it gets a cached tag and SHA.
+# The tests fail until every action here has one that fits.
+
+[actions.checkout]
+repository = "actions/checkout"
+# Full releases only: not the floating `v7` tag, no pre-releases.
+track = 'v\d+\.\d+\.\d+'
+
+[actions.setup-python]
+repository = "actions/setup-python"
+track = 'v\d+\.\d+\.\d+'
+
+[actions.setup-node]
+repository = "actions/setup-node"
+track = 'v\d+\.\d+\.\d+'
+
+[actions.setup-uv]
+repository = "astral-sh/setup-uv"
+track = 'v\d+\.\d+\.\d+'
+
+[actions.codeql]
+repository = "github/codeql-action"
+# Not the `codeql-bundle-*` tags the repository also carries.
+track = 'v\d+\.\d+\.\d+'
+
+[actions.pypi-publish]
+repository = "pypa/gh-action-pypi-publish"
+track = 'v\d+\.\d+\.\d+'

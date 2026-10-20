@@ -5,6 +5,8 @@
 #     (src/copier-env-setup-blueprint/future_package/dependencies/cached_versions.json)
 #   Docker base image tags and digests, from their registries
 #     (src/copier-env-setup-blueprint/future_package/docker/cached_images.json)
+#   GitHub Actions tags and commit SHAs, from GitHub
+#     (src/copier-env-setup-blueprint/future_package/github/actions/cached_actions.json)
 # Needs network access. Copier never runs this: run it by hand, review the
 # diff, commit it.
 #
@@ -14,8 +16,9 @@
 
 # The template directory, so `future_package` imports as it does under copier.
 export PYTHONPATH="src/copier-env-setup-blueprint"
-# Both run even when the first fails, so one run reports everything.
+# All run even when one fails, so one run reports everything.
 status=0
 uv run python -m future_package.dependencies.refresh "$@" || status=1
 uv run python -m future_package.docker.refresh "$@" || status=1
+uv run python -m future_package.github.actions.refresh "$@" || status=1
 exit "$status"

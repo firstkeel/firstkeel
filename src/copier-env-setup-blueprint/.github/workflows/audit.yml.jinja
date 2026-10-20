@@ -1,3 +1,4 @@
+{%- from "_partials/github_actions.yml.jinja" import action with context -%}
 # Re-runs the security audits on a weekly schedule: advisories are published
 # on their own clock, not the repo's push cadence, so a repo with no pushes
 # would otherwise never learn that a *currently pinned* dependency has a
@@ -25,8 +26,8 @@ on:
 
 # A manual run supersedes a scheduled run still in flight (scheduled runs queue).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+  group: {% raw %}${{ github.workflow }}{% endraw %}-{% raw %}${{ github.ref }}{% endraw %}
+  cancel-in-progress: {% raw %}${{ github.event_name == 'workflow_dispatch' }}{% endraw %}
 
 # The audits only read the repo - grant the workflow token the minimum
 permissions:
@@ -42,14 +43,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: {{ action("checkout") }}
         with:
           # don't leave the workflow token in .git/config for later steps
           persist-credentials: false
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+      - uses: {{ action("setup-python") }}
         with:
           python-version-file: pyproject.toml
-      - uses: astral-sh/setup-uv@ae62891fec2bb8e7d6c99fc78c9fec3a63790f8d # v10.0.0
+      - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true
       # pip-audit and zizmor live in the lint dependency group
@@ -57,7 +58,7 @@ jobs:
         run: uv sync --locked --only-group lint
       # engines.node in package.json pins the npm doing the auditing. No
       # `npm ci`: npm audit reads package-lock.json, node_modules not needed.
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: {{ action("setup-node") }}
         with:
           node-version-file: package.json
       # npm audit checks package-lock.json against the npm advisory database.
@@ -75,4 +76,4 @@ jobs:
       - name: zizmor
         run: uv run zizmor .github/workflows/
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: {% raw %}${{ secrets.GITHUB_TOKEN }}{% endraw %}
