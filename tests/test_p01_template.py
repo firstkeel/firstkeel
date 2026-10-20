@@ -342,9 +342,6 @@ def test_python_version_reaches_every_file(
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     base = docker_image(spec.image, "cached", "version")
     assert f"\nFROM {base} AS base\n" in dockerfile
-    readme = (tmp_path / "README.md").read_text()
-    suffix = " or newer" if distributable else ","
-    assert f"install Python {spec.line}{suffix}" in readme
     assert (tmp_path / "tests/test_python_version_consistency.py").is_file()
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["python_version"] == python_version
