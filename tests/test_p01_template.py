@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import tomllib
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -122,6 +123,10 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["package_name"] == "custom_package"
     assert answers["project_type"] == "python-package"
+    assert answers["docker_image_lock"] == "digest"
+    license_text = (tmp_path / "LICENSE").read_text()
+    year = datetime.now(UTC).year
+    assert f"Copyright (c) {year} sample-owner\n" in license_text
     # Computed from project_type on every run - never recorded.
     assert "features" not in answers
     assert not (tmp_path / "future_package").exists()
@@ -169,7 +174,7 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert "classifiers" not in project["project"]
     assert "hatch" not in project["tool"]
     ci = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())
-    assert set(ci["jobs"]) == {"lint", "test"}
+    assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
     init = (tmp_path / "src/sample_project/__init__.py").read_text()
     assert "importlib.metadata" not in init
     for path in (tmp_path / "src").rglob("*.py"):
@@ -198,7 +203,7 @@ def test_rendered_fastapi_contracts(tmp_path: Path) -> None:
     devcontainer = (tmp_path / ".devcontainer/devcontainer.json").read_text()
     assert '"forwardPorts": [8000]' in devcontainer
     ci = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())
-    assert set(ci["jobs"]) == {"lint", "test", "image"}
+    assert set(ci["jobs"]) == {"lint", "test", "image", "ci-success"}
     readme = (tmp_path / "README.md").read_text()
     assert "uvicorn --app-dir src sample_project.app:app --reload" in readme
     assert "greet Ada" not in readme
@@ -341,7 +346,8 @@ def test_python_version_reaches_every_file(
         assert "strategy" not in test_job
         assert setup_python == {"python-version-file": "pyproject.toml"}
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
-    base = docker_image(spec.image, "cached", "version")
+    # The default docker_image_lock: version tag and digest.
+    base = docker_image(spec.image, "cached", "digest")
     assert f"\nFROM {base} AS base\n" in dockerfile
     assert (tmp_path / "tests/test_python_version_consistency.py").is_file()
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
@@ -375,6 +381,79 @@ def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
     assert labels["latest"].endswith(f"({image.name}:{image.floating})")
     assert labels["version"].endswith(f"({tagged})")
     assert labels["digest"].endswith(f"({tagged}@sha256:...)")
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_ruleset_requires_the_job_that_needs_every_other(
+    tmp_path: Path, project_type: str
+) -> None:
+    # A required check named after a matrix job never arrives (GitHub reports
+    # `test (3.15)`), so the ruleset requires ci-success alone - which only
+    # holds if ci-success waits on, and fails with, every other job.
+    result = render(tmp_path, f"project_type={project_type}")
+    assert result.returncode == 0, result.stderr
+    ruleset = json.loads((tmp_path / ".github/rulesets/protect-main.json").read_text())
+    (checks,) = (
+        rule["parameters"]["required_status_checks"]
+        for rule in ruleset["rules"]
+        if rule["type"] == "required_status_checks"
+    )
+    assert [check["context"] for check in checks] == ["ci-success"]
+    jobs = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())["jobs"]
+    summary = jobs.pop("ci-success")
+    assert set(summary["needs"]) == set(jobs)
+    assert summary["if"] == "always()"
+    assert "name" not in summary  # the check's context is the job id
+
+
+# What CONTRIBUTING.md promises for each github_action_lock and
+# docker_image_lock answer.
+PIN_RULES = {
+    ("sha", "digest"): ("pinned to commit SHAs", "pinned to version tags and digests"),
+    ("version", "version"): ("pinned to release tags", "pinned to version tags -"),
+    ("major", "latest"): (
+        "float on their major versions",
+        "float on their newest tags",
+    ),
+}
+
+
+@pytest.mark.parametrize(("action_lock", "image_lock"), list(PIN_RULES))
+def test_docs_describe_the_chosen_pins(
+    tmp_path: Path, action_lock: str, image_lock: str
+) -> None:
+    result = render(
+        tmp_path,
+        f"github_action_lock={action_lock}",
+        f"docker_image_lock={image_lock}",
+    )
+    assert result.returncode == 0, result.stderr
+    contributing = " ".join((tmp_path / "CONTRIBUTING.md").read_text().split())
+    for promise in PIN_RULES[action_lock, image_lock]:
+        assert promise in contributing
+    for answers, promises in PIN_RULES.items():
+        if answers != (action_lock, image_lock):
+            for promise in promises:
+                assert promise not in contributing
+    dependabot = (tmp_path / ".github/dependabot.yml").read_text()
+    assert ("digests still update" in dependabot) is (image_lock == "digest")
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_docs_describe_the_project_not_the_template(
+    tmp_path: Path, project_type: str
+) -> None:
+    result = render(tmp_path, f"project_type={project_type}")
+    assert result.returncode == 0, result.stderr
+    for name in ("SECURITY.md", "CONTRIBUTING.md", "LICENSE"):
+        text = (tmp_path / name).read_text()
+        assert "template" not in text.lower(), name
+        assert "ka-rb0" not in text, name
+    security = (tmp_path / "SECURITY.md").read_text()
+    assert "`src/sample_project/`" in security
+    features = project_types()[project_type].features
+    assert ("latest release" in security) is (Feature.DISTRIBUTABLE in features)
+    assert ("production image" in security) is (Feature.WEB_API in features)
 
 
 def test_workflow_templates_pin_no_action_themselves() -> None:

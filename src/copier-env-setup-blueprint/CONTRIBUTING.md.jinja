@@ -1,0 +1,37 @@
+# Contributing
+
+## Before you open a PR
+
+- Run the checks CI runs - `scripts/lint` and `scripts/test`; the pre-push
+  hook runs both on every push.
+- Cover new or changed behavior with a test - CI enforces the coverage
+  threshold set in `[tool.coverage.report]` in `pyproject.toml`.
+- Update the docs when commands or setup steps change.
+
+## Ground rules
+
+- Dependencies are declared once and locked: python in `pyproject.toml` +
+  `uv.lock`, npm tools in `package.json` + `package-lock.json`. Never add an
+  unlocked install step.
+{% if github_action_lock == 'sha' -%}
+- GitHub Actions stay pinned to commit SHAs, the release tag in a comment -
+  Dependabot keeps the pins current.
+{% elif github_action_lock == 'version' -%}
+- GitHub Actions stay pinned to release tags - Dependabot keeps the tags
+  current.
+{% else -%}
+- GitHub Actions float on their major versions (`actions/checkout@v7`) -
+  Dependabot proposes each new major.
+{% endif -%}
+{% if docker_image_lock == 'digest' -%}
+- Docker base images stay pinned to version tags and digests - Dependabot
+  keeps the pins current.
+{% elif docker_image_lock == 'version' -%}
+- Docker base images stay pinned to version tags - each build pulls whatever
+  image the tag points at, and Dependabot proposes newer tags.
+{% else -%}
+- Docker base images float on their newest tags (`python:slim`) - each build
+  pulls the newest image, so builds are not reproducible.
+{% endif -%}
+- `main` only takes pull requests with a green `ci-success` check - CI's
+  summary job, which passes only once every other job has.

@@ -155,3 +155,29 @@ jobs:
       - name: Verify the app imports in the image
         run: docker run --rm {{ repo_name }}:ci python -c "import {{ package_name }}.app"
 {%- endif %}
+
+  # The one check .github/rulesets/protect-main.json requires. Requiring the
+  # jobs above by name doesn't work: a matrix job reports one check per entry
+  # (`test (3.15)`), never a plain `test`, so that required check would never
+  # arrive. `always()`, because a job skipped after a failed `needs` reports
+  # as passing - this job has to run and fail instead.
+  ci-success:
+    if: always()
+    needs:
+      - lint
+      - test
+{%- if 'distributable' in features %}
+      - build
+{%- endif %}
+{%- if 'web-api' in features %}
+      - image
+{%- endif %}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every needed job succeeded
+        if: >-
+          contains(needs.*.result, 'failure') ||
+          contains(needs.*.result, 'cancelled') ||
+          contains(needs.*.result, 'skipped')
+        run: exit 1

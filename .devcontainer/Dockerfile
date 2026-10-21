@@ -2,18 +2,20 @@
 
 # uv installs the locked dependencies below. A named stage rather than a
 # direct COPY --from=<image>: Dependabot only bumps FROM lines.
-FROM ghcr.io/astral-sh/uv:0.13.1@sha256:4a1f3666816dafadd20ceb71eac9a7d56d7ef30279f7d64048519ab901ada336 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b AS uv
 
 # Node.js comes from the official image - digest-pinned and Dependabot-bumped
 # like the other base images. The Debian release (trixie) matches the Python
 # image, so the copied binary finds matching shared libraries. The major must
 # match engines.node in package.json; tests/test_node_version_consistency.py
 # enforces that.
-FROM node:26-slim@sha256:0d1e33586362bb9e608c4e751e7a9e7edb55c9ac11461ed5666af696cc461dd4 AS node
+FROM node:26-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node
 
-# Pinned to the same Python line as requires-python in pyproject.toml;
-# Dependabot bumps both tags and digests (see .github/dependabot.yml).
-FROM python:3.14-slim@sha256:a2b82f3c48559aa0a8446d9af49826b6e2b2016f4cd2afabfe6013ec53729170 AS base
+# Pinned to the same Python line as requires-python in pyproject.toml
+# (tests/test_python_version_consistency.py enforces that). The line moves
+# by hand, so Dependabot leaves the tag alone and only bumps the digest
+# (see .github/dependabot.yml).
+FROM python:3.14-slim@sha256:fbecd461fc72d21b2143c6eaba25143738079154a6d0ea3da3aec724f50eed4a AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 

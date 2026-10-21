@@ -1,5 +1,9 @@
 import re
 import subprocess
+from functools import cache
+
+# `gh api user` goes over the network: a stalled connection must not hang copier.
+TIMEOUT_SECONDS = 10
 
 _NOREPLY_EMAIL = re.compile(
     r"^(?:\d+\+)?(?P<login>[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)@users\.noreply\.github\.com$"
@@ -10,13 +14,13 @@ _REMOTE_OWNER = re.compile(
 
 
 def _capture(*command: str) -> str | None:
-    """Run a command, returning its stripped stdout, or None if it failed."""
+    """Run a command, returning its stripped stdout, or None if it failed or hung."""
     try:
         # S603 is safe to silence: only called with the fixed commands below (aka: never user input)
         result = subprocess.run(  # noqa: S603
-            command, capture_output=True, text=True, check=True
+            command, capture_output=True, text=True, check=True, timeout=TIMEOUT_SECONDS
         )
-    except subprocess.CalledProcessError, FileNotFoundError:
+    except subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError:
         return None
     return result.stdout.strip() or None
 
@@ -45,12 +49,14 @@ def _from_git_config() -> str | None:
     return _capture("git", "config", "user.name")
 
 
+@cache
 def get_default_username() -> str | None:
     """
     Get the GitHub username, since Git itself only knows the display name.
 
     Tries, in order: the `gh` CLI, a `@users.noreply.github.com` commit email,
     the `origin` remote's owner, and the local `user.name` display name.
+    Cached, so copier rendering the default more than once looks it up once.
 
     Returns:
         str | None: The GitHub username, or None if no source knows it.

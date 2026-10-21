@@ -2,6 +2,7 @@ from future_package import (
     copier_questionnaire_defaults as cqd,
 )
 from future_package import (
+    dates,
     slug,
     test_delete,
     validation,
@@ -31,7 +32,10 @@ class CopierExtension(Extension):
         super().__init__(environment)
         environment.filters["slugify"] = slug.slugify
         environment.filters["acronym"] = slug.acronym
-        environment.globals["default_git_user"] = get_default_username()
+        # The function, not its result: the lookup shells out to `gh` and git,
+        # so it only runs when a default actually needs it.
+        environment.globals["default_git_user"] = get_default_username
+        environment.globals["current_year"] = dates.current_year
         environment.globals["unset_if_none"] = cqd.unset_if_none
         environment.globals["is_slug"] = validation.is_slug
         environment.globals["is_package_name"] = validation.is_package_name

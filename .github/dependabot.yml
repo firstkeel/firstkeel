@@ -36,3 +36,9 @@ updates:
     groups:
       docker-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # The python tag names the project's Python line - the one
+      # requires-python in pyproject.toml pins too. A bot PR would move one
+      # without the other, so the line moves by hand; digests still update.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
