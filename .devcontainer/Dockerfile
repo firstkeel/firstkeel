@@ -11,8 +11,10 @@ FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158
 # enforces that.
 FROM node:26-slim@sha256:0d1e33586362bb9e608c4e751e7a9e7edb55c9ac11461ed5666af696cc461dd4 AS node
 
-# Pinned to the same Python line as requires-python in pyproject.toml;
-# Dependabot bumps both tags and digests (see .github/dependabot.yml).
+# Pinned to the same Python line as requires-python in pyproject.toml
+# (tests/test_python_version_consistency.py enforces that). The line moves
+# by hand, so Dependabot leaves the tag alone and only bumps the digest
+# (see .github/dependabot.yml).
 FROM python:3.14-slim@sha256:29e1fe7a54021a1d8990f59223f1246a4239b106895363680b23aa1265f73cb3 AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
