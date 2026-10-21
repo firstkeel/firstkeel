@@ -106,6 +106,7 @@ dev_coding_harnesses:
   choices:
     "Claude Code": claude_code
     "OpenAI Codex": openai_codex
+    "OpenCode": opencode
   multiselect: true
   default: "[claude_code, openai_codex]"
 
