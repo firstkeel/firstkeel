@@ -13,6 +13,6 @@
     "prettier": "^3.9.10"
   },
   "dependencies": {
-    "@iconify-json/logos": "^1.2.16"
+    "@iconify-json/logos": "^1.2.17"
   }
 }
