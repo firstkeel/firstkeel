@@ -62,7 +62,9 @@ dependency configuration files to keep the lockfiles up to date.
 Each database comes with a small connection module in `src/{{ package_name }}/`
 and a test that connects for real. The connection settings reach the code
 through environment variables that `.devcontainer/docker-compose.yml` sets on
-the devcontainer, so no address or password appears in the code.
+the devcontainer, so no address or password appears in the code. Run a module -
+`uv run python -m {{ package_name }}.<database>_db` - to log the database
+version and see the connection work.
 
 <!-- prettier-ignore -->
 | Database | Runs | Connect with |
