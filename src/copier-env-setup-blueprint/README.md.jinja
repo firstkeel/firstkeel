@@ -55,6 +55,36 @@ Replace the starter greeting and validation examples and their tests as your
 
 Don't forget to run `uv lock` and/or `npm install --package-lock-only` after modifying
 dependency configuration files to keep the lockfiles up to date.
+{%- if database_types %}
+
+## Databases
+
+Each database comes with a small connection module in `src/{{ package_name }}/`
+and a test that connects for real. The connection settings reach the code
+through environment variables that `.devcontainer/docker-compose.yml` sets on
+the devcontainer, so no address or password appears in the code.
+
+<!-- prettier-ignore -->
+| Database | Runs | Connect with |
+| --- | --- | --- |
+{%- if 'sqlite' in database_types %}
+| SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()`, or `sqlite3 "$SQLITE_PATH"` |
+{%- endif %}
+{%- if 'postgresql' in database_types %}
+| PostgreSQL | The `postgresql` service, from the official `postgres` image | `{{ package_name }}.postgresql_db.connect()` |
+{%- endif %}
+{%- if 'mongodb' in database_types %}
+| MongoDB | The `mongodb` service, from the official `mongo` image | `{{ package_name }}.mongodb_db.connect()` |
+{%- endif %}
+{%- if 'postgresql' in database_types or 'mongodb' in database_types %}
+
+The database services publish no ports: only the devcontainer reaches them, by
+service name, and it starts once they pass their healthchecks. Their
+credentials live in `.devcontainer/.env` and only take effect when the data
+volume is first created. CI's test job runs the same images as service
+containers.
+{%- endif %}
+{%- endif %}
 
 {% if 'distributable' in features -%}
 ## Releases and repository setup

@@ -1,0 +1,21 @@
+"""
+Tests for {{ package_name }}.postgresql_db - against a real server.
+
+The devcontainer's postgresql service, or CI's service container: both set
+the PG* environment variables these connect with.
+"""
+
+import os
+import re
+
+from {{ package_name }}.postgresql_db import connect, database_version
+
+
+def test_connect_reaches_the_configured_database() -> None:
+    with connect() as connection:
+        assert connection.info.dbname == os.environ["PGDATABASE"]
+        assert connection.execute("SELECT 1 + 1").fetchall() == [(2,)]
+
+
+def test_database_version_reports_the_server() -> None:
+    assert re.match(r"\d+\.\d+", database_version())

@@ -43,3 +43,19 @@ tag = "3.15-slim"
 name = "python"
 floating = "3.14-slim"
 tag = "3.14-slim"
+
+# The database services .devcontainer/docker-compose.yml runs, one per server
+# `database_types` answer, keyed after it - the official images. Each data
+# volume belongs to its release line: a newer line has to upgrade the data
+# first (pg_upgrade, MongoDB's feature compatibility version), so the line is
+# fixed here and only moves by hand. Within it, the newest release is tracked,
+# and the floating tag follows the line's releases too - never a new line.
+[images.postgresql]
+name = "postgres"
+floating = "18-trixie"
+track = '18\.\d+-trixie'
+
+[images.mongodb]
+name = "mongo"
+floating = "9.0-noble"
+track = '9\.0\.\d+-noble'

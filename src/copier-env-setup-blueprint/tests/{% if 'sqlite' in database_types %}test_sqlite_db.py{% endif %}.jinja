@@ -1,0 +1,37 @@
+"""Tests for {{ package_name }}.sqlite_db."""
+
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.sqlite_db import connect, database_version
+
+
+@pytest.fixture(autouse=True)
+def database_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point SQLITE_PATH at a fresh file - never the developer's database."""
+    path = tmp_path / "test.sqlite3"
+    monkeypatch.setenv("SQLITE_PATH", str(path))
+    return path
+
+
+def test_connect_creates_the_file(database_file: Path) -> None:
+    with closing(connect()) as connection:
+        connection.execute("CREATE TABLE note (text TEXT)")
+
+    assert database_file.is_file()
+
+
+def test_data_survives_reconnecting() -> None:
+    with closing(connect()) as connection, connection:
+        connection.execute("CREATE TABLE note (text TEXT)")
+        connection.execute("INSERT INTO note VALUES ('hello')")
+
+    with closing(connect()) as connection:
+        assert connection.execute("SELECT text FROM note").fetchall() == [("hello",)]
+
+
+def test_database_version_is_the_linked_library() -> None:
+    assert database_version() == sqlite3.sqlite_version

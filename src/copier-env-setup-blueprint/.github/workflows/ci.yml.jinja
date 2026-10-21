@@ -82,6 +82,57 @@ jobs:
       matrix:
         python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
 {%- endif %}
+{%- if "postgresql" in database_types or "mongodb" in database_types %}
+    # The database tests talk to real servers: the same images
+    # .devcontainer/docker-compose.yml runs, with throwaway CI credentials.
+    # The steps wait for the healthchecks before they start.
+    services:
+{%- if "postgresql" in database_types %}
+      postgresql:
+        image: {{ docker_image("postgresql", version_source, docker_image_lock) }}
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+{%- endif %}
+{%- if "mongodb" in database_types %}
+      mongodb:
+        image: {{ docker_image("mongodb", version_source, docker_image_lock) }}
+        env:
+          MONGO_INITDB_ROOT_USERNAME: ci
+          MONGO_INITDB_ROOT_PASSWORD: ci
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+{%- endif %}
+    # Where the tests connect - what docker-compose.yml sets on the master
+    # service, pointed at the service containers' published ports.
+    env:
+{%- if "postgresql" in database_types %}
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: ci
+      PGPASSWORD: ci
+      PGDATABASE: ci
+{%- endif %}
+{%- if "mongodb" in database_types %}
+      MONGODB_HOST: localhost
+      MONGODB_PORT: 27017
+      MONGODB_USERNAME: ci
+      MONGODB_PASSWORD: ci
+{%- endif %}
+{%- endif %}
     steps:
       - uses: {{ action("checkout") }}
         with:

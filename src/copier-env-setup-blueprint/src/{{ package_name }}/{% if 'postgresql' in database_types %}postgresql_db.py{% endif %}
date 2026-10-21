@@ -1,0 +1,28 @@
+"""
+Connect to PostgreSQL - the postgresql service in .devcontainer/docker-compose.yml.
+
+libpq reads where to connect, and as whom, from its standard environment
+variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE), which
+docker-compose.yml sets from .devcontainer/.env - so no address or password
+appears in the code.
+"""
+
+import psycopg
+from psycopg.rows import TupleRow, scalar_row
+
+
+def connect() -> psycopg.Connection[TupleRow]:
+    """
+    Connect to the server the PG* environment variables name.
+
+    Returns:
+        psycopg.Connection[TupleRow]: The connection - use it in a `with`
+            block, which commits (or rolls back) and closes it.
+    """
+    return psycopg.connect()
+
+
+def database_version() -> str:
+    """Ask the server for its version - a round trip that proves the connection."""
+    with connect() as connection, connection.cursor(row_factory=scalar_row) as cursor:
+        return str(cursor.execute("SHOW server_version").fetchone())

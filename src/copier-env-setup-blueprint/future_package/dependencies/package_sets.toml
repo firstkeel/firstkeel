@@ -56,6 +56,14 @@ python.release = ["twine"]
 python.runtime = ["fastapi", "uvicorn[standard]"]
 python.dev = ["httpx2"]
 
+# The drivers of the `database_types` answers (see
+# ../databases/catalog.py). SQLite's, sqlite3, ships with Python.
+[sets.postgresql]
+python.runtime = ["psycopg[binary]"]
+
+[sets.mongodb]
+python.runtime = ["pymongo"]
+
 # One line about a package. Per package, not per set: it describes the
 # package wherever it is used. Python notes are rendered as a comment above
 # the package's entry in pyproject.toml; npm notes only document it here,
@@ -65,6 +73,7 @@ pip-audit = "pip-audit checks the locked python packages against known-CVE datab
 zizmor = "zizmor lints the GitHub Actions workflows for security footguns"
 twine = "twine supports manual uploads to a package index."
 uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
+psycopg = "psycopg[binary] bundles libpq, so no system PostgreSQL libraries are needed"
 pyjokes = "Example of an `all`-only package: one-liner programmer jokes"
 
 [notes.npm]

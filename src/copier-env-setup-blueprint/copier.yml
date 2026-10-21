@@ -113,6 +113,23 @@ dev_coding_harnesses:
   multiselect: true
   default: "[claude_code, openai_codex]"
 
+# Selecting none is a valid answer - a multiselect returns an empty list, so
+# "no database" needs no choice of its own. SQLite is a file on the master
+# service; the servers run as their own services in docker-compose.yml, from
+# the official images in future_package/docker/images.toml. Each one brings a
+# connection snippet, its test and its driver
+# (future_package/databases/catalog.py).
+database_types:
+  type: str
+  help: >-
+    Which databases should be configured for this project?
+  choices:
+    "SQLite": sqlite
+    "PostgreSQL": postgresql
+    "MongoDB": mongodb
+  multiselect: true
+  default: "[]"
+
 # The dependency questions are independent: package_set picks WHICH packages
 # go into pyproject.toml and package.json (on top of those project_type adds),
 # version_source WHERE their versions come from, version_constraint HOW the
@@ -156,8 +173,8 @@ version_constraint:
 docker_image_lock:
   type: str
   help: >-
-    How should the devcontainer Dockerfile lock its base images
-    (python, node, uv)?
+    How should the devcontainer lock its Docker images (the Dockerfile's
+    python, node and uv, and any database service's)?
   choices:
     "Lock version and digest - exact image ({{ docker_image(python_image, 'cached', 'version') }}@sha256:...)": digest
     "Lock version - pin the version tag ({{ docker_image(python_image, 'cached', 'version') }})": version

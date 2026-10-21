@@ -1,0 +1,37 @@
+"""
+Connect to MongoDB - the mongodb service in .devcontainer/docker-compose.yml.
+
+Where to connect, and as whom, comes from the MONGODB_* environment
+variables, which docker-compose.yml sets from .devcontainer/.env - so no
+address or password appears in the code. The credentials are passed
+separately rather than in a URI, which would need them percent-encoded.
+"""
+
+import os
+from typing import Any
+
+from pymongo import MongoClient
+
+
+def connect() -> MongoClient[dict[str, Any]]:
+    """
+    Create a client for the server the MONGODB_* environment variables name.
+
+    The client connects lazily, on its first operation.
+
+    Returns:
+        MongoClient[dict[str, Any]]: The client - use it in a `with` block,
+            which closes it.
+    """
+    return MongoClient(
+        host=os.environ["MONGODB_HOST"],
+        port=int(os.environ["MONGODB_PORT"]),
+        username=os.environ["MONGODB_USERNAME"],
+        password=os.environ["MONGODB_PASSWORD"],
+    )
+
+
+def database_version() -> str:
+    """Ask the server for its version - a round trip that proves the connection."""
+    with connect() as client:
+        return str(client.server_info()["version"])

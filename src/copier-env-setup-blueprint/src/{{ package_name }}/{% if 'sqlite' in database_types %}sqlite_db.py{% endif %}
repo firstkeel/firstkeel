@@ -1,0 +1,27 @@
+"""
+Connect to the project's SQLite database - a file, not a server.
+
+Python's sqlite3 module needs nothing installed, and the devcontainer adds
+the `sqlite3` shell for a look at the file by hand: `sqlite3 "$SQLITE_PATH"`.
+SQLITE_PATH comes from .devcontainer/docker-compose.yml.
+"""
+
+import os
+import sqlite3
+from contextlib import closing
+
+
+def connect() -> sqlite3.Connection:
+    """
+    Open the database file SQLITE_PATH names, creating it if it is missing.
+
+    Returns:
+        sqlite3.Connection: The connection - close it when done.
+    """
+    return sqlite3.connect(os.environ["SQLITE_PATH"])
+
+
+def database_version() -> str:
+    """Ask the database for its version - a query that proves the connection."""
+    with closing(connect()) as connection:
+        return str(connection.execute("SELECT sqlite_version()").fetchone()[0])

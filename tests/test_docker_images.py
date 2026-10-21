@@ -57,11 +57,23 @@ def write_images(tmp_path: Path, body: str) -> Path:
 
 def test_images_toml_loads() -> None:
     images = catalog.load_images()
-    assert set(images) == {"uv", "node", *PYTHON_IMAGES}
+    assert set(images) == {"uv", "node", *PYTHON_IMAGES, "postgresql", "mongodb"}
     uv = images["uv"].version
     assert isinstance(uv, re.Pattern)
     assert images["uv"].fits("0.13.1")
     assert not images["uv"].fits("0.13.1-python3.14-trixie")
+
+
+def test_database_images_stay_on_their_line() -> None:
+    # A data volume belongs to its release line: the version tag tracks the
+    # line's releases, never the next line's.
+    images = catalog.load_images()
+    assert images["postgresql"].fits("18.6-trixie")
+    assert not images["postgresql"].fits("19.0-trixie")
+    assert not images["postgresql"].fits("18.6-alpine")
+    assert images["mongodb"].fits("9.0.2-noble")
+    assert not images["mongodb"].fits("9.2.0-noble")
+    assert not images["mongodb"].fits("9.0.2-windowsservercore")
 
 
 def test_fixed_tags_match_the_templates() -> None:

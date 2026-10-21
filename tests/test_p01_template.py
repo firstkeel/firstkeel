@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 import yaml
 from future_package.copier_extension import CopierExtension
+from future_package.databases.catalog import Database
 from future_package.dependencies.catalog import package_set_choices
 from future_package.docker.catalog import docker_image, load_images
 from future_package.github.actions.catalog import load_actions
@@ -222,6 +223,125 @@ def test_other_types_get_no_service_image(tmp_path: Path) -> None:
     assert (
         "forwardPorts" not in (tmp_path / ".devcontainer/devcontainer.json").read_text()
     )
+
+
+# The files each database brings - and that a project without it must not get.
+DATABASE_FILES = {
+    Database.SQLITE: ("src/sample_project/sqlite_db.py", "tests/test_sqlite_db.py"),
+    Database.POSTGRESQL: (
+        "src/sample_project/postgresql_db.py",
+        "tests/test_postgresql_db.py",
+    ),
+    Database.MONGODB: (
+        "src/sample_project/mongodb_db.py",
+        "tests/test_mongodb_db.py",
+    ),
+}
+# Each database alone, all of them, and none - a valid answer of its own.
+DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
+# The driver each database adds to [project.dependencies].
+DRIVERS = {Database.POSTGRESQL: "psycopg[binary]", Database.MONGODB: "pymongo"}
+
+
+def test_every_database_names_its_files() -> None:
+    assert set(DATABASE_FILES) == set(Database)
+
+
+@pytest.mark.parametrize("database_types", DATABASE_ANSWERS)
+def test_database_types_decide_the_setup(
+    tmp_path: Path, database_types: list[str]
+) -> None:
+    result = render(tmp_path, f"database_types={json.dumps(database_types)}")
+    assert result.returncode == 0, result.stderr
+    for database, relative_paths in DATABASE_FILES.items():
+        for relative in relative_paths:
+            assert (tmp_path / relative).is_file() is (database in database_types)
+    for path in (tmp_path / "src").rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    servers = [d for d in database_types if d != Database.SQLITE]
+
+    # SQLite lives on the master service; each server is a service of its own,
+    # reachable on master's network only, which waits for it to be healthy.
+    compose = yaml.safe_load(
+        (tmp_path / ".devcontainer/docker-compose.yml").read_text()
+    )
+    assert set(compose["services"]) == {"master", *servers}
+    master = compose["services"]["master"]
+    environment = master["environment"]
+    assert set(master.get("depends_on", {})) == set(servers)
+    for server in servers:
+        service = compose["services"][server]
+        assert service["image"] == docker_image(server, "cached", "digest")
+        assert "ports" not in service
+        assert service["networks"] == master["networks"]
+        assert "healthcheck" in service
+        assert master["depends_on"][server] == {"condition": "service_healthy"}
+        assert f"sp-{server}-data" in compose["volumes"]
+    assert ("SQLITE_PATH" in environment) is (Database.SQLITE in database_types)
+    assert environment.get("PGHOST") == (
+        "postgresql" if Database.POSTGRESQL in database_types else None
+    )
+    assert environment.get("MONGODB_HOST") == (
+        "mongodb" if Database.MONGODB in database_types else None
+    )
+    env_example = (tmp_path / ".devcontainer/.env.example").read_text()
+    assert ("\nPOSTGRES_PASSWORD=" in env_example) is (
+        Database.POSTGRESQL in database_types
+    )
+    assert ("\nMONGODB_PASSWORD=" in env_example) is (
+        Database.MONGODB in database_types
+    )
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    assert ("    sqlite3 \\\n" in dockerfile) is (Database.SQLITE in database_types)
+
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    runtime = [r.split(">=")[0] for r in project["project"]["dependencies"]]
+    for database, driver in DRIVERS.items():
+        assert (driver in runtime) is (database in database_types), driver
+
+    # CI's tests talk to the same images, as service containers.
+    test_job = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())[
+        "jobs"
+    ]["test"]
+    assert set(test_job.get("services", {})) == set(servers)
+    for server in servers:
+        image = test_job["services"][server]["image"]
+        assert image == compose["services"][server]["image"]
+    dependabot = yaml.safe_load((tmp_path / ".github/dependabot.yml").read_text())
+    ecosystems = [update["package-ecosystem"] for update in dependabot["updates"]]
+    assert ("docker-compose" in ecosystems) is bool(servers)
+
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["database_types"] == database_types
+    assert not list(tmp_path.rglob("*.jinja"))
+
+
+@pytest.mark.parametrize("lock", ["latest", "version", "digest"])
+def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(list(Database))}",
+        f"docker_image_lock={lock}",
+    )
+    assert result.returncode == 0, result.stderr
+    compose = yaml.safe_load(
+        (tmp_path / ".devcontainer/docker-compose.yml").read_text()
+    )
+    images = load_images()
+    for server in (Database.POSTGRESQL, Database.MONGODB):
+        pin = CACHED_IMAGES[server]
+        expected = {
+            "latest": f"{images[server].name}:{images[server].floating}",
+            "version": f"{pin['name']}:{pin['tag']}",
+            "digest": f"{pin['name']}:{pin['tag']}@{pin['digest']}",
+        }[lock]
+        assert compose["services"][server]["image"] == expected
+
+
+def test_unknown_database_is_rejected(tmp_path: Path) -> None:
+    result = render(tmp_path, 'database_types=["nope"]')
+    assert result.returncode != 0
+    assert "database_types" in result.stderr
 
 
 def python_requirements(project: dict[str, Any]) -> list[str]:
@@ -538,10 +658,18 @@ def test_cached_actions_render_for_each_lock(
     assert (tmp_path / ".github/zizmor.yml").is_file() is (lock != "sha")
 
 
+@pytest.mark.parametrize("database_types", [[], list(Database)])
 @pytest.mark.parametrize("lock", list(USES))
-def test_rendered_workflows_pass_zizmor(tmp_path: Path, lock: str) -> None:
-    # The generated project's own lint gate, offline, for every answer.
-    result = render(tmp_path, f"github_action_lock={lock}")
+def test_rendered_workflows_pass_zizmor(
+    tmp_path: Path, lock: str, database_types: list[str]
+) -> None:
+    # The generated project's own lint gate, offline, for every answer - CI's
+    # database service containers included.
+    result = render(
+        tmp_path,
+        f"github_action_lock={lock}",
+        f"database_types={json.dumps(database_types)}",
+    )
     assert result.returncode == 0, result.stderr
     zizmor = subprocess.run(
         ["zizmor", "--offline", ".github/workflows/"],
@@ -656,6 +784,34 @@ def test_generated_project_passes_its_own_gates(
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "mypy"],
         ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
+    ):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+@pytest.mark.online
+def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
+    # Every database's driver locks and installs, and the connection modules
+    # pass lint and the strict type check. Only SQLite's tests run here: the
+    # servers' need the database services - the devcontainer's, or CI's
+    # service containers - which this devcontainer doesn't run.
+    result = render(
+        tmp_path, f"database_types={json.dumps(list(Database))}", tasks=True
+    )
+    assert result.returncode == 0, result.stderr
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
+    }
+    for gate in (
+        ["uv", "sync", "--locked"],
+        ["uv", "run", "ruff", "check", "."],
+        ["uv", "run", "ruff", "format", "--check", "."],
+        ["uv", "run", "mypy"],
+        ["uv", "run", "pytest", "-p", "no:cacheprovider", "tests/test_sqlite_db.py"],
     ):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
