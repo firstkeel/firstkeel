@@ -39,6 +39,7 @@ updates:
     ignore:
       # The python tag names the project's Python line - the one
       # requires-python in pyproject.toml pins too. A bot PR would move one
-      # without the other, so the line moves by hand; digests still update.
+      # without the other, so the line moves by hand
+{%- if docker_image_lock == "digest" %}; digests still update{% endif %}.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]

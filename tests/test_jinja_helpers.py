@@ -1,9 +1,10 @@
 """Unit tests for the filters and globals the template's Jinja extension adds."""
 
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from future_package import copier_extension, slug, test_delete, validation
+from future_package import copier_extension, dates, slug, test_delete, validation
 from future_package.copier_questionnaire_defaults import unset_if_none
 from future_package.dependencies import catalog
 from future_package.github.token import url_generation
@@ -17,7 +18,10 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     env = Environment(extensions=[copier_extension.CopierExtension])
     assert env.filters["slugify"] is slug.slugify
     assert env.filters["acronym"] is slug.acronym
-    assert env.globals["default_git_user"] == "octocat"
+    default_git_user = env.globals["default_git_user"]
+    assert callable(default_git_user)
+    assert default_git_user() == "octocat"
+    assert env.globals["current_year"] is dates.current_year
     assert env.globals["is_slug"] is validation.is_slug
     assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
     assert env.globals["dependencies"] is project_types.project_dependencies
@@ -32,6 +36,19 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
         env.globals["supported_python_lines"] is python_versions.supported_python_lines
     )
     assert env.from_string("{{ 'My Project' | slugify }}").render() == "my-project"
+
+
+def test_extension_defers_the_username_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    # It shells out to `gh` and git - building the environment must not.
+    def lookup() -> str:
+        raise AssertionError("looked up while building the environment")
+
+    monkeypatch.setattr(copier_extension, "get_default_username", lookup)
+    Environment(extensions=[copier_extension.CopierExtension])
+
+
+def test_current_year() -> None:
+    assert dates.current_year() == datetime.now(UTC).year
 
 
 @pytest.mark.parametrize(

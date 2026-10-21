@@ -11,11 +11,22 @@ REMOTE = ("git", "remote", "get-url", "origin")
 NAME = ("git", "config", "user.name")
 
 
+@pytest.fixture(autouse=True)
+def clear_username_cache() -> None:
+    # get_default_username is cached per process; each test fakes other commands.
+    user.get_default_username.cache_clear()
+
+
 def test_capture_strips_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
     def run(
         command: tuple[str, ...], **kwargs: object
     ) -> subprocess.CompletedProcess[str]:
-        assert kwargs == {"capture_output": True, "text": True, "check": True}
+        assert kwargs == {
+            "capture_output": True,
+            "text": True,
+            "check": True,
+            "timeout": user.TIMEOUT_SECONDS,
+        }
         return subprocess.CompletedProcess(command, 0, stdout="  octocat\n")
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -27,6 +38,7 @@ def test_capture_strips_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         subprocess.CompletedProcess(GH, 0, stdout="\n"),
         subprocess.CalledProcessError(1, GH),
+        subprocess.TimeoutExpired(GH, user.TIMEOUT_SECONDS),
         FileNotFoundError("gh"),
     ],
 )
@@ -61,3 +73,16 @@ def test_default_username_fallback_order(
 ) -> None:
     monkeypatch.setattr(user, "_capture", lambda *command: outputs.get(command))
     assert user.get_default_username() == expected
+
+
+def test_default_username_is_looked_up_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def capture(*command: str) -> str | None:
+        calls.append(command)
+        return "octocat"
+
+    monkeypatch.setattr(user, "_capture", capture)
+    assert user.get_default_username() == "octocat"
+    assert user.get_default_username() == "octocat"
+    assert calls == [GH]
