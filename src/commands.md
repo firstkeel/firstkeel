@@ -27,12 +27,20 @@ PYTHONPATH="$PWD/src/project_parts/p01" copier copy --trust \
 ```
 
 The questionnaire asks for the project title, GitHub owner and repository,
-project type, description, Python import name, and development agents. The
-import name defaults to the repository name with hyphens replaced by
-underscores. The project types (`python-project`, `python-package`,
-`fastapi-service`) are defined in
+project type, description, Python import name, Python version, and
+development agents. The import name defaults to the repository name with
+hyphens replaced by underscores. The project types (`python-project`,
+`python-package`, `fastapi-service`) are defined in
 `future_package/project_types/project_types.toml` - its header explains how
 to add one.
+
+The Python version is `latest` (the default) or `previous` - the newest
+Python line and the one before it, defined in
+`future_package/python/versions.toml`. The answer sets `requires-python`, the
+devcontainer's base image and the README: an application pins its one line
+(`==<line>.*`), while a package treats it as a floor (`>=<line>`), lists it and
+every newer line as classifiers, and tests each of them in CI. Its header
+explains how to move the lines when a new Python ships.
 
 The output includes packaging metadata, lockfiles, starter source and tests,
 quality scripts, Git hooks, GitHub workflows and ruleset definitions, editor

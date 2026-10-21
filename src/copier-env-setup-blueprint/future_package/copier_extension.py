@@ -16,6 +16,11 @@ from future_package.project_types.catalog import (
     project_type_choices,
     project_type_spec,
 )
+from future_package.python.catalog import (
+    python_version_choices,
+    python_version_spec,
+    supported_python_lines,
+)
 from jinja2 import Environment
 from jinja2.ext import Extension
 
@@ -40,3 +45,6 @@ class CopierExtension(Extension):
         environment.globals["package_set_choices"] = package_set_choices
         environment.globals["project_type_choices"] = project_type_choices
         environment.globals["project_type_spec"] = project_type_spec
+        environment.globals["python_version_choices"] = python_version_choices
+        environment.globals["python_version_spec"] = python_version_spec
+        environment.globals["supported_python_lines"] = supported_python_lines

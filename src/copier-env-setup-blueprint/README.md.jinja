@@ -22,10 +22,7 @@
    - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your GitHub Personal Access Token (PAT).
    - Update the data paths (Optional).
 3. Open the project in its devcontainer.
-4. Run `uv sync --locked` to install the {{ 'package' if 'distributable' in features else 'dependencies' }} and `scripts/test` to verify it.
-
-For development outside the container, install Python 3.14+, uv and Node 26,
-then run `uv sync --locked` and `npm ci`.
+4. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test` to verify the code's accuracy.
 
 ## Development
 
@@ -66,8 +63,8 @@ Replace the starter greeting and validation examples and their tests as your
 | `scripts/check_build` | Build and test an installed wheel |
 {%- endif %}
 
-Commit both lockfiles. After editing dependencies, run `uv lock` or
-`npm install --package-lock-only` and commit the updated lockfile.
+Don't forget to run `uv lock` and/or `npm install --package-lock-only` after modifying
+dependency configuration files to keep the lockfiles up to date.
 
 {% if 'distributable' in features -%}
 ## Releases and repository setup

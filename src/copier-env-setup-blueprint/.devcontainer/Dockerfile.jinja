@@ -28,14 +28,19 @@ FROM {{ image("uv") }} AS uv
 {%- endif %}
 FROM {{ image("node") }} AS node
 
-{% if docker_image_lock == "latest" -%}
+{% if docker_image_lock == "latest" and python_version == "latest" -%}
 # The newest Python release. requires-python in pyproject.toml must still
 # allow it, so a new Python line can break the build until you update it.
+{%- elif docker_image_lock == "latest" -%}
+# The newest release of Python {{ python_version_spec(python_version).line }} - the line requires-python in
+# pyproject.toml names. The tag follows its patch releases, never a new line.
 {%- else -%}
-# Pinned to the same Python line as requires-python in pyproject.toml;
-# Dependabot bumps {% if docker_image_lock == "digest" %}both tags and digests{% else %}the tags{% endif %} (see .github/dependabot.yml).
+# Pinned to the same Python line as requires-python in pyproject.toml
+# (tests/test_python_version_consistency.py enforces that). The line moves
+# by hand, so Dependabot leaves the tag alone{% if docker_image_lock == "digest" %} and only bumps the digest{% endif %}
+# (see .github/dependabot.yml).
 {%- endif %}
-FROM {{ image("python") }} AS base
+FROM {{ image(python_image) }} AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
@@ -153,10 +158,10 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-{% if "Claude Code" in development_agents -%}
+{% if "claude_code" in dev_coding_harnesses -%}
 RUN curl -fsSL https://claude.ai/install.sh | bash
 {% endif -%}
-{% if "OpenAI Codex" in development_agents -%}
+{% if "openai_codex" in dev_coding_harnesses -%}
 RUN curl -fsSL https://chatgpt.com/codex/install.sh | sh
 {% endif %}
 # Claude CLI is installed in /root/.local/bin/claude.

@@ -10,8 +10,16 @@ from typing import Any
 
 import pytest
 import yaml
+from future_package.copier_extension import CopierExtension
+from future_package.docker.catalog import docker_image, load_images
 from future_package.github.actions.catalog import load_actions
 from future_package.project_types.catalog import Feature, project_types
+from future_package.python.catalog import (
+    python_version_spec,
+    python_versions,
+    supported_python_lines,
+)
+from jinja2 import Environment
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 # The versions `version_source: cached` renders - read, never hard-coded, so
@@ -30,6 +38,8 @@ CACHED_ACTIONS = json.loads(
 # Every project type project_types.toml defines - a type added there is
 # rendered, locked and gated by the tests below without touching this file.
 PROJECT_TYPES = list(project_types())
+# Every python_version answer versions.toml defines - same reasoning.
+PYTHON_VERSIONS = list(python_versions())
 # The files each feature brings - and that a type without it must not get.
 # test_every_feature_names_its_files keeps this in step with Feature.
 FEATURE_FILES = {
@@ -72,14 +82,15 @@ def render(
 
 
 @pytest.mark.parametrize(
-    "agents", [[], ["Claude Code"], ["OpenAI Codex"], ["Claude Code", "OpenAI Codex"]]
+    "harnesses",
+    [[], ["claude_code"], ["openai_codex"], ["claude_code", "openai_codex"]],
 )
-def test_rendered_package_contracts(tmp_path: Path, agents: list[str]) -> None:
+def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> None:
     result = render(
         tmp_path,
         "package_name=custom_package",
         'project_description=A "quoted" description',
-        f"development_agents={json.dumps(agents)}",
+        f"dev_coding_harnesses={json.dumps(harnesses)}",
     )
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
@@ -94,7 +105,7 @@ def test_rendered_package_contracts(tmp_path: Path, agents: list[str]) -> None:
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
-    assert len(compose.get("volumes", {})) == len(agents)
+    assert len(compose.get("volumes", {})) == len(harnesses)
     assert (tmp_path / ".devcontainer/copier_settings.yml").is_file()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()
     assert (tmp_path / "src/custom_package/py.typed").is_file()
@@ -152,7 +163,10 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert "scripts" not in project["project"]
     assert "release" not in project["dependency-groups"]
     assert project["project"]["version"] == "0.0.0"
-    assert project["project"]["requires-python"] == "==3.14.*"
+    # The default python_version: one line, not a floor.
+    line = python_version_spec("latest").line
+    assert project["project"]["requires-python"] == f"=={line}.*"
+    assert "classifiers" not in project["project"]
     assert "hatch" not in project["tool"]
     ci = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())
     assert set(ci["jobs"]) == {"lint", "test"}
@@ -251,24 +265,116 @@ def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
     assert "these pin exact versions." in (tmp_path / "pyproject.toml").read_text()
 
 
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
 @pytest.mark.parametrize("lock", ["latest", "version", "digest"])
-def test_cached_images_render_for_each_lock(tmp_path: Path, lock: str) -> None:
+def test_cached_images_render_for_each_lock(
+    tmp_path: Path, lock: str, python_version: str
+) -> None:
     # No network either: "cached" reads the image snapshot, digests included.
-    result = render(tmp_path, "version_source=cached", f"docker_image_lock={lock}")
+    result = render(
+        tmp_path,
+        "version_source=cached",
+        f"docker_image_lock={lock}",
+        f"python_version={python_version}",
+    )
     assert result.returncode == 0, result.stderr
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     pulled = [
         line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ")
     ]
+    # The answer's own python image, never the other line's.
+    keys = ["uv", "node", python_version_spec(python_version).image]
+    images = load_images()
     expected = {
-        "latest": ["ghcr.io/astral-sh/uv:latest", "node:slim", "python:slim"],
-        "version": [f"{p['name']}:{p['tag']}" for p in CACHED_IMAGES.values()],
+        "latest": [f"{images[key].name}:{images[key].floating}" for key in keys],
+        "version": [
+            f"{CACHED_IMAGES[key]['name']}:{CACHED_IMAGES[key]['tag']}" for key in keys
+        ],
         "digest": [
-            f"{p['name']}:{p['tag']}@{p['digest']}" for p in CACHED_IMAGES.values()
+            f"{CACHED_IMAGES[key]['name']}:{CACHED_IMAGES[key]['tag']}"
+            f"@{CACHED_IMAGES[key]['digest']}"
+            for key in keys
         ],
     }[lock]
     # base, dev and agent build on earlier stages.
     assert sorted(pulled[:3]) == sorted(expected)
+
+
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_python_version_reaches_every_file(
+    tmp_path: Path, project_type: str, python_version: str
+) -> None:
+    result = render(
+        tmp_path, f"project_type={project_type}", f"python_version={python_version}"
+    )
+    assert result.returncode == 0, result.stderr
+    spec = python_version_spec(python_version)
+    distributable = Feature.DISTRIBUTABLE in project_types()[project_type].features
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())["project"]
+    # A package: the line is a floor, and it claims - and CI tests - every
+    # line from there up. An application: exactly one line, no classifiers.
+    lines = [str(line) for line in supported_python_lines(python_version)]
+    if distributable:
+        assert project["requires-python"] == f">={spec.line}"
+        claimed = [
+            classifier.removeprefix("Programming Language :: Python :: ")
+            for classifier in project["classifiers"]
+            if classifier.startswith("Programming Language :: Python :: ")
+        ]
+        assert claimed == lines
+    else:
+        assert project["requires-python"] == f"=={spec.line}.*"
+        assert "classifiers" not in project
+    test_job = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())[
+        "jobs"
+    ]["test"]
+    setup_python = next(
+        step["with"]
+        for step in test_job["steps"]
+        if "setup-python" in step.get("uses", "")
+    )
+    if distributable:
+        assert test_job["strategy"]["matrix"]["python-version"] == lines
+        assert setup_python == {"python-version": "${{ matrix.python-version }}"}
+    else:
+        assert "strategy" not in test_job
+        assert setup_python == {"python-version-file": "pyproject.toml"}
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    base = docker_image(spec.image, "cached", "version")
+    assert f"\nFROM {base} AS base\n" in dockerfile
+    assert (tmp_path / "tests/test_python_version_consistency.py").is_file()
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["python_version"] == python_version
+    # Computed from python_version on every run - never recorded.
+    assert "python_image" not in answers
+
+
+def test_unknown_python_version_is_rejected(tmp_path: Path) -> None:
+    result = render(tmp_path, "python_version=nope")
+    assert result.returncode != 0
+    assert "python_version" in result.stderr
+
+
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
+def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
+    # Copier renders choice labels - render them the same way, for the image
+    # the python_version answer pulls.
+    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    env = Environment(extensions=[CopierExtension])
+    python_image = env.from_string(questions["python_image"]["default"]).render(
+        python_version=python_version
+    )
+    assert python_image == python_version_spec(python_version).image
+    labels = {
+        answer: env.from_string(label).render(python_image=python_image)
+        for label, answer in questions["docker_image_lock"]["choices"].items()
+    }
+    image = load_images()[python_image]
+    tagged = f"{image.name}:{image.version}"
+    assert labels["latest"].endswith(f"({image.name}:{image.floating})")
+    assert labels["version"].endswith(f"({tagged})")
+    assert labels["digest"].endswith(f"({tagged}@sha256:...)")
 
 
 def test_workflow_templates_pin_no_action_themselves() -> None:
@@ -415,15 +521,22 @@ def test_fixed_versions_lock_as_pinned(tmp_path: Path, version_source: str) -> N
 
 
 @pytest.mark.online
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_generated_project_passes_its_own_gates(
-    tmp_path: Path, project_type: str
+    tmp_path: Path, project_type: str, python_version: str
 ) -> None:
     # The end-to-end proof for a type: what it generates installs from its
     # own lockfile and passes its own lint, type-check and 100%-coverage test
-    # gates. (prettier, markdownlint and zizmor are left to the generated
-    # project's CI - they need its npm tools.)
-    result = render(tmp_path, f"project_type={project_type}", tasks=True)
+    # gates - on the Python line each answer picks, which uv downloads if
+    # this devcontainer doesn't run it. (prettier, markdownlint and zizmor are
+    # left to the generated project's CI - they need its npm tools.)
+    result = render(
+        tmp_path,
+        f"project_type={project_type}",
+        f"python_version={python_version}",
+        tasks=True,
+    )
     assert result.returncode == 0, result.stderr
     # Its own .venv: UV_PROJECT_ENVIRONMENT would otherwise point uv sync at
     # this devcontainer's system interpreter, PYTHONPATH at this repo's code.

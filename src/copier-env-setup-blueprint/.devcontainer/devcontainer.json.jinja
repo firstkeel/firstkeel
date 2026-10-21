@@ -16,10 +16,10 @@
       "extensions": [
         "ms-python.python",
         "tamasfe.even-better-toml"
-        {%- if "Claude Code" in development_agents %},
+        {%- if "claude_code" in dev_coding_harnesses %},
         "anthropic.claude-code"
         {%- endif %}
-        {%- if "OpenAI Codex" in development_agents %},
+        {%- if "openai_codex" in dev_coding_harnesses %},
         "openai.chatgpt"
         {%- endif %}
       ]

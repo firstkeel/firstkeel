@@ -11,11 +11,16 @@ name = "{{ repo_name }}"
 dynamic = ["version"]
 description = {{ project_description | tojson }}
 readme = "README.md"
-requires-python = ">=3.14"
+# A floor, unlike an application's single line: the line the devcontainer
+# runs (the python_version answer), and every newer one is open to it - the
+# classifiers below name them, and CI's test job runs each one.
+requires-python = ">={{ python_version_spec(python_version).line }}"
 license = "MIT"  # PEP 639 license expression
 license-files = ["LICENSE"]
 classifiers = [
-  "Programming Language :: Python :: 3.14",
+{%- for line in supported_python_lines(python_version) %}
+  "Programming Language :: Python :: {{ line }}",
+{%- endfor %}
   "Typing :: Typed",  # src/{{ package_name }}/py.typed ships type info - PEP 561
   "Development Status :: 4 - Beta",
 ]
