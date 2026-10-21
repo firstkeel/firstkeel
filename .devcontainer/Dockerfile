@@ -9,13 +9,13 @@ FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158
 # image, so the copied binary finds matching shared libraries. The major must
 # match engines.node in package.json; tests/test_node_version_consistency.py
 # enforces that.
-FROM node:26-slim@sha256:0d1e33586362bb9e608c4e751e7a9e7edb55c9ac11461ed5666af696cc461dd4 AS node
+FROM node:26-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node
 
 # Pinned to the same Python line as requires-python in pyproject.toml
 # (tests/test_python_version_consistency.py enforces that). The line moves
 # by hand, so Dependabot leaves the tag alone and only bumps the digest
 # (see .github/dependabot.yml).
-FROM python:3.14-slim@sha256:29e1fe7a54021a1d8990f59223f1246a4239b106895363680b23aa1265f73cb3 AS base
+FROM python:3.14-slim@sha256:fbecd461fc72d21b2143c6eaba25143738079154a6d0ea3da3aec724f50eed4a AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 

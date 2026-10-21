@@ -1,13 +1,13 @@
 {
   "npm": {
     "is-odd": "3.0.1",
-    "markdownlint-cli2": "0.23.3",
+    "markdownlint-cli2": "0.24.0",
     "prettier": "3.9.10"
   },
   "python": {
     "codespell": "2.4.3",
-    "fastapi": "0.156.4",
-    "httpx2": "2.15.1",
+    "fastapi": "0.156.8",
+    "httpx2": "2.16.0",
     "hypothesis": "6.170.5",
     "mypy": "2.4.0",
     "pip-audit": "2.10.1",
