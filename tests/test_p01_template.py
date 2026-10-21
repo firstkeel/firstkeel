@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import tomllib
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -12,10 +13,16 @@ from typing import Any
 import pytest
 import yaml
 from future_package.copier_extension import CopierExtension
+from future_package.dependencies.catalog import package_set_choices
 from future_package.docker.catalog import docker_image, load_images
 from future_package.github.actions.catalog import load_actions
-from future_package.project_types.catalog import Feature, project_types
+from future_package.project_types.catalog import (
+    Feature,
+    project_type_choices,
+    project_types,
+)
 from future_package.python.catalog import (
+    python_version_choices,
     python_version_spec,
     python_versions,
     supported_python_lines,
@@ -381,6 +388,25 @@ def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
     assert labels["latest"].endswith(f"({image.name}:{image.floating})")
     assert labels["version"].endswith(f"({tagged})")
     assert labels["digest"].endswith(f"({tagged}@sha256:...)")
+
+
+@pytest.mark.parametrize(
+    ("question", "choices"),
+    [
+        ("project_type", project_type_choices),
+        ("python_version", python_version_choices),
+        ("package_set", package_set_choices),
+    ],
+)
+def test_computed_choices_keep_the_catalog_order(
+    question: str, choices: Callable[[], dict[str, str]]
+) -> None:
+    # Copier shows choices in the order they render - `tojson` on a mapping
+    # would sort them by label instead of the catalog's order.
+    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    env = Environment(extensions=[CopierExtension])
+    rendered = yaml.safe_load(env.from_string(questions[question]["choices"]).render())
+    assert rendered == [list(pair) for pair in choices().items()]
 
 
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)

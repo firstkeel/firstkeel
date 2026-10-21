@@ -52,10 +52,13 @@ repo_name:
 
 # The choices are the types in future_package/project_types/project_types.toml
 # - a type added there shows up here without touching this file.
+# Choices computed from a catalog go through `items | list` before `tojson`:
+# a [label, answer] pair list keeps the catalog's order, where `tojson` alone
+# would sort a mapping by label.
 project_type:
   type: str
   help: What kind of project is this?
-  choices: "{{ project_type_choices() | tojson }}"
+  choices: "{{ project_type_choices() | items | list | tojson }}"
   default: python-package
 
 # Computed, never asked and never recorded in the answers file (when: false):
@@ -88,7 +91,7 @@ python_version:
   type: str
   help: >-
     Which Python version should the project use?
-  choices: "{{ python_version_choices() | tojson }}"
+  choices: "{{ python_version_choices() | items | list | tojson }}"
   default: latest
 
 # Computed, never asked and never recorded (when: false): the python_version
@@ -125,7 +128,7 @@ dev_coding_harnesses:
 package_set:
   type: str
   help: Which predefined set of packages should the project depend on?
-  choices: "{{ package_set_choices() | tojson }}"
+  choices: "{{ package_set_choices() | items | list | tojson }}"
   default: essential
 
 version_source:
@@ -156,9 +159,9 @@ docker_image_lock:
     How should the devcontainer Dockerfile lock its base images
     (python, node, uv)?
   choices:
-    "No locking - always use the newest image ({{ docker_image(python_image, 'cached', 'latest') }})": latest
-    "Lock version - pin the version tag ({{ docker_image(python_image, 'cached', 'version') }})": version
     "Lock version and digest - exact image ({{ docker_image(python_image, 'cached', 'version') }}@sha256:...)": digest
+    "Lock version - pin the version tag ({{ docker_image(python_image, 'cached', 'version') }})": version
+    "No locking - always use the newest image ({{ docker_image(python_image, 'cached', 'latest') }})": latest
   default: digest
 
 # zizmor - in the generated project's lint gate - wants commit SHAs. The
@@ -169,7 +172,7 @@ github_action_lock:
     How should the GitHub workflows lock the actions they use
     (checkout, setup-python, ...)?
   choices:
-    "No locking - float on the major, where the action has one (actions/checkout@v7)": major
-    "Lock version - pin the release tag (actions/checkout@v7.0.1)": version
     "Lock version and SHA - exact commit (actions/checkout@<sha> # v7.0.1)": sha
+    "Lock version - pin the release tag (actions/checkout@v7.0.1)": version
+    "Lock major - float on the major, where the action has one (actions/checkout@v7)": major
   default: sha
