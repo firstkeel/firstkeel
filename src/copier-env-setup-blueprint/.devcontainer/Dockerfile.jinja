@@ -158,10 +158,10 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-{% if "Claude Code" in development_agents -%}
+{% if "claude_code" in dev_coding_harnesses -%}
 RUN curl -fsSL https://claude.ai/install.sh | bash
 {% endif -%}
-{% if "OpenAI Codex" in development_agents -%}
+{% if "openai_codex" in dev_coding_harnesses -%}
 RUN curl -fsSL https://chatgpt.com/codex/install.sh | sh
 {% endif %}
 # Claude CLI is installed in /root/.local/bin/claude.

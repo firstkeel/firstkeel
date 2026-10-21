@@ -22,13 +22,13 @@ services:
       # persistent host dir mappings
       - ..:/workspace
       - ${DATA_PATH_HOST:-../shared_folder/data}:${DATA_PATH_DOCKER:?set it in .devcontainer/.env, see .env.example}
-      {%- if development_agents %}
+      {%- if dev_coding_harnesses %}
       # persistent virtual drive mappings
       {%- endif %}
-      {%- if "Claude Code" in development_agents %}
+      {%- if "claude_code" in dev_coding_harnesses %}
       - {{ repo_name | acronym | lower }}-claude-home:/root/.claude
       {%- endif %}
-      {%- if "OpenAI Codex" in development_agents %}
+      {%- if "openai_codex" in dev_coding_harnesses %}
       - {{ repo_name | acronym | lower }}-codex-home:/root/.codex
       {%- endif %}
       # Anonymous volumes: keep these container-generated directories from
@@ -67,14 +67,14 @@ services:
 networks:
   <<: *main_network
 
-{%- if development_agents %}
+{%- if dev_coding_harnesses %}
 
 volumes:
-  {%- if "Claude Code" in development_agents %}
+  {%- if "claude_code" in dev_coding_harnesses %}
   {{ repo_name | acronym | lower }}-claude-home:
     driver: local
   {%- endif %}
-  {%- if "OpenAI Codex" in development_agents %}
+  {%- if "openai_codex" in dev_coding_harnesses %}
   {{ repo_name | acronym | lower }}-codex-home:
     driver: local
   {%- endif %}

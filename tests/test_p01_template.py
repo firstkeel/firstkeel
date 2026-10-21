@@ -82,14 +82,15 @@ def render(
 
 
 @pytest.mark.parametrize(
-    "agents", [[], ["Claude Code"], ["OpenAI Codex"], ["Claude Code", "OpenAI Codex"]]
+    "harnesses",
+    [[], ["claude_code"], ["openai_codex"], ["claude_code", "openai_codex"]],
 )
-def test_rendered_package_contracts(tmp_path: Path, agents: list[str]) -> None:
+def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> None:
     result = render(
         tmp_path,
         "package_name=custom_package",
         'project_description=A "quoted" description',
-        f"development_agents={json.dumps(agents)}",
+        f"dev_coding_harnesses={json.dumps(harnesses)}",
     )
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
@@ -104,7 +105,7 @@ def test_rendered_package_contracts(tmp_path: Path, agents: list[str]) -> None:
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
-    assert len(compose.get("volumes", {})) == len(agents)
+    assert len(compose.get("volumes", {})) == len(harnesses)
     assert (tmp_path / ".devcontainer/copier_settings.yml").is_file()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()
     assert (tmp_path / "src/custom_package/py.typed").is_file()

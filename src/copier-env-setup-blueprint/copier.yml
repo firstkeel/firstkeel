@@ -99,13 +99,15 @@ python_image:
   default: "{{ python_version_spec(python_version).image }}"
   when: false
 
-development_agents:
+dev_coding_harnesses:
   type: str
+  help: >-
+    Which coding harnesses should be configured on this project?
   choices:
-    - "Claude Code"
-    - "OpenAI Codex"
+    "Claude Code": claude_code
+    "OpenAI Codex": openai_codex
   multiselect: true
-  default: "[Claude Code, OpenAI Codex]"
+  default: "[claude_code, openai_codex]"
 
 # The dependency questions are independent: package_set picks WHICH packages
 # go into pyproject.toml and package.json (on top of those project_type adds),
