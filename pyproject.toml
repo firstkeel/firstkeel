@@ -18,7 +18,7 @@ license-files = ["LICENSE"]
 dependencies = [
   "pydantic>=2.14.1",
   "jinja2>=3.1.6",
-  "copier>=9.17.1",
+  "copier>=9.19.1",
 ]
 
 [dependency-groups]
