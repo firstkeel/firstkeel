@@ -82,7 +82,7 @@ jobs:
       matrix:
         python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
 {%- endif %}
-{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %}
+{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types or "redis" in database_types %}
     # The database tests talk to real servers: the same images
     # .devcontainer/docker-compose.yml runs, with throwaway CI credentials.
     # The steps wait for the healthchecks before they start.
@@ -145,6 +145,17 @@ jobs:
           --health-retries 12
           --health-start-period 60s
 {%- endif %}
+{%- if "redis" in database_types %}
+      redis:
+        image: {{ docker_image("redis", version_source, docker_image_lock) }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping | grep --quiet PONG"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+{%- endif %}
     # Where the tests connect - what docker-compose.yml sets on the master
     # service, pointed at the service containers' published ports.
     env:
@@ -170,6 +181,10 @@ jobs:
       NEO4J_PORT: 7687
       NEO4J_USERNAME: neo4j
       NEO4J_PASSWORD: ci-password
+{%- endif %}
+{%- if "redis" in database_types %}
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
 {%- endif %}
 {%- endif %}
     steps:

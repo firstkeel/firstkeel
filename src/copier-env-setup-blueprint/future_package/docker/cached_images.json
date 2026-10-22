@@ -39,6 +39,11 @@
     "name": "qdrant/qdrant",
     "tag": "v1.20.0"
   },
+  "redis": {
+    "digest": "sha256:97ec88159e6d7cfb5ddef9015386087d58a912de80112f06ebdfa78fa5989901",
+    "name": "redis",
+    "tag": "8.10.2-trixie"
+  },
   "uv": {
     "digest": "sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff",
     "name": "ghcr.io/astral-sh/uv",

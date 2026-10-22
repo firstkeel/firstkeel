@@ -130,6 +130,7 @@ database_types:
     "MongoDB (Document Database)": mongodb
     "Qdrant (Vector Database)": qdrant
     "Neo4j (Graph Database)": neo4j
+    "Redis (In-Memory Key-Value Database)": redis
   multiselect: true
   default: "[]"
 

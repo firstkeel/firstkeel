@@ -73,6 +73,9 @@ python.runtime = ["qdrant-client"]
 [sets.neo4j]
 python.runtime = ["neo4j"]
 
+[sets.redis]
+python.runtime = ["redis"]
+
 # One line about a package. Per package, not per set: it describes the
 # package wherever it is used. Python notes are rendered as a comment above
 # the package's entry in pyproject.toml; npm notes only document it here,

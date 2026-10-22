@@ -66,6 +66,7 @@ def test_images_toml_loads() -> None:
         "mongodb",
         "qdrant",
         "neo4j",
+        "redis",
     }
     uv = images["uv"].version
     assert isinstance(uv, re.Pattern)
@@ -98,6 +99,11 @@ def test_database_images_stay_on_their_major() -> None:
     assert not images["neo4j"].fits("5.26.32-community-trixie")
     assert not images["neo4j"].fits("2026.10.0-enterprise-trixie")
     assert not images["neo4j"].fits("2026.10.0-community-ubi10")
+    assert images["redis"].fits("8.10.2-trixie")
+    assert images["redis"].fits("8.12.0-trixie")
+    assert not images["redis"].fits("9.0.0-trixie")
+    assert not images["redis"].fits("8.10.2-alpine")
+    assert not images["redis"].fits("8.10-trixie")
 
 
 def test_fixed_tags_match_the_templates() -> None:

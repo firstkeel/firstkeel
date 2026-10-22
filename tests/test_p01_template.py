@@ -240,6 +240,7 @@ DATABASE_FILES = {
     ),
     Database.QDRANT: ("src/sample_project/qdrant_db.py", "tests/test_qdrant_db.py"),
     Database.NEO4J: ("src/sample_project/neo4j_db.py", "tests/test_neo4j_db.py"),
+    Database.REDIS: ("src/sample_project/redis_db.py", "tests/test_redis_db.py"),
 }
 # Each database alone, all of them, and none - a valid answer of its own.
 DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
@@ -253,6 +254,7 @@ DRIVERS = {
     Database.MONGODB: "pymongo",
     Database.QDRANT: "qdrant-client",
     Database.NEO4J: "neo4j",
+    Database.REDIS: "redis",
 }
 
 
@@ -304,6 +306,9 @@ def test_database_types_decide_the_setup(
     )
     assert environment.get("NEO4J_HOST") == (
         "neo4j" if Database.NEO4J in database_types else None
+    )
+    assert environment.get("REDIS_HOST") == (
+        "redis" if Database.REDIS in database_types else None
     )
     env_example = (tmp_path / ".devcontainer/.env.example").read_text()
     assert ("\nPOSTGRES_PASSWORD=" in env_example) is (
@@ -361,6 +366,7 @@ def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
         Database.MONGODB,
         Database.QDRANT,
         Database.NEO4J,
+        Database.REDIS,
     ):
         pin = CACHED_IMAGES[server]
         expected = {

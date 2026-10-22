@@ -23,7 +23,7 @@
 - GitHub Actions float on their major versions (`actions/checkout@v7`) -
   Dependabot proposes each new major.
 {% endif -%}
-{% set database_images = ' and database service images' if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types else '' -%}
+{% set database_images = ' and database service images' if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types or 'redis' in database_types else '' -%}
 {% if docker_image_lock == 'digest' -%}
 - Docker base images{{ database_images }} stay pinned to version tags and
   digests - Dependabot keeps the pins current.
