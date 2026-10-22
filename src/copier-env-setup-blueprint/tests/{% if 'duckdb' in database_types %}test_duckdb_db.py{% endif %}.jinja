@@ -1,0 +1,50 @@
+"""Tests for {{ package_name }}.duckdb_db."""
+
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from {{ package_name }}.duckdb_db import connect, database_version
+
+
+@pytest.fixture(autouse=True)
+def database_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point DUCKDB_PATH at a fresh file - never the developer's database."""
+    path = tmp_path / "test.duckdb"
+    monkeypatch.setenv("DUCKDB_PATH", str(path))
+    return path
+
+
+def test_connect_creates_the_file(database_file: Path) -> None:
+    with connect() as connection:
+        connection.execute("CREATE TABLE note (text VARCHAR)")
+
+    assert database_file.is_file()
+
+
+def test_data_survives_reconnecting() -> None:
+    with connect() as connection:
+        connection.execute("CREATE TABLE note (text VARCHAR)")
+        connection.execute("INSERT INTO note VALUES ('hello')")
+
+    with connect() as connection:
+        assert connection.execute("SELECT text FROM note").fetchall() == [("hello",)]
+
+
+def test_aggregates_over_many_rows() -> None:
+    # What DuckDB is for: one pass over a column, grouped.
+    with connect() as connection:
+        connection.execute(
+            "CREATE TABLE sale AS"
+            " SELECT range % 3 AS store, range AS amount FROM range(1000)"
+        )
+        totals = connection.execute(
+            "SELECT store, count(*), sum(amount) FROM sale GROUP BY store ORDER BY store"
+        ).fetchall()
+
+    assert totals == [(0, 334, 166833), (1, 333, 166167), (2, 333, 166500)]
+
+
+def test_database_version_is_the_installed_package() -> None:
+    assert database_version() == f"v{duckdb.__version__}"

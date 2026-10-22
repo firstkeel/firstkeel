@@ -75,6 +75,9 @@ version and see the connection work.
 {%- if 'sqlite' in database_types %}
 | SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()`, or `sqlite3 "$SQLITE_PATH"` |
 {%- endif %}
+{%- if 'duckdb' in database_types %}
+| DuckDB | A file in the devcontainer itself, at `$DUCKDB_PATH` in the data folder | `{{ package_name }}.duckdb_db.connect()`, or `duckdb "$DUCKDB_PATH"` |
+{%- endif %}
 {%- if 'postgresql' in database_types %}
 | PostgreSQL | The `postgresql` service, from the official `postgres` image | `{{ package_name }}.postgresql_db.connect()` |
 {%- endif %}

@@ -62,6 +62,11 @@ services:
       # data folder, so it survives rebuilds and stays out of git.
       SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
       {%- endif %}
+      {%- if "duckdb" in database_types %}
+      # The DuckDB database file (src/{{ package_name }}/duckdb_db.py) - same
+      # place as above, for the same reasons.
+      DUCKDB_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.duckdb
+      {%- endif %}
       {%- if "postgresql" in database_types %}
       # libpq's own variables, so psycopg and psql connect to the postgresql
       # service below with no arguments (src/{{ package_name }}/postgresql_db.py).

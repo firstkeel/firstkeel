@@ -229,6 +229,7 @@ def test_other_types_get_no_service_image(tmp_path: Path) -> None:
 # The files each database brings - and that a project without it must not get.
 DATABASE_FILES = {
     Database.SQLITE: ("src/sample_project/sqlite_db.py", "tests/test_sqlite_db.py"),
+    Database.DUCKDB: ("src/sample_project/duckdb_db.py", "tests/test_duckdb_db.py"),
     Database.POSTGRESQL: (
         "src/sample_project/postgresql_db.py",
         "tests/test_postgresql_db.py",
@@ -242,8 +243,12 @@ DATABASE_FILES = {
 }
 # Each database alone, all of them, and none - a valid answer of its own.
 DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
+# The databases that are a file on the master service, not a service of their
+# own.
+EMBEDDED = (Database.SQLITE, Database.DUCKDB)
 # The driver each database adds to [project.dependencies].
 DRIVERS = {
+    Database.DUCKDB: "duckdb",
     Database.POSTGRESQL: "psycopg[binary]",
     Database.MONGODB: "pymongo",
     Database.QDRANT: "qdrant-client",
@@ -266,10 +271,11 @@ def test_database_types_decide_the_setup(
             assert (tmp_path / relative).is_file() is (database in database_types)
     for path in (tmp_path / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
-    servers = [d for d in database_types if d != Database.SQLITE]
+    servers = [d for d in database_types if d not in EMBEDDED]
 
-    # SQLite lives on the master service; each server is a service of its own,
-    # reachable on master's network only, which waits for it to be healthy.
+    # SQLite and DuckDB live on the master service; each server is a service of
+    # its own, reachable on master's network only, which waits for it to be
+    # healthy.
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
@@ -286,6 +292,7 @@ def test_database_types_decide_the_setup(
         assert master["depends_on"][server] == {"condition": "service_healthy"}
         assert f"sp-{server}-data" in compose["volumes"]
     assert ("SQLITE_PATH" in environment) is (Database.SQLITE in database_types)
+    assert ("DUCKDB_PATH" in environment) is (Database.DUCKDB in database_types)
     assert environment.get("PGHOST") == (
         "postgresql" if Database.POSTGRESQL in database_types else None
     )
@@ -308,6 +315,12 @@ def test_database_types_decide_the_setup(
     assert ("\nNEO4J_PASSWORD=" in env_example) is (Database.NEO4J in database_types)
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     assert ("    sqlite3 \\\n" in dockerfile) is (Database.SQLITE in database_types)
+    # The DuckDB shell comes out of its image, pinned like the other stages.
+    duckdb_stage = f"\nFROM {docker_image('duckdb', 'cached', 'digest')} AS duckdb\n"
+    assert (duckdb_stage in dockerfile) is (Database.DUCKDB in database_types)
+    assert ("COPY --from=duckdb /duckdb /usr/local/bin/duckdb\n" in dockerfile) is (
+        Database.DUCKDB in database_types
+    )
 
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     runtime = [r.split(">=")[0] for r in project["project"]["dependencies"]]
@@ -815,9 +828,9 @@ def test_generated_project_passes_its_own_gates(
 @pytest.mark.online
 def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
     # Every database's driver locks and installs, and the connection modules
-    # pass lint and the strict type check. Only SQLite's tests run here: the
-    # servers' need the database services - the devcontainer's, or CI's
-    # service containers - which this devcontainer doesn't run.
+    # pass lint and the strict type check. Only the embedded databases' tests
+    # run here: the servers' need the database services - the devcontainer's,
+    # or CI's service containers - which this devcontainer doesn't run.
     result = render(
         tmp_path, f"database_types={json.dumps(list(Database))}", tasks=True
     )
@@ -833,7 +846,15 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
         ["uv", "run", "mypy"],
-        ["uv", "run", "pytest", "-p", "no:cacheprovider", "tests/test_sqlite_db.py"],
+        [
+            "uv",
+            "run",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "tests/test_sqlite_db.py",
+            "tests/test_duckdb_db.py",
+        ],
     ):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False

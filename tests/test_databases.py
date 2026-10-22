@@ -61,9 +61,10 @@ def test_every_server_has_an_image() -> None:
 def test_package_sets_follow_the_answers() -> None:
     assert database_package_sets([]) == ()
     assert database_package_sets(["sqlite"]) == ()
+    assert database_package_sets(["duckdb"]) == ("duckdb",)
     assert database_package_sets(
-        ["mongodb", "sqlite", "qdrant", "neo4j", "postgresql"]
-    ) == ("mongodb", "qdrant", "neo4j", "postgresql")
+        ["mongodb", "sqlite", "qdrant", "duckdb", "neo4j", "postgresql"]
+    ) == ("mongodb", "qdrant", "duckdb", "neo4j", "postgresql")
 
 
 def test_unknown_database_is_rejected() -> None:
@@ -80,9 +81,10 @@ def test_unknown_database_is_rejected() -> None:
         (("mongodb",), {"pymongo"}),
         (("qdrant",), {"qdrant-client"}),
         (("neo4j",), {"neo4j"}),
+        (("duckdb",), {"duckdb"}),
         (
-            ("sqlite", "postgresql", "mongodb", "qdrant", "neo4j"),
-            {"psycopg[binary]", "pymongo", "qdrant-client", "neo4j"},
+            ("sqlite", "duckdb", "postgresql", "mongodb", "qdrant", "neo4j"),
+            {"duckdb", "psycopg[binary]", "pymongo", "qdrant-client", "neo4j"},
         ),
     ],
 )

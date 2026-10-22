@@ -1,4 +1,9 @@
 {
+  "duckdb": {
+    "digest": "sha256:453caf4f1c445ee8363acaa6cd383751396d2eae0d02f362ada64d87267a4221",
+    "name": "duckdb/duckdb",
+    "tag": "2.0.0"
+  },
   "mongodb": {
     "digest": "sha256:61dd87ff554dc20386c63ebe1f7ede27314370ad5a7bf357c685fab424672158",
     "name": "mongo",

@@ -30,6 +30,15 @@ floating = "slim"
 # The major must match engines.node in package.json.jinja.
 tag = "26-slim"
 
+# The DuckDB shell for the `duckdb` database_types answer - the Dockerfile
+# copies the CLI out of it, like uv's. Not a service: DuckDB is a file on the
+# master service, opened in-process. Releases only - the floating `latest`
+# has no number to compare.
+[images.duckdb]
+name = "duckdb/duckdb"
+floating = "latest"
+track = '\d+\.\d+\.\d+'
+
 # One image per `python_version` answer, keyed python-<answer>: the line must
 # match that answer's in ../python/versions.toml, which requires-python is
 # rendered from. `slim` is always the newest line, so only `latest` floats on

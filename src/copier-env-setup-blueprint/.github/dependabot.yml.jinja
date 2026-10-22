@@ -1,7 +1,8 @@
 # Keeps every pinned version from silently aging - one entry per lock point:
 # GitHub Actions (pinned in the workflows), python packages (uv.lock), npm lint
 # tools (package-lock.json), and the Docker images pulled in the consolidated
-# .devcontainer/Dockerfile (python, uv, and node)
+# .devcontainer/Dockerfile (python, uv, and node{% if "duckdb" in database_types %}, plus the duckdb
+# shell{% endif %})
 {%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %} and the database
 # services' images in .devcontainer/docker-compose.yml{% endif %}. The agent CLIs float by design
 # (installer scripts, no lockfile).

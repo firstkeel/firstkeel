@@ -114,10 +114,10 @@ dev_coding_harnesses:
   default: "[claude_code, openai_codex]"
 
 # Selecting none is a valid answer - a multiselect returns an empty list, so
-# "no database" needs no choice of its own. SQLite is a file on the master
-# service; the servers run as their own services in docker-compose.yml, from
-# the official images in future_package/docker/images.toml. Each one brings a
-# connection snippet, its test and its driver
+# "no database" needs no choice of its own. SQLite and DuckDB are files on the
+# master service; the servers run as their own services in docker-compose.yml,
+# from the official images in future_package/docker/images.toml. Each one
+# brings a connection snippet, its test and its driver
 # (future_package/databases/catalog.py).
 database_types:
   type: str
@@ -125,6 +125,7 @@ database_types:
     Which databases should be configured for this project?
   choices:
     "SQLite (Embedded Relational Database)": sqlite
+    "DuckDB (OLAP Analytical Database)": duckdb
     "PostgreSQL (Relational Database)": postgresql
     "MongoDB (Document Database)": mongodb
     "Qdrant (Vector Database)": qdrant

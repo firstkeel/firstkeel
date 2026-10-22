@@ -60,6 +60,7 @@ def test_images_toml_loads() -> None:
     assert set(images) == {
         "uv",
         "node",
+        "duckdb",
         *PYTHON_IMAGES,
         "postgresql",
         "mongodb",
@@ -70,6 +71,8 @@ def test_images_toml_loads() -> None:
     assert isinstance(uv, re.Pattern)
     assert images["uv"].fits("0.13.1")
     assert not images["uv"].fits("0.13.1-python3.14-trixie")
+    assert images["duckdb"].fits("2.0.0")
+    assert not images["duckdb"].fits("latest")
 
 
 def test_database_images_stay_on_their_major() -> None:

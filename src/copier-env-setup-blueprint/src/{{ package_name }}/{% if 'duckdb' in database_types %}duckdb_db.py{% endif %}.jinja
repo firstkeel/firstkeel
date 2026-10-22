@@ -1,0 +1,47 @@
+"""
+Connect to the project's DuckDB database - a file, not a server.
+
+DuckDB runs in-process, like SQLite, but stores its tables by column: built
+for analytical queries - aggregates and joins over many rows - rather than
+many small writes. The duckdb package is the whole engine, and the
+devcontainer adds the `duckdb` shell for a look at the file by hand:
+`duckdb "$DUCKDB_PATH"`. DUCKDB_PATH comes from
+.devcontainer/docker-compose.yml.
+
+Only one process at a time may open the file for writing: close the shell
+before running code that writes to it.
+
+Run it - `uv run python -m {{ package_name }}.duckdb_db` - to log the
+database version and see the connection work.
+"""
+
+import logging
+import os
+
+import duckdb
+
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+def connect() -> duckdb.DuckDBPyConnection:
+    """
+    Open the database file DUCKDB_PATH names, creating it if it is missing.
+
+    Returns:
+        duckdb.DuckDBPyConnection: The connection - use it in a `with` block,
+            which closes it.
+    """
+    return duckdb.connect(os.environ["DUCKDB_PATH"])
+
+
+def database_version() -> str:
+    """Ask the database for its version - a query that proves the connection."""
+    with connect() as connection:
+        return str(connection.execute("SELECT version()").fetchall()[0][0])
+
+
+if __name__ == "__main__":  # pragma: no cover
+    configure_logging()
+    logger.info(f"Database version: {database_version()}")

@@ -58,6 +58,9 @@ python.dev = ["httpx2"]
 
 # The drivers of the `database_types` answers (see
 # ../databases/catalog.py). SQLite's, sqlite3, ships with Python.
+[sets.duckdb]
+python.runtime = ["duckdb"]
+
 [sets.postgresql]
 python.runtime = ["psycopg[binary]"]
 
