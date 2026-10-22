@@ -82,7 +82,7 @@ jobs:
       matrix:
         python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
 {%- endif %}
-{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types %}
+{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %}
     # The database tests talk to real servers: the same images
     # .devcontainer/docker-compose.yml runs, with throwaway CI credentials.
     # The steps wait for the healthchecks before they start.
@@ -129,6 +129,22 @@ jobs:
           --health-timeout 5s
           --health-retries 12
 {%- endif %}
+{%- if "neo4j" in database_types %}
+      neo4j:
+        image: {{ docker_image("neo4j", version_source, docker_image_lock) }}
+        env:
+          # Neo4j wants at least 8 characters.
+          NEO4J_AUTH: neo4j/ci-password
+          NEO4J_dbms_usage__report_enabled: "false"
+        ports:
+          - 7687:7687
+        options: >-
+          --health-cmd "wget --quiet --output-document=/dev/null http://127.0.0.1:7474"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+          --health-start-period 60s
+{%- endif %}
     # Where the tests connect - what docker-compose.yml sets on the master
     # service, pointed at the service containers' published ports.
     env:
@@ -148,6 +164,12 @@ jobs:
 {%- if "qdrant" in database_types %}
       QDRANT_HOST: localhost
       QDRANT_PORT: 6333
+{%- endif %}
+{%- if "neo4j" in database_types %}
+      NEO4J_HOST: localhost
+      NEO4J_PORT: 7687
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ci-password
 {%- endif %}
 {%- endif %}
     steps:

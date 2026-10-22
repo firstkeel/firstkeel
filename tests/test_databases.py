@@ -17,7 +17,7 @@ from future_package.project_types import catalog as project_catalog
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 # The answers that run as their own docker-compose service, from the
 # images.toml entry of the same key.
-SERVERS = (Database.POSTGRESQL, Database.MONGODB, Database.QDRANT)
+SERVERS = (Database.POSTGRESQL, Database.MONGODB, Database.QDRANT, Database.NEO4J)
 
 
 @pytest.fixture(autouse=True)
@@ -54,17 +54,16 @@ def test_every_server_has_an_image() -> None:
     assert images["postgresql"].name == "postgres"
     assert images["mongodb"].name == "mongo"
     assert images["qdrant"].name == "qdrant/qdrant"
+    assert images["neo4j"].name == "neo4j"
     assert set(SERVERS) <= set(images)
 
 
 def test_package_sets_follow_the_answers() -> None:
     assert database_package_sets([]) == ()
     assert database_package_sets(["sqlite"]) == ()
-    assert database_package_sets(["mongodb", "sqlite", "qdrant", "postgresql"]) == (
-        "mongodb",
-        "qdrant",
-        "postgresql",
-    )
+    assert database_package_sets(
+        ["mongodb", "sqlite", "qdrant", "neo4j", "postgresql"]
+    ) == ("mongodb", "qdrant", "neo4j", "postgresql")
 
 
 def test_unknown_database_is_rejected() -> None:
@@ -80,9 +79,10 @@ def test_unknown_database_is_rejected() -> None:
         (("postgresql",), {"psycopg[binary]"}),
         (("mongodb",), {"pymongo"}),
         (("qdrant",), {"qdrant-client"}),
+        (("neo4j",), {"neo4j"}),
         (
-            ("sqlite", "postgresql", "mongodb", "qdrant"),
-            {"psycopg[binary]", "pymongo", "qdrant-client"},
+            ("sqlite", "postgresql", "mongodb", "qdrant", "neo4j"),
+            {"psycopg[binary]", "pymongo", "qdrant-client", "neo4j"},
         ),
     ],
 )

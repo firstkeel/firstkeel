@@ -84,12 +84,15 @@ version and see the connection work.
 {%- if 'qdrant' in database_types %}
 | Qdrant | The `qdrant` service, from the official `qdrant/qdrant` image | `{{ package_name }}.qdrant_db.connect()` |
 {%- endif %}
-{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types %}
+{%- if 'neo4j' in database_types %}
+| Neo4j | The `neo4j` service, from the official `neo4j` image (Community Edition) | `{{ package_name }}.neo4j_db.connect()` |
+{%- endif %}
+{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types %}
 
 The database services publish no ports: only the devcontainer reaches them, by
 service name, and it starts once they pass their healthchecks. CI's test job
 runs the same images as service containers.
-{%- if 'postgresql' in database_types or 'mongodb' in database_types %}
+{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'neo4j' in database_types %}
 Their credentials live in `.devcontainer/.env` and only take effect when the
 data volume is first created.
 {%- endif %}

@@ -84,7 +84,15 @@ services:
       QDRANT_HOST: qdrant
       QDRANT_PORT: 6333
       {%- endif %}
-    {%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types %}
+      {%- if "neo4j" in database_types %}
+      # The neo4j service below (src/{{ package_name }}/neo4j_db.py) - its Bolt
+      # port. The image only lets the password be set: the user is neo4j.
+      NEO4J_HOST: neo4j
+      NEO4J_PORT: 7687
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
+      {%- endif %}
+    {%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %}
     # Start once the databases accept connections - see their healthchecks.
     depends_on:
       {%- if "postgresql" in database_types %}
@@ -97,6 +105,10 @@ services:
       {%- endif %}
       {%- if "qdrant" in database_types %}
       qdrant:
+        condition: service_healthy
+      {%- endif %}
+      {%- if "neo4j" in database_types %}
+      neo4j:
         condition: service_healthy
       {%- endif %}
     {%- endif %}
@@ -196,6 +208,38 @@ services:
       - NET_RAW
     networks: *main_network
 {%- endif %}
+{%- if "neo4j" in database_types %}
+
+  # The official Neo4j image, Community Edition. No published ports: only the
+  # services on the network above reach it, by its service name. The password
+  # is only set when the data volume is first created - see .env.example.
+  neo4j:
+    image: {{ docker_image("neo4j", version_source, docker_image_lock) }}
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set it in .devcontainer/.env, see .env.example}
+      # dbms.usage_report.enabled - no usage data from a development database.
+      NEO4J_dbms_usage__report_enabled: "false"
+    volumes:
+      - {{ repo_name | acronym | lower }}-neo4j-data:/data
+    healthcheck:
+      # The HTTP port answers once the server has started. The image has wget,
+      # not curl.
+      test:
+        - CMD
+        - wget
+        - --quiet
+        - --output-document=/dev/null
+        - http://127.0.0.1:7474
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks: *main_network
+{%- endif %}
 
 networks:
   <<: *main_network
@@ -206,6 +250,7 @@ networks:
 {%- if "postgresql" in database_types %}{% set _ = named_volumes.append("postgresql-data") %}{% endif %}
 {%- if "mongodb" in database_types %}{% set _ = named_volumes.append("mongodb-data") %}{% endif %}
 {%- if "qdrant" in database_types %}{% set _ = named_volumes.append("qdrant-data") %}{% endif %}
+{%- if "neo4j" in database_types %}{% set _ = named_volumes.append("neo4j-data") %}{% endif %}
 {%- if named_volumes %}
 
 volumes:

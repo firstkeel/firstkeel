@@ -22,6 +22,7 @@ class Database(StrEnum):
     POSTGRESQL = "postgresql"
     MONGODB = "mongodb"
     QDRANT = "qdrant"
+    NEO4J = "neo4j"
 
 
 # The package_sets.toml set holding each database's driver. SQLite's, sqlite3,
@@ -31,6 +32,7 @@ PACKAGE_SETS: Mapping[Database, tuple[str, ...]] = {
     Database.POSTGRESQL: ("postgresql",),
     Database.MONGODB: ("mongodb",),
     Database.QDRANT: ("qdrant",),
+    Database.NEO4J: ("neo4j",),
 }
 
 

@@ -59,7 +59,7 @@ project_type:
   type: str
   help: What kind of project is this?
   choices: "{{ project_type_choices() | items | list | tojson }}"
-  default: python-package
+  default: python-project
 
 # Computed, never asked and never recorded in the answers file (when: false):
 # the chosen type's features. Templates switch on these -
@@ -128,6 +128,7 @@ database_types:
     "PostgreSQL (Relational Database)": postgresql
     "MongoDB (Document Database)": mongodb
     "Qdrant (Vector Database)": qdrant
+    "Neo4j (Graph Database)": neo4j
   multiselect: true
   default: "[]"
 

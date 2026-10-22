@@ -9,6 +9,7 @@
     "httpx2": "2.16.0",
     "hypothesis": "6.170.5",
     "mypy": "2.4.0",
+    "neo4j": "6.4.1",
     "pip-audit": "2.10.1",
     "psycopg": "3.3.6",
     "pydantic": "2.14.1",

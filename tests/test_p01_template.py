@@ -237,6 +237,7 @@ DATABASE_FILES = {
         "tests/test_mongodb_db.py",
     ),
     Database.QDRANT: ("src/sample_project/qdrant_db.py", "tests/test_qdrant_db.py"),
+    Database.NEO4J: ("src/sample_project/neo4j_db.py", "tests/test_neo4j_db.py"),
 }
 # Each database alone, all of them, and none - a valid answer of its own.
 DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
@@ -245,6 +246,7 @@ DRIVERS = {
     Database.POSTGRESQL: "psycopg[binary]",
     Database.MONGODB: "pymongo",
     Database.QDRANT: "qdrant-client",
+    Database.NEO4J: "neo4j",
 }
 
 
@@ -292,6 +294,9 @@ def test_database_types_decide_the_setup(
     assert environment.get("QDRANT_HOST") == (
         "qdrant" if Database.QDRANT in database_types else None
     )
+    assert environment.get("NEO4J_HOST") == (
+        "neo4j" if Database.NEO4J in database_types else None
+    )
     env_example = (tmp_path / ".devcontainer/.env.example").read_text()
     assert ("\nPOSTGRES_PASSWORD=" in env_example) is (
         Database.POSTGRESQL in database_types
@@ -299,6 +304,7 @@ def test_database_types_decide_the_setup(
     assert ("\nMONGODB_PASSWORD=" in env_example) is (
         Database.MONGODB in database_types
     )
+    assert ("\nNEO4J_PASSWORD=" in env_example) is (Database.NEO4J in database_types)
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     assert ("    sqlite3 \\\n" in dockerfile) is (Database.SQLITE in database_types)
 
@@ -336,7 +342,12 @@ def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
     images = load_images()
-    for server in (Database.POSTGRESQL, Database.MONGODB, Database.QDRANT):
+    for server in (
+        Database.POSTGRESQL,
+        Database.MONGODB,
+        Database.QDRANT,
+        Database.NEO4J,
+    ):
         pin = CACHED_IMAGES[server]
         expected = {
             "latest": f"{images[server].name}:{images[server].floating}",
