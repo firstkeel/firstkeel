@@ -1,13 +1,10 @@
 # The base images the generated Dockerfile pulls, and the references it gets -
 # the single source the `FROM` lines are rendered from.
 #
-# Three independent answers, joined only in docker_image():
+# Joined only in docker_image():
 #   images.toml         WHICH images, and how each one's version tag is chosen.
-#   version_source      WHERE their tags and digests come from -
-#                       cached_images.json (a snapshot refreshed by hand with
-#                       scripts/update_cached_versions) or the registries, live.
-#                       The same answer decides it for the packages (see
-#                       future_package/dependencies/catalog.py).
+#   cached_images.json  WHAT their tags and digests are - a snapshot refreshed
+#                       by hand with scripts/update_cached_versions.
 #   docker_image_lock   HOW the Dockerfile states them - a floating tag, the
 #                       version tag, or the version tag and its digest.
 
@@ -22,7 +19,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from future_package.dependencies.catalog import VersionSource, _answer
+from future_package.dependencies.catalog import _answer
 from future_package.docker.registry import get_latest_digest, get_latest_tag
 
 _HERE = Path(__file__).parent
@@ -243,28 +240,20 @@ def _image(key: str) -> Image:
 
 
 @cache
-def docker_image(key: str, version_source: str, docker_image_lock: str) -> str:
+def docker_image(key: str, docker_image_lock: str) -> str:
     """
-    Resolve the answers into the reference a `FROM` line pulls.
+    Resolve the answer into the reference a `FROM` line pulls.
 
-    Only what the answers need is looked up live: nothing for a floating tag,
-    the version tag alone for `version`.
-    Cached, so the template may name an image twice while the registries are
-    asked only once per render.
+    Cached, so the template may name an image twice while the snapshot is
+    read only once per render.
 
     Returns:
         str: `name:floating`, `name:tag` or `name:tag@sha256:<digest>`.
     """
-    source = _answer(VersionSource, version_source, "version_source")
     lock = _answer(ImageLock, docker_image_lock, "docker_image_lock")
     image = _image(key)
     if lock is ImageLock.LATEST:
         return f"{image.name}:{image.floating}"
-    if source is VersionSource.CACHED:
-        pin = _cached_pin(key, image)
-        tag, digest = pin.tag, pin.digest
-    else:
-        tag = latest_tag(image)
-        digest = get_latest_digest(image.name, tag) if lock is ImageLock.DIGEST else ""
-    reference = f"{image.name}:{tag}"
-    return f"{reference}@{digest}" if lock is ImageLock.DIGEST else reference
+    pin = _cached_pin(key, image)
+    reference = f"{image.name}:{pin.tag}"
+    return f"{reference}@{pin.digest}" if lock is ImageLock.DIGEST else reference

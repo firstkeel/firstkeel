@@ -4,14 +4,13 @@
 # those two files after rendering, so whatever ends up here is locked
 # consistently.
 #
-# Three independent answers, joined only in dependencies():
+# Two independent answers, joined only in dependencies():
 #   package_set         WHICH packages - package_sets.toml, names only. The
 #                       project type adds sets of its own on top (see
 #                       future_package/project_types/).
-#   version_source      WHERE their versions come from - cached_versions.json
-#                       (a snapshot refreshed by hand with
-#                       scripts/update_cached_versions) or the registries, live.
 #   version_constraint  HOW the manifests state them - a floor or an exact pin.
+# The versions themselves always come from cached_versions.json, a snapshot
+# refreshed by hand with scripts/update_cached_versions.
 
 import json
 import re
@@ -41,13 +40,6 @@ MAX_LOOKUP_WORKERS = 8
 class Ecosystem(StrEnum):
     PYTHON = "python"
     NPM = "npm"
-
-
-class VersionSource(StrEnum):
-    """The `version_source` answers."""
-
-    CACHED = "cached"
-    LATEST = "latest"
 
 
 class VersionConstraint(StrEnum):
@@ -456,7 +448,7 @@ def _answer[E: StrEnum](kind: type[E], value: str, question: str) -> E:
 
 @cache
 def dependencies(
-    package_sets: tuple[str, ...], version_source: str, version_constraint: str
+    package_sets: tuple[str, ...], version_constraint: str
 ) -> dict[str, dict[str, tuple[Requirement, ...]]]:
     """
     Resolve the answers into what the manifests list.
@@ -466,14 +458,13 @@ def dependencies(
     tuple - a tuple, not a list, so the cache can key on it).
 
     Cached, so the templates can call it once per group while the versions
-    are read - or looked up over the network - only once per render.
+    are read only once per render.
 
     Returns:
         dict[str, dict[str, tuple[Requirement, ...]]]: Requirements by
             ecosystem, then group - every group present, empty when the set
             puts nothing there. Templates read e.g. `.python.lint`.
     """
-    source = _answer(VersionSource, version_source, "version_source")
     constraint = _answer(VersionConstraint, version_constraint, "version_constraint")
     current = catalog()
     packages = current.packages(package_sets)
@@ -481,11 +472,7 @@ def dependencies(
         ecosystem: {package.name for group in groups.values() for package in group}
         for ecosystem, groups in packages.items()
     }
-    versions = (
-        latest_versions(wanted)
-        if source is VersionSource.LATEST
-        else _cached_versions(wanted)
-    )
+    versions = _cached_versions(wanted)
     return {
         str(ecosystem): {
             group: tuple(

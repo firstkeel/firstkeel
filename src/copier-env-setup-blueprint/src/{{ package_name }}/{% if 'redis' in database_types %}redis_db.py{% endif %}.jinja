@@ -1,0 +1,48 @@
+"""
+Connect to Redis - the redis service in .devcontainer/docker-compose.yml.
+
+Where to connect comes from the REDIS_* environment variables, which
+docker-compose.yml sets - so no address appears in the code. The service runs
+without a password, Redis' default: only the devcontainer's network reaches
+it.
+
+Run it - `uv run python -m {{ package_name }}.redis_db` - to log the
+database version and see the connection work.
+"""
+
+import logging
+import os
+
+from redis import Redis
+
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+def connect() -> Redis:
+    """
+    Create a client for the server the REDIS_* environment variables name.
+
+    The client connects lazily, on its first command. Replies come back as
+    str, not bytes.
+
+    Returns:
+        Redis: The client - use it in a `with` block, which closes it.
+    """
+    return Redis(
+        host=os.environ["REDIS_HOST"],
+        port=int(os.environ["REDIS_PORT"]),
+        decode_responses=True,
+    )
+
+
+def database_version() -> str:
+    """Ask the server for its version - a round trip that proves the connection."""
+    with connect() as client:
+        return str(client.info("server")["redis_version"])
+
+
+if __name__ == "__main__":  # pragma: no cover
+    configure_logging()
+    logger.info(f"Database version: {database_version()}")

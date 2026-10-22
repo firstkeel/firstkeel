@@ -1,8 +1,7 @@
-# Refresh cached_actions.json - the snapshot the `version_source: cached`
-# answer renders the workflows' `uses:` lines from. Never runs during
-# `copier copy` / `copier update`: run it by hand with
-# scripts/update_cached_versions whenever the snapshot should move, review the
-# diff, and commit it with the template.
+# Refresh cached_actions.json - the snapshot copier renders the workflows'
+# `uses:` lines from. Never runs during `copier copy` / `copier update`: run it
+# by hand with scripts/update_cached_versions whenever the snapshot should
+# move, review the diff, and commit it with the template.
 #
 # Covers every action in actions.toml - a new tag and commit SHA for each -
 # and drops the ones it no longer lists.

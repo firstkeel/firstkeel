@@ -162,7 +162,6 @@ def project_type_spec(name: str) -> ProjectType:
 def project_dependencies(
     project_type: str,
     package_set: str,
-    version_source: str,
     version_constraint: str,
     database_types: Iterable[str] = (),
 ) -> dict[str, dict[str, tuple[Requirement, ...]]]:
@@ -180,6 +179,5 @@ def project_dependencies(
             package_set,
             *database_package_sets(database_types),
         ),
-        version_source,
         version_constraint,
     )

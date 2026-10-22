@@ -1,14 +1,11 @@
 # The GitHub Actions the generated workflows use, and the references they get
 # - the single source the `uses:` lines are rendered from.
 #
-# Three independent answers, joined only in github_action():
+# Joined only in github_action():
 #   actions.toml        WHICH actions, how each one's version tag is chosen,
 #                       and which ref floats along with its major.
-#   version_source      WHERE their tags and commit SHAs come from -
-#                       cached_actions.json (a snapshot refreshed by hand with
-#                       scripts/update_cached_versions) or GitHub, live. The
-#                       same answer decides it for the packages and the Docker
-#                       images (see future_package/dependencies/catalog.py).
+#   cached_actions.json WHAT their tags and commit SHAs are - a snapshot
+#                       refreshed by hand with scripts/update_cached_versions.
 #   github_action_lock  HOW the workflows state them - the floating major
 #                       ref, the version tag, or the commit SHA with the tag
 #                       as a comment.
@@ -24,7 +21,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from future_package.dependencies.catalog import VersionSource, _answer
+from future_package.dependencies.catalog import _answer
 from future_package.github.actions.remote import (
     get_commit,
     get_latest_tag,
@@ -291,15 +288,12 @@ def _action(key: str) -> Action:
 
 
 @cache
-def github_action(
-    key: str, version_source: str, github_action_lock: str, path: str = ""
-) -> str:
+def github_action(key: str, github_action_lock: str, path: str = "") -> str:
     """
-    Resolve the answers into what a workflow's `uses:` says.
+    Resolve the answer into what a workflow's `uses:` says.
 
-    Only what the answers need is looked up live: the version tag, and the
-    commit only for `sha`. Cached, so the workflows may name an action many
-    times while GitHub is asked only once per render.
+    Cached, so the workflows may name an action many times while the
+    snapshot is read only once per render.
 
     Returns:
         str: `owner/repo@v7` (major), `owner/repo@v7.0.1` (version) or
@@ -307,24 +301,15 @@ def github_action(
             Dependabot keeps up to date along with the SHA. `owner/repo/path`
             for an action in a subdirectory of its repository.
     """
-    source = _answer(VersionSource, version_source, "version_source")
     lock = _answer(ActionLock, github_action_lock, "github_action_lock")
     action = _action(key)
     if path and not _PATH.fullmatch(path):
         raise ValueError(f"malformed path {path!r} for the {key} action")
     name = f"{action.repository}/{path}" if path else action.repository
-    if source is VersionSource.CACHED:
-        pin = _cached_pin(key, action)
-        tag, sha = pin.tag, pin.sha
-    else:
-        tag = latest_tag(action)
-        sha = get_commit(action.repository, tag) if lock is ActionLock.SHA else ""
+    pin = _cached_pin(key, action)
     if lock is ActionLock.MAJOR:
-        floating = action.floating_ref(tag)
         # The cache only holds pins whose floating ref the refresh found.
-        if source is VersionSource.LATEST:
-            require_ref(action.repository, floating)
-        return f"{name}@{floating}"
+        return f"{name}@{action.floating_ref(pin.tag)}"
     if lock is ActionLock.VERSION:
-        return f"{name}@{tag}"
-    return f"{name}@{sha} # {tag}"
+        return f"{name}@{pin.tag}"
+    return f"{name}@{pin.sha} # {pin.tag}"

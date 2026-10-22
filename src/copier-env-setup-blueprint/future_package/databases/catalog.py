@@ -16,23 +16,28 @@ from enum import StrEnum
 class Database(StrEnum):
     """The `database_types` answers."""
 
-    # A file on the master service - no server, no driver to install.
+    # Files on the master service - no server. SQLite's driver ships with
+    # Python; DuckDB's is a package.
     SQLITE = "sqlite"
+    DUCKDB = "duckdb"
     # Servers, each its own service in .devcontainer/docker-compose.yml.
     POSTGRESQL = "postgresql"
     MONGODB = "mongodb"
     QDRANT = "qdrant"
     NEO4J = "neo4j"
+    REDIS = "redis"
 
 
 # The package_sets.toml set holding each database's driver. SQLite's, sqlite3,
 # ships with Python.
 PACKAGE_SETS: Mapping[Database, tuple[str, ...]] = {
     Database.SQLITE: (),
+    Database.DUCKDB: ("duckdb",),
     Database.POSTGRESQL: ("postgresql",),
     Database.MONGODB: ("mongodb",),
     Database.QDRANT: ("qdrant",),
     Database.NEO4J: ("neo4j",),
+    Database.REDIS: ("redis",),
 }
 
 

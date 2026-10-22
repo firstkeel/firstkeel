@@ -60,16 +60,20 @@ def test_images_toml_loads() -> None:
     assert set(images) == {
         "uv",
         "node",
+        "duckdb",
         *PYTHON_IMAGES,
         "postgresql",
         "mongodb",
         "qdrant",
         "neo4j",
+        "redis",
     }
     uv = images["uv"].version
     assert isinstance(uv, re.Pattern)
     assert images["uv"].fits("0.13.1")
     assert not images["uv"].fits("0.13.1-python3.14-trixie")
+    assert images["duckdb"].fits("2.0.0")
+    assert not images["duckdb"].fits("latest")
 
 
 def test_database_images_stay_on_their_major() -> None:
@@ -95,6 +99,11 @@ def test_database_images_stay_on_their_major() -> None:
     assert not images["neo4j"].fits("5.26.32-community-trixie")
     assert not images["neo4j"].fits("2026.10.0-enterprise-trixie")
     assert not images["neo4j"].fits("2026.10.0-community-ubi10")
+    assert images["redis"].fits("8.10.2-trixie")
+    assert images["redis"].fits("8.12.0-trixie")
+    assert not images["redis"].fits("9.0.0-trixie")
+    assert not images["redis"].fits("8.10.2-alpine")
+    assert not images["redis"].fits("8.10-trixie")
 
 
 def test_fixed_tags_match_the_templates() -> None:
@@ -178,52 +187,43 @@ def test_malformed_cached_images_are_rejected(
 
 def test_floating_lock_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = fake_registry(monkeypatch)
-    for source in ("cached", "latest"):
-        assert catalog.docker_image("python-latest", source, "latest") == "python:slim"
-        # An older line floats on its own tag, not on the newest line's slim.
-        previous = PYTHON_IMAGES["python-previous"]
-        assert catalog.docker_image("python-previous", source, "latest") == (
-            f"python:{previous}-slim"
-        )
-        assert (
-            catalog.docker_image("uv", source, "latest")
-            == "ghcr.io/astral-sh/uv:latest"
-        )
+    assert catalog.docker_image("python-latest", "latest") == "python:slim"
+    # An older line floats on its own tag, not on the newest line's slim.
+    previous = PYTHON_IMAGES["python-previous"]
+    assert catalog.docker_image("python-previous", "latest") == (
+        f"python:{previous}-slim"
+    )
+    assert catalog.docker_image("uv", "latest") == "ghcr.io/astral-sh/uv:latest"
     assert asked == []
 
 
 @pytest.mark.parametrize("key", ["uv", "node", *PYTHON_IMAGES])
-def test_cached_source_renders_the_cache(
-    monkeypatch: pytest.MonkeyPatch, key: str
-) -> None:
+def test_renders_the_cache(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
     asked = fake_registry(monkeypatch)
     pin = catalog.load_cached_images()[key]
-    version = catalog.docker_image(key, "cached", "version")
+    version = catalog.docker_image(key, "version")
     assert version == f"{pin.name}:{pin.tag}"
-    assert catalog.docker_image(key, "cached", "digest") == f"{version}@{pin.digest}"
+    assert catalog.docker_image(key, "digest") == f"{version}@{pin.digest}"
     assert asked == []
 
 
-def test_latest_source_looks_up_only_what_the_lock_needs(
+def test_latest_pins_look_up_only_what_images_toml_leaves_open(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     asked = fake_registry(monkeypatch)
     uv = "ghcr.io/astral-sh/uv"
-    assert catalog.docker_image("uv", "latest", "version") == f"{uv}:9.9.9"
-    assert asked == [("tag", uv, r"\d+\.\d+\.\d+")]
-    asked.clear()
-    assert catalog.docker_image("uv", "latest", "digest") == f"{uv}:9.9.9@{NEW_DIGEST}"
-    assert asked == [("tag", uv, r"\d+\.\d+\.\d+"), ("digest", uv, "9.9.9")]
-    asked.clear()
-    # A tag images.toml fixes needs no tag lookup.
     tag = f"{PYTHON_IMAGES['python-latest']}-slim"
-    assert catalog.docker_image("python-latest", "latest", "version") == (
-        f"python:{tag}"
-    )
-    assert catalog.docker_image("python-latest", "latest", "digest") == (
-        f"python:{tag}@{NEW_DIGEST}"
-    )
-    assert asked == [("digest", "python", tag)]
+    wanted = {key: catalog.images()[key] for key in ("uv", "python-latest")}
+    assert catalog.latest_pins(wanted) == {
+        "python-latest": Pin("python", tag, NEW_DIGEST),
+        "uv": Pin(uv, "9.9.9", NEW_DIGEST),
+    }
+    # A tag images.toml fixes needs no tag lookup.
+    assert sorted(asked) == [
+        ("digest", uv, "9.9.9"),
+        ("digest", "python", tag),
+        ("tag", uv, r"\d+\.\d+\.\d+"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -247,7 +247,7 @@ def test_stale_cached_pin_names_the_fix(
         ImageCatalogError,
         match=r"python-latest image.*run scripts/update_cached_versions",
     ):
-        catalog.docker_image("python-latest", "cached", "version")
+        catalog.docker_image("python-latest", "version")
 
 
 def test_stale_tracked_tag_is_caught() -> None:
@@ -260,11 +260,9 @@ def test_stale_tracked_tag_is_caught() -> None:
 
 def test_unknown_answers_are_rejected() -> None:
     with pytest.raises(ValueError, match="unknown image 'ruby'"):
-        catalog.docker_image("ruby", "cached", "version")
-    with pytest.raises(ValueError, match="unknown version_source 'newest'"):
-        catalog.docker_image("python-latest", "newest", "version")
+        catalog.docker_image("ruby", "version")
     with pytest.raises(ValueError, match="unknown docker_image_lock 'sha'"):
-        catalog.docker_image("python-latest", "cached", "sha")
+        catalog.docker_image("python-latest", "sha")
 
 
 def test_latest_pins_of_nothing_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

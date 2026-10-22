@@ -1,7 +1,7 @@
-# Refresh cached_versions.json - the snapshot the `version_source: cached`
-# answer renders from. Never runs during `copier copy` / `copier update`: run
-# it by hand with scripts/update_cached_versions whenever the snapshot should
-# move, review the diff, and commit it with the template.
+# Refresh cached_versions.json - the snapshot copier renders the packages'
+# versions from. Never runs during `copier copy` / `copier update`: run it by
+# hand with scripts/update_cached_versions whenever the snapshot should move,
+# review the diff, and commit it with the template.
 #
 # Covers every package any set in package_sets.toml names, and drops the ones
 # no set names any more.

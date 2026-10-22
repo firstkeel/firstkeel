@@ -1,0 +1,47 @@
+"""
+Tests for {{ package_name }}.redis_db - against a real server.
+
+The devcontainer's redis service, or CI's service container: both set the
+REDIS_* environment variables these connect with.
+"""
+
+import re
+import uuid
+from collections.abc import Iterator
+
+import pytest
+from redis import Redis
+
+from {{ package_name }}.redis_db import connect, database_version
+
+
+@pytest.fixture
+def client() -> Iterator[Redis]:
+    with connect() as client:
+        yield client
+
+
+@pytest.fixture
+def key(client: Redis) -> Iterator[str]:
+    """
+    Name a throwaway key, and delete it afterwards - never the developer's.
+
+    All keys share one keyspace, so a unique name is what keeps them apart.
+    """
+    key = f"test:{uuid.uuid4().hex}"
+    yield key
+    client.delete(key)
+
+
+def test_key_expires_after_its_ttl(client: Redis, key: str) -> None:
+    client.set(key, "cached", ex=60)
+    assert client.get(key) == "cached"
+    assert 0 < client.ttl(key) <= 60
+
+
+def test_counter_increments(client: Redis, key: str) -> None:
+    assert [client.incr(key) for _ in range(3)] == [1, 2, 3]
+
+
+def test_database_version_reports_the_server() -> None:
+    assert re.match(r"\d+\.\d+", database_version())

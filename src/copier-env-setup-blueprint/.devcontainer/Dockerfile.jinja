@@ -1,12 +1,10 @@
 {#- image(key) renders the reference of an image in
     future_package/docker/images.toml for the docker_image_lock answer:
     "latest" -> name:<floating tag>, "version" -> name:tag,
-    "digest" -> name:tag@sha256:<digest>. The version_source answer decides
-    where tag and digest come from: the snapshot in cached_images.json, or
-    the registries - over the network - right now
-    (future_package/docker/catalog.py). -#}
+    "digest" -> name:tag@sha256:<digest>. Tag and digest come from the
+    snapshot in cached_images.json (future_package/docker/catalog.py). -#}
 {%- macro image(key) -%}
-{{ docker_image(key, version_source, docker_image_lock) }}
+{{ docker_image(key, docker_image_lock) }}
 {%- endmacro -%}
 # syntax=docker/dockerfile:1
 
@@ -27,6 +25,13 @@ FROM {{ image("uv") }} AS uv
 # enforces that.
 {%- endif %}
 FROM {{ image("node") }} AS node
+{%- if "duckdb" in database_types %}
+
+# The DuckDB shell, copied into the dev stage below - same as uv, a named
+# stage so Dependabot bumps it. The binary links only glibc and libstdc++,
+# which the dev stage already has for Node.js.
+FROM {{ image("duckdb") }} AS duckdb
+{%- endif %}
 
 {% if docker_image_lock == "latest" and python_version == "latest" -%}
 # The newest Python release. requires-python in pyproject.toml must still
@@ -115,6 +120,12 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+{%- if "duckdb" in database_types %}
+
+# The shell for the DuckDB database file - the duckdb package is the
+# driver, this is for a look by hand: `duckdb "$DUCKDB_PATH"`.
+COPY --from=duckdb /duckdb /usr/local/bin/duckdb
+{%- endif %}
 
 # npm-based lint/format tools at the exact versions in package-lock.json.
 # Install to a fixed prefix rather than /workspace, which the devcontainer

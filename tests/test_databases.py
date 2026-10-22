@@ -17,7 +17,13 @@ from future_package.project_types import catalog as project_catalog
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 # The answers that run as their own docker-compose service, from the
 # images.toml entry of the same key.
-SERVERS = (Database.POSTGRESQL, Database.MONGODB, Database.QDRANT, Database.NEO4J)
+SERVERS = (
+    Database.POSTGRESQL,
+    Database.MONGODB,
+    Database.QDRANT,
+    Database.NEO4J,
+    Database.REDIS,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -55,15 +61,17 @@ def test_every_server_has_an_image() -> None:
     assert images["mongodb"].name == "mongo"
     assert images["qdrant"].name == "qdrant/qdrant"
     assert images["neo4j"].name == "neo4j"
+    assert images["redis"].name == "redis"
     assert set(SERVERS) <= set(images)
 
 
 def test_package_sets_follow_the_answers() -> None:
     assert database_package_sets([]) == ()
     assert database_package_sets(["sqlite"]) == ()
+    assert database_package_sets(["duckdb"]) == ("duckdb",)
     assert database_package_sets(
-        ["mongodb", "sqlite", "qdrant", "neo4j", "postgresql"]
-    ) == ("mongodb", "qdrant", "neo4j", "postgresql")
+        ["mongodb", "sqlite", "qdrant", "duckdb", "redis", "neo4j", "postgresql"]
+    ) == ("mongodb", "qdrant", "duckdb", "redis", "neo4j", "postgresql")
 
 
 def test_unknown_database_is_rejected() -> None:
@@ -80,9 +88,11 @@ def test_unknown_database_is_rejected() -> None:
         (("mongodb",), {"pymongo"}),
         (("qdrant",), {"qdrant-client"}),
         (("neo4j",), {"neo4j"}),
+        (("duckdb",), {"duckdb"}),
+        (("redis",), {"redis"}),
         (
-            ("sqlite", "postgresql", "mongodb", "qdrant", "neo4j"),
-            {"psycopg[binary]", "pymongo", "qdrant-client", "neo4j"},
+            ("sqlite", "duckdb", "postgresql", "mongodb", "qdrant", "neo4j", "redis"),
+            {"duckdb", "psycopg[binary]", "pymongo", "qdrant-client", "neo4j", "redis"},
         ),
     ],
 )
@@ -90,10 +100,10 @@ def test_project_dependencies_add_the_drivers(
     database_types: tuple[str, ...], drivers: set[str]
 ) -> None:
     plain = project_catalog.project_dependencies(
-        "python-project", "essential", "cached", "minimum"
+        "python-project", "essential", "minimum"
     )
     with_databases = project_catalog.project_dependencies(
-        "python-project", "essential", "cached", "minimum", database_types
+        "python-project", "essential", "minimum", database_types
     )
     names = {r.name for r in with_databases["python"]["runtime"]}
     plain_names = {r.name for r in plain["python"]["runtime"]}

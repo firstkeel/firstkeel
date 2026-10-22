@@ -1,4 +1,9 @@
 {
+  "duckdb": {
+    "digest": "sha256:453caf4f1c445ee8363acaa6cd383751396d2eae0d02f362ada64d87267a4221",
+    "name": "duckdb/duckdb",
+    "tag": "2.0.0"
+  },
   "mongodb": {
     "digest": "sha256:61dd87ff554dc20386c63ebe1f7ede27314370ad5a7bf357c685fab424672158",
     "name": "mongo",
@@ -33,6 +38,11 @@
     "digest": "sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2",
     "name": "qdrant/qdrant",
     "tag": "v1.20.0"
+  },
+  "redis": {
+    "digest": "sha256:97ec88159e6d7cfb5ddef9015386087d58a912de80112f06ebdfa78fa5989901",
+    "name": "redis",
+    "tag": "8.10.2-trixie"
   },
   "uv": {
     "digest": "sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff",

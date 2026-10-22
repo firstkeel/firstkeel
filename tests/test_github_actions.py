@@ -157,17 +157,15 @@ def test_malformed_cached_actions_are_rejected(
 
 
 @pytest.mark.parametrize("key", sorted(catalog.load_actions()))
-def test_cached_source_renders_the_cache_for_each_lock(
+def test_renders_the_cache_for_each_lock(
     monkeypatch: pytest.MonkeyPatch, key: str
 ) -> None:
     asked = fake_github(monkeypatch)
     action, pin = catalog.load_actions()[key], catalog.load_cached_actions()[key]
     name = pin.repository
-    assert catalog.github_action(key, "cached", "sha") == (
-        f"{name}@{pin.sha} # {pin.tag}"
-    )
-    assert catalog.github_action(key, "cached", "version") == f"{name}@{pin.tag}"
-    assert catalog.github_action(key, "cached", "major") == (
+    assert catalog.github_action(key, "sha") == (f"{name}@{pin.sha} # {pin.tag}")
+    assert catalog.github_action(key, "version") == f"{name}@{pin.tag}"
+    assert catalog.github_action(key, "major") == (
         f"{name}@{action.floating_ref(pin.tag)}"
     )
     assert asked == []
@@ -175,41 +173,20 @@ def test_cached_source_renders_the_cache_for_each_lock(
 
 def test_path_names_the_subdirectory(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_github(monkeypatch)
+    action = catalog.load_actions()["codeql"]
     pin = catalog.load_cached_actions()["codeql"]
-    assert catalog.github_action("codeql", "cached", "sha", "init") == (
+    assert catalog.github_action("codeql", "sha", "init") == (
         f"github/codeql-action/init@{pin.sha} # {pin.tag}"
     )
-    assert catalog.github_action("codeql", "latest", "major", "upload-sarif") == (
-        "github/codeql-action/upload-sarif@v9"
+    assert catalog.github_action("codeql", "major", "upload-sarif") == (
+        f"github/codeql-action/upload-sarif@{action.floating_ref(pin.tag)}"
     )
 
 
 @pytest.mark.parametrize("path", ["/init", "init/", "a//b", "in it", "x\n# y"])
 def test_malformed_path_is_rejected(path: str) -> None:
     with pytest.raises(ValueError, match="malformed path"):
-        catalog.github_action("codeql", "cached", "sha", path)
-
-
-@pytest.mark.parametrize(
-    ("lock", "expected", "lookups"),
-    [
-        ("sha", f"actions/checkout@{NEW_SHA} # v9.9.9", [("commit", "v9.9.9")]),
-        ("version", "actions/checkout@v9.9.9", []),
-        ("major", "actions/checkout@v9", [("ref", "v9")]),
-    ],
-)
-def test_latest_source_looks_up_only_what_the_lock_needs(
-    monkeypatch: pytest.MonkeyPatch,
-    lock: str,
-    expected: str,
-    lookups: list[tuple[str, str]],
-) -> None:
-    asked = fake_github(monkeypatch)
-    assert catalog.github_action("checkout", "latest", lock) == expected
-    assert asked == [
-        ("tag", "actions/checkout", RELEASE),
-        *((kind, "actions/checkout", ref) for kind, ref in lookups),
-    ]
+        catalog.github_action("codeql", "sha", path)
 
 
 def test_latest_pins_check_the_floating_ref(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -266,7 +243,7 @@ def test_stale_cached_pin_names_the_fix(
     with pytest.raises(
         ActionCatalogError, match=r"checkout action.*run scripts/update_cached_versions"
     ):
-        catalog.github_action("checkout", "cached", "sha")
+        catalog.github_action("checkout", "sha")
 
 
 def test_stale_fixed_tag_is_caught() -> None:
@@ -277,11 +254,9 @@ def test_stale_fixed_tag_is_caught() -> None:
 
 def test_unknown_answers_are_rejected() -> None:
     with pytest.raises(ValueError, match="unknown action 'nope'"):
-        catalog.github_action("nope", "cached", "sha")
-    with pytest.raises(ValueError, match="unknown version_source 'newest'"):
-        catalog.github_action("checkout", "newest", "sha")
+        catalog.github_action("nope", "sha")
     with pytest.raises(ValueError, match="unknown github_action_lock 'tag'"):
-        catalog.github_action("checkout", "cached", "tag")
+        catalog.github_action("checkout", "tag")
 
 
 def test_latest_pins_of_nothing_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:

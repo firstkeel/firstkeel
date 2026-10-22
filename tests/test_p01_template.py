@@ -31,16 +31,16 @@ from future_package.python.catalog import (
 from jinja2 import Environment
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
-# The versions `version_source: cached` renders - read, never hard-coded, so
+# The versions every project renders - read, never hard-coded, so
 # scripts/update_cached_versions doesn't break the tests.
 CACHED_VERSIONS = json.loads(
     (TEMPLATE / "future_package/dependencies/cached_versions.json").read_text()
 )
-# The base images `version_source: cached` renders - same reasoning.
+# The base images every project renders - same reasoning.
 CACHED_IMAGES = json.loads(
     (TEMPLATE / "future_package/docker/cached_images.json").read_text()
 )
-# The GitHub Actions `version_source: cached` renders - same reasoning.
+# The GitHub Actions every project renders - same reasoning.
 CACHED_ACTIONS = json.loads(
     (TEMPLATE / "future_package/github/actions/cached_actions.json").read_text()
 )
@@ -229,6 +229,7 @@ def test_other_types_get_no_service_image(tmp_path: Path) -> None:
 # The files each database brings - and that a project without it must not get.
 DATABASE_FILES = {
     Database.SQLITE: ("src/sample_project/sqlite_db.py", "tests/test_sqlite_db.py"),
+    Database.DUCKDB: ("src/sample_project/duckdb_db.py", "tests/test_duckdb_db.py"),
     Database.POSTGRESQL: (
         "src/sample_project/postgresql_db.py",
         "tests/test_postgresql_db.py",
@@ -239,15 +240,21 @@ DATABASE_FILES = {
     ),
     Database.QDRANT: ("src/sample_project/qdrant_db.py", "tests/test_qdrant_db.py"),
     Database.NEO4J: ("src/sample_project/neo4j_db.py", "tests/test_neo4j_db.py"),
+    Database.REDIS: ("src/sample_project/redis_db.py", "tests/test_redis_db.py"),
 }
 # Each database alone, all of them, and none - a valid answer of its own.
 DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
+# The databases that are a file on the master service, not a service of their
+# own.
+EMBEDDED = (Database.SQLITE, Database.DUCKDB)
 # The driver each database adds to [project.dependencies].
 DRIVERS = {
+    Database.DUCKDB: "duckdb",
     Database.POSTGRESQL: "psycopg[binary]",
     Database.MONGODB: "pymongo",
     Database.QDRANT: "qdrant-client",
     Database.NEO4J: "neo4j",
+    Database.REDIS: "redis",
 }
 
 
@@ -266,10 +273,11 @@ def test_database_types_decide_the_setup(
             assert (tmp_path / relative).is_file() is (database in database_types)
     for path in (tmp_path / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
-    servers = [d for d in database_types if d != Database.SQLITE]
+    servers = [d for d in database_types if d not in EMBEDDED]
 
-    # SQLite lives on the master service; each server is a service of its own,
-    # reachable on master's network only, which waits for it to be healthy.
+    # SQLite and DuckDB live on the master service; each server is a service of
+    # its own, reachable on master's network only, which waits for it to be
+    # healthy.
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
@@ -279,13 +287,14 @@ def test_database_types_decide_the_setup(
     assert set(master.get("depends_on", {})) == set(servers)
     for server in servers:
         service = compose["services"][server]
-        assert service["image"] == docker_image(server, "cached", "digest")
+        assert service["image"] == docker_image(server, "digest")
         assert "ports" not in service
         assert service["networks"] == master["networks"]
         assert "healthcheck" in service
         assert master["depends_on"][server] == {"condition": "service_healthy"}
         assert f"sp-{server}-data" in compose["volumes"]
     assert ("SQLITE_PATH" in environment) is (Database.SQLITE in database_types)
+    assert ("DUCKDB_PATH" in environment) is (Database.DUCKDB in database_types)
     assert environment.get("PGHOST") == (
         "postgresql" if Database.POSTGRESQL in database_types else None
     )
@@ -298,6 +307,9 @@ def test_database_types_decide_the_setup(
     assert environment.get("NEO4J_HOST") == (
         "neo4j" if Database.NEO4J in database_types else None
     )
+    assert environment.get("REDIS_HOST") == (
+        "redis" if Database.REDIS in database_types else None
+    )
     env_example = (tmp_path / ".devcontainer/.env.example").read_text()
     assert ("\nPOSTGRES_PASSWORD=" in env_example) is (
         Database.POSTGRESQL in database_types
@@ -308,6 +320,12 @@ def test_database_types_decide_the_setup(
     assert ("\nNEO4J_PASSWORD=" in env_example) is (Database.NEO4J in database_types)
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     assert ("    sqlite3 \\\n" in dockerfile) is (Database.SQLITE in database_types)
+    # The DuckDB shell comes out of its image, pinned like the other stages.
+    duckdb_stage = f"\nFROM {docker_image('duckdb', 'digest')} AS duckdb\n"
+    assert (duckdb_stage in dockerfile) is (Database.DUCKDB in database_types)
+    assert ("COPY --from=duckdb /duckdb /usr/local/bin/duckdb\n" in dockerfile) is (
+        Database.DUCKDB in database_types
+    )
 
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     runtime = [r.split(">=")[0] for r in project["project"]["dependencies"]]
@@ -348,6 +366,7 @@ def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
         Database.MONGODB,
         Database.QDRANT,
         Database.NEO4J,
+        Database.REDIS,
     ):
         pin = CACHED_IMAGES[server]
         expected = {
@@ -386,7 +405,7 @@ def test_package_set_selects_the_packages(
     pyjokes = f"pyjokes>={CACHED_VERSIONS['python']['pyjokes']}"
     assert (pyjokes in project["dependency-groups"]["dev"]) is extras
     assert ("is-odd" in package["devDependencies"]) is extras
-    # "cached" + "minimum" are the default answers: floors, never exact pins.
+    # "minimum" is the default answer: floors, never exact pins.
     assert all(">=" in requirement for requirement in python_requirements(project))
     assert all(v.startswith("^") for v in package["devDependencies"].values())
     # The lockfiles come from the tasks, which render() skipped - never from
@@ -403,10 +422,8 @@ def test_unknown_package_set_is_rejected(tmp_path: Path) -> None:
 
 
 def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
-    # No network: "cached" reads the snapshot shipped with the template.
-    result = render(
-        tmp_path, "package_set=all", "version_source=cached", "version_constraint=fixed"
-    )
+    # No network: the versions come from the snapshot shipped with the template.
+    result = render(tmp_path, "package_set=all", "version_constraint=fixed")
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     package = json.loads((tmp_path / "package.json").read_text())
@@ -422,10 +439,9 @@ def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
 def test_cached_images_render_for_each_lock(
     tmp_path: Path, lock: str, python_version: str
 ) -> None:
-    # No network either: "cached" reads the image snapshot, digests included.
+    # No network either: the images come from their snapshot, digests included.
     result = render(
         tmp_path,
-        "version_source=cached",
         f"docker_image_lock={lock}",
         f"python_version={python_version}",
     )
@@ -494,7 +510,7 @@ def test_python_version_reaches_every_file(
         assert setup_python == {"python-version-file": "pyproject.toml"}
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     # The default docker_image_lock: version tag and digest.
-    base = docker_image(spec.image, "cached", "digest")
+    base = docker_image(spec.image, "digest")
     assert f"\nFROM {base} AS base\n" in dockerfile
     assert (tmp_path / "tests/test_python_version_consistency.py").is_file()
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
@@ -649,10 +665,9 @@ USES = {
 def test_cached_actions_render_for_each_lock(
     tmp_path: Path, project_type: str, lock: str
 ) -> None:
-    # No network either: "cached" reads the actions snapshot.
+    # No network either: the actions come from their snapshot.
     result = render(
         tmp_path,
-        "version_source=cached",
         f"project_type={project_type}",
         f"github_action_lock={lock}",
     )
@@ -747,14 +762,12 @@ def test_tasks_generate_matching_lockfiles(
 
 
 @pytest.mark.online
-@pytest.mark.parametrize("version_source", ["cached", "latest"])
-def test_fixed_versions_lock_as_pinned(tmp_path: Path, version_source: str) -> None:
+def test_fixed_versions_lock_as_pinned(tmp_path: Path) -> None:
     # Locks exactly the pinned versions - so this also catches the day the
-    # cached snapshot, or the newest releases, stop resolving together.
+    # cached snapshot stops resolving together.
     result = render(
         tmp_path,
         "package_set=all",
-        f"version_source={version_source}",
         "version_constraint=fixed",
         tasks=True,
     )
@@ -815,9 +828,9 @@ def test_generated_project_passes_its_own_gates(
 @pytest.mark.online
 def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
     # Every database's driver locks and installs, and the connection modules
-    # pass lint and the strict type check. Only SQLite's tests run here: the
-    # servers' need the database services - the devcontainer's, or CI's
-    # service containers - which this devcontainer doesn't run.
+    # pass lint and the strict type check. Only the embedded databases' tests
+    # run here: the servers' need the database services - the devcontainer's,
+    # or CI's service containers - which this devcontainer doesn't run.
     result = render(
         tmp_path, f"database_types={json.dumps(list(Database))}", tasks=True
     )
@@ -833,7 +846,15 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
         ["uv", "run", "mypy"],
-        ["uv", "run", "pytest", "-p", "no:cacheprovider", "tests/test_sqlite_db.py"],
+        [
+            "uv",
+            "run",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "tests/test_sqlite_db.py",
+            "tests/test_duckdb_db.py",
+        ],
     ):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False

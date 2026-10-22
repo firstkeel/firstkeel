@@ -75,6 +75,9 @@ version and see the connection work.
 {%- if 'sqlite' in database_types %}
 | SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()`, or `sqlite3 "$SQLITE_PATH"` |
 {%- endif %}
+{%- if 'duckdb' in database_types %}
+| DuckDB | A file in the devcontainer itself, at `$DUCKDB_PATH` in the data folder | `{{ package_name }}.duckdb_db.connect()`, or `duckdb "$DUCKDB_PATH"` |
+{%- endif %}
 {%- if 'postgresql' in database_types %}
 | PostgreSQL | The `postgresql` service, from the official `postgres` image | `{{ package_name }}.postgresql_db.connect()` |
 {%- endif %}
@@ -87,7 +90,10 @@ version and see the connection work.
 {%- if 'neo4j' in database_types %}
 | Neo4j | The `neo4j` service, from the official `neo4j` image (Community Edition) | `{{ package_name }}.neo4j_db.connect()` |
 {%- endif %}
-{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types %}
+{%- if 'redis' in database_types %}
+| Redis | The `redis` service, from the official `redis` image | `{{ package_name }}.redis_db.connect()` |
+{%- endif %}
+{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types or 'redis' in database_types %}
 
 The database services publish no ports: only the devcontainer reaches them, by
 service name, and it starts once they pass their healthchecks. CI's test job
@@ -98,6 +104,10 @@ data volume is first created.
 {%- endif %}
 {%- if 'qdrant' in database_types %}
 Qdrant runs without an API key, its default - the network is all that guards
+it.
+{%- endif %}
+{%- if 'redis' in database_types %}
+Redis runs without a password, its default - the network is all that guards
 it.
 {%- endif %}
 {%- endif %}

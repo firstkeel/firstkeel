@@ -49,7 +49,7 @@ def _lookup(name: str, url: str, read_version: Callable[[Any], object]) -> str:
     except (URLError, TimeoutError, ValueError, KeyError, TypeError) as error:
         raise VersionLookupError(
             f"couldn't fetch the latest version of {name} from {url} ({error}). "
-            "Check the network, or answer version_source with 'cached'."
+            "Check the network."
         ) from error
     if not isinstance(version, str) or not _VERSION.fullmatch(version):
         raise VersionLookupError(

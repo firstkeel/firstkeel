@@ -1,7 +1,7 @@
 # The GitHub Actions the generated workflows use - which action, how its
 # version tag is chosen, and which ref floats along with it. The tags and the
-# commit SHAs they point at are a separate concern (the `version_source`
-# answer), and so is which of them a workflow names (the `github_action_lock`
+# commit SHAs they point at are a separate concern (cached_actions.json),
+# and so is which of them a workflow names (the `github_action_lock`
 # answer) - see catalog.py.
 #
 # An action:

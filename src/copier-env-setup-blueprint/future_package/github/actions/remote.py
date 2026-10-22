@@ -75,8 +75,7 @@ def _refs(repository: str) -> _Refs:
             else str(error)
         )
         raise ActionLookupError(
-            f"couldn't list the tags of {repository} ({detail}). Check the "
-            "network, or answer version_source with 'cached'."
+            f"couldn't list the tags of {repository} ({detail}). Check the network."
         ) from error
     direct: dict[str, str] = {}
     peeled: dict[str, str] = {}

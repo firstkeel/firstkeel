@@ -1,7 +1,7 @@
 # What each `package_set` answer puts into the generated project's
 # pyproject.toml and package.json - package names only, never versions.
-# Versions are a separate concern (the `version_source` and
-# `version_constraint` answers, see catalog.py), so any number of sets can
+# Versions are a separate concern (cached_versions.json and the
+# `version_constraint` answer, see catalog.py), so any number of sets can
 # share a package without repeating, or disagreeing on, its version.
 #
 # A set:
@@ -58,6 +58,9 @@ python.dev = ["httpx2"]
 
 # The drivers of the `database_types` answers (see
 # ../databases/catalog.py). SQLite's, sqlite3, ships with Python.
+[sets.duckdb]
+python.runtime = ["duckdb"]
+
 [sets.postgresql]
 python.runtime = ["psycopg[binary]"]
 
@@ -69,6 +72,9 @@ python.runtime = ["qdrant-client"]
 
 [sets.neo4j]
 python.runtime = ["neo4j"]
+
+[sets.redis]
+python.runtime = ["redis"]
 
 # One line about a package. Per package, not per set: it describes the
 # package wherever it is used. Python notes are rendered as a comment above

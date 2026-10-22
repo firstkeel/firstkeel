@@ -82,14 +82,14 @@ jobs:
       matrix:
         python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
 {%- endif %}
-{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %}
+{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types or "redis" in database_types %}
     # The database tests talk to real servers: the same images
     # .devcontainer/docker-compose.yml runs, with throwaway CI credentials.
     # The steps wait for the healthchecks before they start.
     services:
 {%- if "postgresql" in database_types %}
       postgresql:
-        image: {{ docker_image("postgresql", version_source, docker_image_lock) }}
+        image: {{ docker_image("postgresql", docker_image_lock) }}
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
@@ -104,7 +104,7 @@ jobs:
 {%- endif %}
 {%- if "mongodb" in database_types %}
       mongodb:
-        image: {{ docker_image("mongodb", version_source, docker_image_lock) }}
+        image: {{ docker_image("mongodb", docker_image_lock) }}
         env:
           MONGO_INITDB_ROOT_USERNAME: ci
           MONGO_INITDB_ROOT_PASSWORD: ci
@@ -118,7 +118,7 @@ jobs:
 {%- endif %}
 {%- if "qdrant" in database_types %}
       qdrant:
-        image: {{ docker_image("qdrant", version_source, docker_image_lock) }}
+        image: {{ docker_image("qdrant", docker_image_lock) }}
         env:
           QDRANT__TELEMETRY_DISABLED: "true"
         ports:
@@ -131,7 +131,7 @@ jobs:
 {%- endif %}
 {%- if "neo4j" in database_types %}
       neo4j:
-        image: {{ docker_image("neo4j", version_source, docker_image_lock) }}
+        image: {{ docker_image("neo4j", docker_image_lock) }}
         env:
           # Neo4j wants at least 8 characters.
           NEO4J_AUTH: neo4j/ci-password
@@ -144,6 +144,17 @@ jobs:
           --health-timeout 5s
           --health-retries 12
           --health-start-period 60s
+{%- endif %}
+{%- if "redis" in database_types %}
+      redis:
+        image: {{ docker_image("redis", docker_image_lock) }}
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping | grep --quiet PONG"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
 {%- endif %}
     # Where the tests connect - what docker-compose.yml sets on the master
     # service, pointed at the service containers' published ports.
@@ -170,6 +181,10 @@ jobs:
       NEO4J_PORT: 7687
       NEO4J_USERNAME: neo4j
       NEO4J_PASSWORD: ci-password
+{%- endif %}
+{%- if "redis" in database_types %}
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
 {%- endif %}
 {%- endif %}
     steps:
