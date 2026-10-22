@@ -643,7 +643,7 @@ def test_docs_describe_the_project_not_the_template(
 LICENSES = {
     "proprietary": ("License", "LicenseRef-Proprietary", "UNLICENSED"),
     "mit": ("MIT License", "MIT", "MIT"),
-    "apache-2.0": ("Apache License", "Apache-2.0", "Apache-2.0"),
+    "apache_2_0": ("Apache License", "Apache-2.0", "Apache-2.0"),
 }
 
 

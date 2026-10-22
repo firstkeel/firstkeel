@@ -84,7 +84,7 @@ license_type:
   choices:
     "Proprietary": proprietary
     "MIT": mit
-    "Apache 2.0": apache-2.0
+    "Apache 2.0": apache_2_0
   default: mit
 
 # Computed, never asked and never recorded (when: false): the license_type
@@ -93,7 +93,7 @@ license_expression:
   type: str
   default: >-
     {{ {'proprietary': 'LicenseRef-Proprietary', 'mit': 'MIT',
-    'apache-2.0': 'Apache-2.0'}[license_type] }}
+    'apache_2_0': 'Apache-2.0'}[license_type] }}
   when: false
 
 package_name:
