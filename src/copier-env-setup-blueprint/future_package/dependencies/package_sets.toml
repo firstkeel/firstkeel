@@ -64,6 +64,9 @@ python.runtime = ["psycopg[binary]"]
 [sets.mongodb]
 python.runtime = ["pymongo"]
 
+[sets.qdrant]
+python.runtime = ["qdrant-client"]
+
 # One line about a package. Per package, not per set: it describes the
 # package wherever it is used. Python notes are rendered as a comment above
 # the package's entry in pyproject.toml; npm notes only document it here,

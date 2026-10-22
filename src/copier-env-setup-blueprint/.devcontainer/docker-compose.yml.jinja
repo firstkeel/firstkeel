@@ -78,7 +78,13 @@ services:
       MONGODB_USERNAME: ${MONGODB_USERNAME}
       MONGODB_PASSWORD: ${MONGODB_PASSWORD}
       {%- endif %}
-    {%- if "postgresql" in database_types or "mongodb" in database_types %}
+      {%- if "qdrant" in database_types %}
+      # The qdrant service below (src/{{ package_name }}/qdrant_db.py) - its
+      # REST port.
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+      {%- endif %}
+    {%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types %}
     # Start once the databases accept connections - see their healthchecks.
     depends_on:
       {%- if "postgresql" in database_types %}
@@ -87,6 +93,10 @@ services:
       {%- endif %}
       {%- if "mongodb" in database_types %}
       mongodb:
+        condition: service_healthy
+      {%- endif %}
+      {%- if "qdrant" in database_types %}
+      qdrant:
         condition: service_healthy
       {%- endif %}
     {%- endif %}
@@ -156,6 +166,36 @@ services:
       - NET_RAW
     networks: *main_network
 {%- endif %}
+{%- if "qdrant" in database_types %}
+
+  # The official Qdrant image. No published ports: only the services on the
+  # network above reach it, by its service name. It runs without an API key,
+  # Qdrant's default - that network is all that guards it.
+  qdrant:
+    image: {{ docker_image("qdrant", version_source, docker_image_lock) }}
+    environment:
+      # No anonymous usage statistics from a development database.
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - {{ repo_name | acronym | lower }}-qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image has neither curl nor wget: bash's /dev/tcp checks that the
+      # REST port accepts connections.
+      test:
+        - CMD
+        - bash
+        - -c
+        - ":> /dev/tcp/127.0.0.1/6333"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks: *main_network
+{%- endif %}
 
 networks:
   <<: *main_network
@@ -165,6 +205,7 @@ networks:
 {%- if "openai_codex" in dev_coding_harnesses %}{% set _ = named_volumes.append("codex-home") %}{% endif %}
 {%- if "postgresql" in database_types %}{% set _ = named_volumes.append("postgresql-data") %}{% endif %}
 {%- if "mongodb" in database_types %}{% set _ = named_volumes.append("mongodb-data") %}{% endif %}
+{%- if "qdrant" in database_types %}{% set _ = named_volumes.append("qdrant-data") %}{% endif %}
 {%- if named_volumes %}
 
 volumes:

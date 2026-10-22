@@ -81,13 +81,22 @@ version and see the connection work.
 {%- if 'mongodb' in database_types %}
 | MongoDB | The `mongodb` service, from the official `mongo` image | `{{ package_name }}.mongodb_db.connect()` |
 {%- endif %}
-{%- if 'postgresql' in database_types or 'mongodb' in database_types %}
+{%- if 'qdrant' in database_types %}
+| Qdrant | The `qdrant` service, from the official `qdrant/qdrant` image | `{{ package_name }}.qdrant_db.connect()` |
+{%- endif %}
+{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types %}
 
 The database services publish no ports: only the devcontainer reaches them, by
-service name, and it starts once they pass their healthchecks. Their
-credentials live in `.devcontainer/.env` and only take effect when the data
-volume is first created. CI's test job runs the same images as service
-containers.
+service name, and it starts once they pass their healthchecks. CI's test job
+runs the same images as service containers.
+{%- if 'postgresql' in database_types or 'mongodb' in database_types %}
+Their credentials live in `.devcontainer/.env` and only take effect when the
+data volume is first created.
+{%- endif %}
+{%- if 'qdrant' in database_types %}
+Qdrant runs without an API key, its default - the network is all that guards
+it.
+{%- endif %}
 {%- endif %}
 {%- endif %}
 

@@ -17,6 +17,7 @@
     "pytest": "9.1.1",
     "pytest-cov": "7.1.0",
     "pyyaml": "6.0.3",
+    "qdrant-client": "1.19.1",
     "ruff": "0.17.1",
     "rumdl": "0.3.0",
     "twine": "7.0.0",

@@ -17,7 +17,7 @@ from future_package.project_types import catalog as project_catalog
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 # The answers that run as their own docker-compose service, from the
 # images.toml entry of the same key.
-SERVERS = (Database.POSTGRESQL, Database.MONGODB)
+SERVERS = (Database.POSTGRESQL, Database.MONGODB, Database.QDRANT)
 
 
 @pytest.fixture(autouse=True)
@@ -53,14 +53,16 @@ def test_every_server_has_an_image() -> None:
     images = load_images()
     assert images["postgresql"].name == "postgres"
     assert images["mongodb"].name == "mongo"
+    assert images["qdrant"].name == "qdrant/qdrant"
     assert set(SERVERS) <= set(images)
 
 
 def test_package_sets_follow_the_answers() -> None:
     assert database_package_sets([]) == ()
     assert database_package_sets(["sqlite"]) == ()
-    assert database_package_sets(["mongodb", "sqlite", "postgresql"]) == (
+    assert database_package_sets(["mongodb", "sqlite", "qdrant", "postgresql"]) == (
         "mongodb",
+        "qdrant",
         "postgresql",
     )
 
@@ -77,7 +79,11 @@ def test_unknown_database_is_rejected() -> None:
         (("sqlite",), set()),
         (("postgresql",), {"psycopg[binary]"}),
         (("mongodb",), {"pymongo"}),
-        (("sqlite", "postgresql", "mongodb"), {"psycopg[binary]", "pymongo"}),
+        (("qdrant",), {"qdrant-client"}),
+        (
+            ("sqlite", "postgresql", "mongodb", "qdrant"),
+            {"psycopg[binary]", "pymongo", "qdrant-client"},
+        ),
     ],
 )
 def test_project_dependencies_add_the_drivers(

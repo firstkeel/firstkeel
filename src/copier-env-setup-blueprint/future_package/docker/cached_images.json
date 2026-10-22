@@ -24,6 +24,11 @@
     "name": "python",
     "tag": "3.14-slim"
   },
+  "qdrant": {
+    "digest": "sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd2",
+    "name": "qdrant/qdrant",
+    "tag": "v1.20.0"
+  },
   "uv": {
     "digest": "sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff",
     "name": "ghcr.io/astral-sh/uv",

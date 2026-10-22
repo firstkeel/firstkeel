@@ -127,6 +127,7 @@ database_types:
     "SQLite": sqlite
     "PostgreSQL": postgresql
     "MongoDB": mongodb
+    "Qdrant": qdrant
   multiselect: true
   default: "[]"
 

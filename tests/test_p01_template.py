@@ -236,11 +236,16 @@ DATABASE_FILES = {
         "src/sample_project/mongodb_db.py",
         "tests/test_mongodb_db.py",
     ),
+    Database.QDRANT: ("src/sample_project/qdrant_db.py", "tests/test_qdrant_db.py"),
 }
 # Each database alone, all of them, and none - a valid answer of its own.
 DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
 # The driver each database adds to [project.dependencies].
-DRIVERS = {Database.POSTGRESQL: "psycopg[binary]", Database.MONGODB: "pymongo"}
+DRIVERS = {
+    Database.POSTGRESQL: "psycopg[binary]",
+    Database.MONGODB: "pymongo",
+    Database.QDRANT: "qdrant-client",
+}
 
 
 def test_every_database_names_its_files() -> None:
@@ -283,6 +288,9 @@ def test_database_types_decide_the_setup(
     )
     assert environment.get("MONGODB_HOST") == (
         "mongodb" if Database.MONGODB in database_types else None
+    )
+    assert environment.get("QDRANT_HOST") == (
+        "qdrant" if Database.QDRANT in database_types else None
     )
     env_example = (tmp_path / ".devcontainer/.env.example").read_text()
     assert ("\nPOSTGRES_PASSWORD=" in env_example) is (
@@ -328,7 +336,7 @@ def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
     images = load_images()
-    for server in (Database.POSTGRESQL, Database.MONGODB):
+    for server in (Database.POSTGRESQL, Database.MONGODB, Database.QDRANT):
         pin = CACHED_IMAGES[server]
         expected = {
             "latest": f"{images[server].name}:{images[server].floating}",

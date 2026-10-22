@@ -21,6 +21,7 @@ class Database(StrEnum):
     # Servers, each its own service in .devcontainer/docker-compose.yml.
     POSTGRESQL = "postgresql"
     MONGODB = "mongodb"
+    QDRANT = "qdrant"
 
 
 # The package_sets.toml set holding each database's driver. SQLite's, sqlite3,
@@ -29,6 +30,7 @@ PACKAGE_SETS: Mapping[Database, tuple[str, ...]] = {
     Database.SQLITE: (),
     Database.POSTGRESQL: ("postgresql",),
     Database.MONGODB: ("mongodb",),
+    Database.QDRANT: ("qdrant",),
 }
 
 

@@ -57,7 +57,14 @@ def write_images(tmp_path: Path, body: str) -> Path:
 
 def test_images_toml_loads() -> None:
     images = catalog.load_images()
-    assert set(images) == {"uv", "node", *PYTHON_IMAGES, "postgresql", "mongodb"}
+    assert set(images) == {
+        "uv",
+        "node",
+        *PYTHON_IMAGES,
+        "postgresql",
+        "mongodb",
+        "qdrant",
+    }
     uv = images["uv"].version
     assert isinstance(uv, re.Pattern)
     assert images["uv"].fits("0.13.1")
@@ -74,6 +81,10 @@ def test_database_images_stay_on_their_line() -> None:
     assert images["mongodb"].fits("9.0.2-noble")
     assert not images["mongodb"].fits("9.2.0-noble")
     assert not images["mongodb"].fits("9.0.2-windowsservercore")
+    assert images["qdrant"].fits("v1.20.0")
+    assert not images["qdrant"].fits("v1.21.0")
+    assert not images["qdrant"].fits("v1.20.0-unprivileged")
+    assert not images["qdrant"].fits("v1.20.0-gpu-nvidia")
 
 
 def test_fixed_tags_match_the_templates() -> None:
