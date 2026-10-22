@@ -43,3 +43,34 @@ tag = "3.15-slim"
 name = "python"
 floating = "3.14-slim"
 tag = "3.14-slim"
+
+# The database services .devcontainer/docker-compose.yml runs, one per server
+# `database_types` answer, keyed after it - the official images. Each data
+# volume belongs to its major: a new major has to upgrade the data first
+# (pg_upgrade, MongoDB's feature compatibility version), so the major is fixed
+# here and only moves by hand. Within it, the newest release is tracked - new
+# minors included - and the floating tag follows the major's releases too.
+# Qdrant only migrates data from the previous minor: a bump that skips one
+# needs the minor in between started on the data first. Neo4j's calendar
+# versions have no major - the year stands in for one: any release upgrades
+# the data of an earlier one in its series (2025-2026), but a later series may
+# need a checkpoint release first, the way 5.26 LTS was for 2025.
+[images.postgresql]
+name = "postgres"
+floating = "18-trixie"
+track = '18\.\d+-trixie'
+
+[images.mongodb]
+name = "mongo"
+floating = "9-noble"
+track = '9\.\d+\.\d+-noble'
+
+[images.qdrant]
+name = "qdrant/qdrant"
+floating = "v1"
+track = 'v1\.\d+\.\d+'
+
+[images.neo4j]
+name = "neo4j"
+floating = "2026-community-trixie"
+track = '2026\.\d+\.\d+-community-trixie'

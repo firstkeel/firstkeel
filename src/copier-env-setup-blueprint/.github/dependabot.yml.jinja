@@ -1,7 +1,9 @@
 # Keeps every pinned version from silently aging - one entry per lock point:
 # GitHub Actions (pinned in the workflows), python packages (uv.lock), npm lint
 # tools (package-lock.json), and the Docker images pulled in the consolidated
-# .devcontainer/Dockerfile (python, uv, and node). The agent CLIs float by design
+# .devcontainer/Dockerfile (python, uv, and node)
+{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %} and the database
+# services' images in .devcontainer/docker-compose.yml{% endif %}. The agent CLIs float by design
 # (installer scripts, no lockfile).
 #
 # `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
@@ -43,3 +45,39 @@ updates:
 {%- if docker_image_lock == "digest" %}; digests still update{% endif %}.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
+{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %}
+  # The database services' images in .devcontainer/docker-compose.yml. CI's
+  # service containers (.github/workflows/ci.yml) name the same images - move
+  # them along with these.
+  - package-ecosystem: docker-compose
+    directory: /.devcontainer
+    schedule:
+      interval: weekly
+    groups:
+      docker-compose-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # A data volume belongs to its major: a new major has to upgrade the
+      # data first (pg_upgrade, MongoDB's feature compatibility version), so
+      # the major moves by hand. Minors come in as usual - Qdrant only
+      # migrates from the previous minor, so a bump that skips one needs the
+      # minor in between started on the data first. Neo4j's year counts as
+      # its major: a new year may start a series that needs a checkpoint
+      # release first.
+{%- if "postgresql" in database_types %}
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+{%- endif %}
+{%- if "mongodb" in database_types %}
+      - dependency-name: mongo
+        update-types: [version-update:semver-major]
+{%- endif %}
+{%- if "qdrant" in database_types %}
+      - dependency-name: qdrant/qdrant
+        update-types: [version-update:semver-major]
+{%- endif %}
+{%- if "neo4j" in database_types %}
+      - dependency-name: neo4j
+        update-types: [version-update:semver-major]
+{%- endif %}
+{%- endif %}

@@ -1,0 +1,45 @@
+"""
+Connect to Qdrant - the qdrant service in .devcontainer/docker-compose.yml.
+
+Where to connect comes from the QDRANT_* environment variables, which
+docker-compose.yml sets - so no address appears in the code. The service runs
+without an API key, Qdrant's default: only the devcontainer's network reaches
+it, and the client would warn about sending a key over plain HTTP anyway.
+
+Run it - `uv run python -m {{ package_name }}.qdrant_db` - to log the
+database version and see the connection work.
+"""
+
+import logging
+import os
+from contextlib import closing
+
+from qdrant_client import QdrantClient
+
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+def connect() -> QdrantClient:
+    """
+    Create a client for the server the QDRANT_* environment variables name.
+
+    Returns:
+        QdrantClient: The client - close it when done.
+    """
+    return QdrantClient(
+        host=os.environ["QDRANT_HOST"],
+        port=int(os.environ["QDRANT_PORT"]),
+    )
+
+
+def database_version() -> str:
+    """Ask the server for its version - a round trip that proves the connection."""
+    with closing(connect()) as client:
+        return client.info().version
+
+
+if __name__ == "__main__":  # pragma: no cover
+    configure_logging()
+    logger.info(f"Database version: {database_version()}")

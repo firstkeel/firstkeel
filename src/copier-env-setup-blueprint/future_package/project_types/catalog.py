@@ -5,16 +5,18 @@
 #                from project_type_spec().
 #   templates    switch on `features`, never on a type's name.
 #   manifests    get project_dependencies(): the type's package sets merged
-#                with the `package_set` answer.
+#                with the `package_set` answer and the `database_types`
+#                drivers.
 
 import tomllib
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
 from typing import Any
 
+from future_package.databases.catalog import database_package_sets
 from future_package.dependencies import catalog as dependency_catalog
 from future_package.dependencies.catalog import Requirement
 
@@ -158,7 +160,11 @@ def project_type_spec(name: str) -> ProjectType:
 
 
 def project_dependencies(
-    project_type: str, package_set: str, version_source: str, version_constraint: str
+    project_type: str,
+    package_set: str,
+    version_source: str,
+    version_constraint: str,
+    database_types: Iterable[str] = (),
 ) -> dict[str, dict[str, tuple[Requirement, ...]]]:
     """
     Resolve the answers into what the manifests list - see dependencies().
@@ -166,10 +172,14 @@ def project_dependencies(
     Returns:
         dict[str, dict[str, tuple[Requirement, ...]]]: Requirements by
             ecosystem, then group: the `package_set` answer's packages plus
-            the project type's own.
+            the project type's own and the chosen databases' drivers.
     """
     return dependency_catalog.dependencies(
-        (*project_type_spec(project_type).package_sets, package_set),
+        (
+            *project_type_spec(project_type).package_sets,
+            package_set,
+            *database_package_sets(database_types),
+        ),
         version_source,
         version_constraint,
     )

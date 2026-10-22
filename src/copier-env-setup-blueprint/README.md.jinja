@@ -7,12 +7,15 @@
 ## Getting started
 
 1. Initialize the generated project with `git init`.
-2. Grant your development agents the necessary GitHub access [by following these steps](#github-pat-for-agents).
+2. Grant your development agents the necessary GitHub access
+   [by following these steps](#github-pat-for-agents).
 3. Update `.devcontainer/.env` with your preferred values.
-   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your [GitHub Personal Access Token (PAT)](#github-pat-for-agents).
-   - Update the data paths (Optional).
+   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your
+     [GitHub Personal Access Token (PAT)](#github-pat-for-agents).
+   - Update the data paths & database credentials (Optional).
 4. Open the project in its devcontainer.
-5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test` to verify the code's accuracy.
+5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
+   to verify the code's accuracy.
 
 ## Development
 
@@ -55,6 +58,50 @@ Replace the starter greeting and validation examples and their tests as your
 
 Don't forget to run `uv lock` and/or `npm install --package-lock-only` after modifying
 dependency configuration files to keep the lockfiles up to date.
+{%- if database_types %}
+
+## Databases
+
+Each database comes with a small connection module in `src/{{ package_name }}/`
+and a test that connects for real. The connection settings reach the code
+through environment variables that `.devcontainer/docker-compose.yml` sets on
+the devcontainer, so no address or password appears in the code. Run a module -
+`uv run python -m {{ package_name }}.<database>_db` - to log the database
+version and see the connection work.
+
+<!-- prettier-ignore -->
+| Database | Runs | Connect with |
+| --- | --- | --- |
+{%- if 'sqlite' in database_types %}
+| SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()`, or `sqlite3 "$SQLITE_PATH"` |
+{%- endif %}
+{%- if 'postgresql' in database_types %}
+| PostgreSQL | The `postgresql` service, from the official `postgres` image | `{{ package_name }}.postgresql_db.connect()` |
+{%- endif %}
+{%- if 'mongodb' in database_types %}
+| MongoDB | The `mongodb` service, from the official `mongo` image | `{{ package_name }}.mongodb_db.connect()` |
+{%- endif %}
+{%- if 'qdrant' in database_types %}
+| Qdrant | The `qdrant` service, from the official `qdrant/qdrant` image | `{{ package_name }}.qdrant_db.connect()` |
+{%- endif %}
+{%- if 'neo4j' in database_types %}
+| Neo4j | The `neo4j` service, from the official `neo4j` image (Community Edition) | `{{ package_name }}.neo4j_db.connect()` |
+{%- endif %}
+{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types %}
+
+The database services publish no ports: only the devcontainer reaches them, by
+service name, and it starts once they pass their healthchecks. CI's test job
+runs the same images as service containers.
+{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'neo4j' in database_types %}
+Their credentials live in `.devcontainer/.env` and only take effect when the
+data volume is first created.
+{%- endif %}
+{%- if 'qdrant' in database_types %}
+Qdrant runs without an API key, its default - the network is all that guards
+it.
+{%- endif %}
+{%- endif %}
+{%- endif %}
 
 {% if 'distributable' in features -%}
 ## Releases and repository setup
@@ -89,8 +136,10 @@ repository or the appropriate GitHub security plan; see its workflow comments.
 ## GitHub PAT for Agents
 
 Create a GitHub Personal Access Token (PAT) for the `gh` command used by AI agents.
+
 1. CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
-   - The **only** value that **can't be controlled** by the above URL is the **PAT's access level**.
+   - The **only** value that **can't be controlled** by the above URL is the
+     **PAT's access level**.
 2. On your **browser**:
    1. Inside the **Repository access** section, SELECT **Only selected repositories**
    2. On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
@@ -100,4 +149,5 @@ Create a GitHub Personal Access Token (PAT) for the `gh` command used by AI agen
 ## License
 
 MIT; see [LICENSE](LICENSE).  
-This scaffold is adapted from [python-package-blueprint](https://github.com/ka-rb0/python-package-blueprint).
+This scaffold is adapted from
+[python-package-blueprint](https://github.com/ka-rb0/python-package-blueprint).

@@ -35,6 +35,7 @@ services:
       # syncing back to the host.
       - /workspace/.pytest_cache
       - /workspace/.ruff_cache
+      - /workspace/.rumdl_cache
       - /workspace/.mypy_cache
       - /workspace/.venv
       - /workspace/.hypothesis
@@ -56,6 +57,61 @@ services:
       # through the credential helper the Dev Containers extension installs;
       # the two stay independent unless `gh auth setup-git` is run.
       GH_TOKEN: ${GH_TOKEN_{{ repo_name | acronym }}:-}
+      {%- if "sqlite" in database_types %}
+      # The SQLite database file (src/{{ package_name }}/sqlite_db.py) - in the
+      # data folder, so it survives rebuilds and stays out of git.
+      SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
+      {%- endif %}
+      {%- if "postgresql" in database_types %}
+      # libpq's own variables, so psycopg and psql connect to the postgresql
+      # service below with no arguments (src/{{ package_name }}/postgresql_db.py).
+      PGHOST: postgresql
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      {%- endif %}
+      {%- if "mongodb" in database_types %}
+      # The mongodb service below (src/{{ package_name }}/mongodb_db.py).
+      MONGODB_HOST: mongodb
+      MONGODB_PORT: 27017
+      MONGODB_USERNAME: ${MONGODB_USERNAME}
+      MONGODB_PASSWORD: ${MONGODB_PASSWORD}
+      {%- endif %}
+      {%- if "qdrant" in database_types %}
+      # The qdrant service below (src/{{ package_name }}/qdrant_db.py) - its
+      # REST port.
+      QDRANT_HOST: qdrant
+      QDRANT_PORT: 6333
+      {%- endif %}
+      {%- if "neo4j" in database_types %}
+      # The neo4j service below (src/{{ package_name }}/neo4j_db.py) - its Bolt
+      # port. The image only lets the password be set: the user is neo4j.
+      NEO4J_HOST: neo4j
+      NEO4J_PORT: 7687
+      NEO4J_USERNAME: neo4j
+      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
+      {%- endif %}
+    {%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types %}
+    # Start once the databases accept connections - see their healthchecks.
+    depends_on:
+      {%- if "postgresql" in database_types %}
+      postgresql:
+        condition: service_healthy
+      {%- endif %}
+      {%- if "mongodb" in database_types %}
+      mongodb:
+        condition: service_healthy
+      {%- endif %}
+      {%- if "qdrant" in database_types %}
+      qdrant:
+        condition: service_healthy
+      {%- endif %}
+      {%- if "neo4j" in database_types %}
+      neo4j:
+        condition: service_healthy
+      {%- endif %}
+    {%- endif %}
     # No privilege escalation via setuid binaries, and drop the raw-socket capability.
     security_opt:
       - no-new-privileges:true
@@ -63,19 +119,143 @@ services:
       - NET_RAW
     networks: *main_network
     command: sleep infinity
+{%- if "postgresql" in database_types %}
+
+  # The official PostgreSQL image. No published ports: only the services on
+  # the network above reach it, by its service name. The credentials only
+  # take effect when the data volume is first created - see .env.example.
+  postgresql:
+    image: {{ docker_image("postgresql", version_source, docker_image_lock) }}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set it in .devcontainer/.env, see .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .devcontainer/.env, see .env.example}
+      POSTGRES_DB: ${POSTGRES_DB:?set it in .devcontainer/.env, see .env.example}
+    volumes:
+      # The parent of PGDATA, as the image (18+) expects: the data lives in a
+      # subdirectory per major version, which keeps pg_upgrade possible.
+      - {{ repo_name | acronym | lower }}-postgresql-data:/var/lib/postgresql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready --username "$${POSTGRES_USER}" --dbname "$${POSTGRES_DB}"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks: *main_network
+{%- endif %}
+{%- if "mongodb" in database_types %}
+
+  # The official MongoDB image. No published ports: only the services on the
+  # network above reach it, by its service name. The root user is only
+  # created when the data volume is first created - see .env.example.
+  mongodb:
+    image: {{ docker_image("mongodb", version_source, docker_image_lock) }}
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGODB_USERNAME:?set it in .devcontainer/.env, see .env.example}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:?set it in .devcontainer/.env, see .env.example}
+    volumes:
+      - {{ repo_name | acronym | lower }}-mongodb-data:/data/db
+    healthcheck:
+      # `ping` needs no authentication.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "db.runCommand({ ping: 1 }).ok"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks: *main_network
+{%- endif %}
+{%- if "qdrant" in database_types %}
+
+  # The official Qdrant image. No published ports: only the services on the
+  # network above reach it, by its service name. It runs without an API key,
+  # Qdrant's default - that network is all that guards it.
+  qdrant:
+    image: {{ docker_image("qdrant", version_source, docker_image_lock) }}
+    environment:
+      # No anonymous usage statistics from a development database.
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - {{ repo_name | acronym | lower }}-qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image has neither curl nor wget: bash's /dev/tcp checks that the
+      # REST port accepts connections.
+      test:
+        - CMD
+        - bash
+        - -c
+        - ":> /dev/tcp/127.0.0.1/6333"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks: *main_network
+{%- endif %}
+{%- if "neo4j" in database_types %}
+
+  # The official Neo4j image, Community Edition. No published ports: only the
+  # services on the network above reach it, by its service name. The password
+  # is only set when the data volume is first created - see .env.example.
+  neo4j:
+    image: {{ docker_image("neo4j", version_source, docker_image_lock) }}
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set it in .devcontainer/.env, see .env.example}
+      # dbms.usage_report.enabled - no usage data from a development database.
+      NEO4J_dbms_usage__report_enabled: "false"
+    volumes:
+      - {{ repo_name | acronym | lower }}-neo4j-data:/data
+    healthcheck:
+      # The HTTP port answers once the server has started. The image has wget,
+      # not curl.
+      test:
+        - CMD
+        - wget
+        - --quiet
+        - --output-document=/dev/null
+        - http://127.0.0.1:7474
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks: *main_network
+{%- endif %}
 
 networks:
   <<: *main_network
 
-{%- if dev_coding_harnesses %}
+{%- set named_volumes = [] %}
+{%- if "claude_code" in dev_coding_harnesses %}{% set _ = named_volumes.append("claude-home") %}{% endif %}
+{%- if "openai_codex" in dev_coding_harnesses %}{% set _ = named_volumes.append("codex-home") %}{% endif %}
+{%- if "postgresql" in database_types %}{% set _ = named_volumes.append("postgresql-data") %}{% endif %}
+{%- if "mongodb" in database_types %}{% set _ = named_volumes.append("mongodb-data") %}{% endif %}
+{%- if "qdrant" in database_types %}{% set _ = named_volumes.append("qdrant-data") %}{% endif %}
+{%- if "neo4j" in database_types %}{% set _ = named_volumes.append("neo4j-data") %}{% endif %}
+{%- if named_volumes %}
 
 volumes:
-  {%- if "claude_code" in dev_coding_harnesses %}
-  {{ repo_name | acronym | lower }}-claude-home:
+  {%- for volume in named_volumes %}
+  {{ repo_name | acronym | lower }}-{{ volume }}:
     driver: local
-  {%- endif %}
-  {%- if "openai_codex" in dev_coding_harnesses %}
-  {{ repo_name | acronym | lower }}-codex-home:
-    driver: local
-  {%- endif %}
+  {%- endfor %}
 {%- endif %}

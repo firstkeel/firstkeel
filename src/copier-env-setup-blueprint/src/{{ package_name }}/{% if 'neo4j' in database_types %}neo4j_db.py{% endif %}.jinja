@@ -1,0 +1,50 @@
+"""
+Connect to Neo4j - the neo4j service in .devcontainer/docker-compose.yml.
+
+Where to connect, and as whom, comes from the NEO4J_* environment variables,
+which docker-compose.yml sets from .devcontainer/.env - so no address or
+password appears in the code. The driver speaks Bolt straight to that one
+server: bolt://, not neo4j://, which would first ask a cluster for its
+routing table.
+
+Run it - `uv run python -m {{ package_name }}.neo4j_db` - to log the
+database version and see the connection work.
+"""
+
+import logging
+import os
+
+from neo4j import Driver, GraphDatabase
+
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+def connect() -> Driver:
+    """
+    Create a driver for the server the NEO4J_* environment variables name.
+
+    The driver connects lazily, on its first query.
+
+    Returns:
+        Driver: The driver - use it in a `with` block, which closes it.
+    """
+    return GraphDatabase.driver(
+        f"bolt://{os.environ['NEO4J_HOST']}:{os.environ['NEO4J_PORT']}",
+        auth=(os.environ["NEO4J_USERNAME"], os.environ["NEO4J_PASSWORD"]),
+    )
+
+
+def database_version() -> str:
+    """Ask the server for its version - a round trip that proves the connection."""
+    with connect() as driver:
+        records, _, _ = driver.execute_query(
+            "CALL dbms.components() YIELD versions RETURN versions[0] AS version"
+        )
+        return str(records[0]["version"])
+
+
+if __name__ == "__main__":  # pragma: no cover
+    configure_logging()
+    logger.info(f"Database version: {database_version()}")

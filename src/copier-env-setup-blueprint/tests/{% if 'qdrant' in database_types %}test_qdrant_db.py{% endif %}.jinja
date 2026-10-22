@@ -1,0 +1,50 @@
+"""
+Tests for {{ package_name }}.qdrant_db - against a real server.
+
+The devcontainer's qdrant service, or CI's service container: both set the
+QDRANT_* environment variables these connect with.
+"""
+
+import re
+import uuid
+from collections.abc import Iterator
+from contextlib import closing
+
+import pytest
+from qdrant_client import QdrantClient
+from qdrant_client.models import Distance, PointStruct, VectorParams
+
+from {{ package_name }}.qdrant_db import connect, database_version
+
+
+@pytest.fixture
+def client() -> Iterator[QdrantClient]:
+    with closing(connect()) as client:
+        yield client
+
+
+@pytest.fixture
+def collection(client: QdrantClient) -> Iterator[str]:
+    """Create a throwaway collection - never one of the developer's."""
+    name = f"test-{uuid.uuid4().hex}"
+    client.create_collection(
+        name, vectors_config=VectorParams(size=2, distance=Distance.COSINE)
+    )
+    yield name
+    client.delete_collection(name)
+
+
+def test_search_finds_the_nearest_vector(client: QdrantClient, collection: str) -> None:
+    client.upsert(
+        collection,
+        points=[
+            PointStruct(id=1, vector=[1.0, 0.0], payload={"direction": "east"}),
+            PointStruct(id=2, vector=[0.0, 1.0], payload={"direction": "north"}),
+        ],
+    )
+    hits = client.query_points(collection, query=[0.9, 0.1], limit=1).points
+    assert [hit.payload for hit in hits] == [{"direction": "east"}]
+
+
+def test_database_version_reports_the_server() -> None:
+    assert re.match(r"\d+\.\d+", database_version())

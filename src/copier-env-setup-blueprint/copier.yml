@@ -52,11 +52,14 @@ repo_name:
 
 # The choices are the types in future_package/project_types/project_types.toml
 # - a type added there shows up here without touching this file.
+# Choices computed from a catalog go through `items | list` before `tojson`:
+# a [label, answer] pair list keeps the catalog's order, where `tojson` alone
+# would sort a mapping by label.
 project_type:
   type: str
   help: What kind of project is this?
-  choices: "{{ project_type_choices() | tojson }}"
-  default: python-package
+  choices: "{{ project_type_choices() | items | list | tojson }}"
+  default: python-project
 
 # Computed, never asked and never recorded in the answers file (when: false):
 # the chosen type's features. Templates switch on these -
@@ -88,7 +91,7 @@ python_version:
   type: str
   help: >-
     Which Python version should the project use?
-  choices: "{{ python_version_choices() | tojson }}"
+  choices: "{{ python_version_choices() | items | list | tojson }}"
   default: latest
 
 # Computed, never asked and never recorded (when: false): the python_version
@@ -110,6 +113,25 @@ dev_coding_harnesses:
   multiselect: true
   default: "[claude_code, openai_codex]"
 
+# Selecting none is a valid answer - a multiselect returns an empty list, so
+# "no database" needs no choice of its own. SQLite is a file on the master
+# service; the servers run as their own services in docker-compose.yml, from
+# the official images in future_package/docker/images.toml. Each one brings a
+# connection snippet, its test and its driver
+# (future_package/databases/catalog.py).
+database_types:
+  type: str
+  help: >-
+    Which databases should be configured for this project?
+  choices:
+    "SQLite (Embedded Relational Database)": sqlite
+    "PostgreSQL (Relational Database)": postgresql
+    "MongoDB (Document Database)": mongodb
+    "Qdrant (Vector Database)": qdrant
+    "Neo4j (Graph Database)": neo4j
+  multiselect: true
+  default: "[]"
+
 # The dependency questions are independent: package_set picks WHICH packages
 # go into pyproject.toml and package.json (on top of those project_type adds),
 # version_source WHERE their versions come from, version_constraint HOW the
@@ -125,7 +147,7 @@ dev_coding_harnesses:
 package_set:
   type: str
   help: Which predefined set of packages should the project depend on?
-  choices: "{{ package_set_choices() | tojson }}"
+  choices: "{{ package_set_choices() | items | list | tojson }}"
   default: essential
 
 version_source:
@@ -153,12 +175,12 @@ version_constraint:
 docker_image_lock:
   type: str
   help: >-
-    How should the devcontainer Dockerfile lock its base images
-    (python, node, uv)?
+    How should the devcontainer lock its Docker images (the Dockerfile's
+    python, node and uv, and any database service's)?
   choices:
-    "No locking - always use the newest image ({{ docker_image(python_image, 'cached', 'latest') }})": latest
-    "Lock version - pin the version tag ({{ docker_image(python_image, 'cached', 'version') }})": version
     "Lock version and digest - exact image ({{ docker_image(python_image, 'cached', 'version') }}@sha256:...)": digest
+    "Lock version - pin the version tag ({{ docker_image(python_image, 'cached', 'version') }})": version
+    "No locking - always use the newest image ({{ docker_image(python_image, 'cached', 'latest') }})": latest
   default: digest
 
 # zizmor - in the generated project's lint gate - wants commit SHAs. The
@@ -169,7 +191,7 @@ github_action_lock:
     How should the GitHub workflows lock the actions they use
     (checkout, setup-python, ...)?
   choices:
-    "No locking - float on the major, where the action has one (actions/checkout@v7)": major
-    "Lock version - pin the release tag (actions/checkout@v7.0.1)": version
     "Lock version and SHA - exact commit (actions/checkout@<sha> # v7.0.1)": sha
+    "Lock version - pin the release tag (actions/checkout@v7.0.1)": version
+    "Lock major - float on the major, where the action has one (actions/checkout@v7)": major
   default: sha

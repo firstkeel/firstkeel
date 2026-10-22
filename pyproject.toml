@@ -31,6 +31,8 @@ lint = [
   "codespell>=2.4.3",
   "djlint>=1.43.1",
   "ruff>=0.17.1",
+  # rumdl lints the Markdown files
+  "rumdl>=0.3.0",
   # pip-audit checks the locked python packages against known-CVE databases
   "pip-audit>=2.10.1",
   # zizmor lints the GitHub Actions workflows for security footguns
@@ -50,7 +52,21 @@ dev = [
 # (lockfiles are machine-generated: hashes and package names trip the checker)
 # (codespell does not read .gitignore, so it needs its own entries)
 # (hands-on render output - src/commands.md - is gitignored as **_template_output)
-skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data,./src/*_template_output"
+skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data,./src/*_template_output"
+
+[tool.rumdl]
+# run as plain `rumdl check .` (skips everything .gitignore skips)
+include = ["**/*.md"]
+line-length = 88  # same as ruff
+
+[tool.rumdl.MD013]
+# only prose wraps - long URLs in code and table rows can't
+code_blocks = false
+tables = false
+
+[tool.rumdl.per-file-ignores]
+# PR titles are provided by GitHub, not the Markdown template.
+"**/.github/pull_request_template.md" = ["MD041"]
 
 [tool.ruff]
 exclude = [".claude/"]

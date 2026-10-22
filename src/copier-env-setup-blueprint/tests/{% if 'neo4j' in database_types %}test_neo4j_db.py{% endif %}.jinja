@@ -1,0 +1,57 @@
+"""
+Tests for {{ package_name }}.neo4j_db - against a real server.
+
+The devcontainer's neo4j service, or CI's service container: both set the
+NEO4J_* environment variables these connect with.
+"""
+
+import re
+import uuid
+from collections.abc import Iterator
+
+import pytest
+from neo4j import Driver
+
+from {{ package_name }}.neo4j_db import connect, database_version
+
+
+@pytest.fixture
+def driver() -> Iterator[Driver]:
+    with connect() as driver:
+        yield driver
+
+
+@pytest.fixture
+def run_id(driver: Driver) -> Iterator[str]:
+    """
+    Tag the test's nodes, and delete them afterwards - never the developer's.
+
+    Community Edition has one database to work in, so there is no throwaway
+    database to create.
+    """
+    run_id = uuid.uuid4().hex
+    yield run_id
+    driver.execute_query("MATCH (n {run_id: $run_id}) DETACH DELETE n", run_id=run_id)
+
+
+def test_traversal_finds_friends_of_friends(driver: Driver, run_id: str) -> None:
+    driver.execute_query(
+        """
+        CREATE (:Person {name: 'Alice', run_id: $run_id})
+               -[:KNOWS]->(:Person {name: 'Bob', run_id: $run_id})
+               -[:KNOWS]->(:Person {name: 'Carol', run_id: $run_id})
+        """,
+        run_id=run_id,
+    )
+    records, _, _ = driver.execute_query(
+        """
+        MATCH (:Person {name: 'Alice', run_id: $run_id})-[:KNOWS*2]->(friend)
+        RETURN friend.name AS name
+        """,
+        run_id=run_id,
+    )
+    assert [record["name"] for record in records] == ["Carol"]
+
+
+def test_database_version_reports_the_server() -> None:
+    assert re.match(r"\d+\.\d+", database_version())

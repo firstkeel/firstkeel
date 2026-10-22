@@ -2,14 +2,25 @@
 
 ## Custom Extensions
 
-Local extensions (e.g. `p01/pack`) aren't installed packages, so they must be importable via `PYTHONPATH`, and `_jinja_extensions` is an "unsafe" feature that requires `--trust`:
+Local extensions (e.g. `p01/pack`) aren't installed packages, so they must be
+importable via `PYTHONPATH`, and `_jinja_extensions` is an "unsafe" feature that
+requires `--trust`:
 
-- `PYTHONPATH=./copier-env-setup-blueprint copier copy --trust ./copier-env-setup-blueprint ./copier-env-setup-blueprint_template_output`
+```sh
+PYTHONPATH=./copier-env-setup-blueprint copier copy --trust \
+  ./copier-env-setup-blueprint ./copier-env-setup-blueprint_template_output
+```
 
 ## For hands-on testing
 
-- `PYTHONPATH=./copier-env-setup-blueprint copier copy --trust ./copier-env-setup-blueprint $DATA_PATH/test`
-  - `PYTHONPATH=./copier-env-setup-blueprint copier recopy --trust $DATA_PATH/test --overwrite --skip-answered`
+Render into `$DATA_PATH/test`, then re-render it after changing the template:
+
+```sh
+PYTHONPATH=./copier-env-setup-blueprint copier copy --trust \
+  ./copier-env-setup-blueprint "$DATA_PATH/test"
+PYTHONPATH=./copier-env-setup-blueprint copier recopy --trust \
+  "$DATA_PATH/test" --overwrite --skip-answered
+```
 
 ## Copier Commands
 
