@@ -26,6 +26,7 @@ services:
       # syncing back to the host.
       - /workspace/.pytest_cache
       - /workspace/.ruff_cache
+      - /workspace/.rumdl_cache
       - /workspace/.mypy_cache
       - /workspace/.venv
       - /workspace/.hypothesis

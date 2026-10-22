@@ -25,14 +25,16 @@
 {% endif -%}
 {% set database_images = ' and database service images' if 'postgresql' in database_types or 'mongodb' in database_types else '' -%}
 {% if docker_image_lock == 'digest' -%}
-- Docker base images{{ database_images }} stay pinned to version tags and digests - Dependabot
-  keeps the pins current.
+- Docker base images{{ database_images }} stay pinned to version tags and
+  digests - Dependabot keeps the pins current.
 {% elif docker_image_lock == 'version' -%}
-- Docker base images{{ database_images }} stay pinned to version tags - each build pulls whatever
-  image the tag points at, and Dependabot proposes newer tags.
+- Docker base images{{ database_images }} stay pinned to version tags - each
+  build pulls whatever image the tag points at, and Dependabot proposes newer
+  tags.
 {% else -%}
-- Docker base images{{ database_images }} float on their newest tags (`python:slim`) - each build
-  pulls the newest image, so builds are not reproducible.
+- Docker base images{{ database_images }} float on their newest tags
+  (`python:slim`) - each build pulls the newest image, so builds are not
+  reproducible.
 {% endif -%}
 - `main` only takes pull requests with a green `ci-success` check - CI's
   summary job, which passes only once every other job has.

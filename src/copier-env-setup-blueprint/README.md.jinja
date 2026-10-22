@@ -7,12 +7,15 @@
 ## Getting started
 
 1. Initialize the generated project with `git init`.
-2. Grant your development agents the necessary GitHub access [by following these steps](#github-pat-for-agents).
+2. Grant your development agents the necessary GitHub access
+   [by following these steps](#github-pat-for-agents).
 3. Update `.devcontainer/.env` with your preferred values.
-   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your [GitHub Personal Access Token (PAT)](#github-pat-for-agents).
-   - Update the data paths (Optional).
+   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your
+     [GitHub Personal Access Token (PAT)](#github-pat-for-agents).
+   - Update the data paths & database credentials (Optional).
 4. Open the project in its devcontainer.
-5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test` to verify the code's accuracy.
+5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
+   to verify the code's accuracy.
 
 ## Development
 
@@ -121,8 +124,10 @@ repository or the appropriate GitHub security plan; see its workflow comments.
 ## GitHub PAT for Agents
 
 Create a GitHub Personal Access Token (PAT) for the `gh` command used by AI agents.
+
 1. CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
-   - The **only** value that **can't be controlled** by the above URL is the **PAT's access level**.
+   - The **only** value that **can't be controlled** by the above URL is the
+     **PAT's access level**.
 2. On your **browser**:
    1. Inside the **Repository access** section, SELECT **Only selected repositories**
    2. On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
@@ -132,4 +137,5 @@ Create a GitHub Personal Access Token (PAT) for the `gh` command used by AI agen
 ## License
 
 MIT; see [LICENSE](LICENSE).  
-This scaffold is adapted from [python-package-blueprint](https://github.com/ka-rb0/python-package-blueprint).
+This scaffold is adapted from
+[python-package-blueprint](https://github.com/ka-rb0/python-package-blueprint).

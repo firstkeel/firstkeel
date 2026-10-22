@@ -2,7 +2,21 @@
 # single source of truth for the skip list - run as plain `codespell .`
 # (lockfiles are machine-generated: hashes and package names trip the checker)
 # (codespell does not read .gitignore, so it needs its own entries)
-skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data"
+skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data"
+
+[tool.rumdl]
+# run as plain `rumdl check .` (skips everything .gitignore skips)
+include = ["**/*.md"]
+line-length = 88  # same as ruff
+
+[tool.rumdl.MD013]
+# only prose wraps - long URLs in code and table rows can't
+code_blocks = false
+tables = false
+
+[tool.rumdl.per-file-ignores]
+# PR titles are provided by GitHub, not the Markdown template.
+".github/pull_request_template.md" = ["MD041"]
 
 [tool.ruff]
 extend-exclude = [".claude/"]

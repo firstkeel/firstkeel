@@ -355,10 +355,7 @@ def test_cached_minimum_renders_floors() -> None:
         f">={python['pip-audit']}",
         "pip-audit checks the locked python packages against known-CVE databases",
     )
-    assert deps["npm"]["dev"] == (
-        Requirement("markdownlint-cli2", f"^{npm['markdownlint-cli2']}"),
-        Requirement("prettier", f"^{npm['prettier']}"),
-    )
+    assert deps["npm"]["dev"] == (Requirement("prettier", f"^{npm['prettier']}"),)
 
 
 def test_cached_fixed_pins_the_cached_versions() -> None:
@@ -367,7 +364,7 @@ def test_cached_fixed_pins_the_cached_versions() -> None:
     assert deps["python"]["runtime"] == (
         Requirement("pydantic[email]", f"=={python['pydantic']}"),
     )
-    assert deps["npm"]["dev"][1] == Requirement("prettier", npm["prettier"])
+    assert deps["npm"]["dev"][0] == Requirement("prettier", npm["prettier"])
 
 
 def test_all_adds_the_extras_to_essential() -> None:

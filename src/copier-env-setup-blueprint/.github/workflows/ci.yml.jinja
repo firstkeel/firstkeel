@@ -62,8 +62,8 @@ jobs:
         run: uv run codespell .
       - name: prettier
         run: npx prettier --check .
-      - name: markdownlint
-        run: npx markdownlint-cli2
+      - name: rumdl
+        run: uv run rumdl check .
       # Offline here (no GH_TOKEN, no network in this job) - audit.yml runs
       # zizmor's online audits separately, on a schedule.
       - name: zizmor (offline)

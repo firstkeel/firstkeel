@@ -17,7 +17,7 @@ check uv run ruff check .
 check uv run ruff format --check .
 check uv run codespell .
 check prettier --check .
-check markdownlint-cli2
+check uv run rumdl check .
 check uv run zizmor --offline .github/workflows/
 check uv run mypy
 

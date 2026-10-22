@@ -9,6 +9,6 @@ require_npm_tools
 check uv run ruff check --fix .
 check uv run ruff format .
 check prettier --write .
-check markdownlint-cli2 --fix
+check uv run rumdl check --fix .
 
 summary

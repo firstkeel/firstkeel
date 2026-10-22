@@ -762,8 +762,8 @@ def test_generated_project_passes_its_own_gates(
     # The end-to-end proof for a type: what it generates installs from its
     # own lockfile and passes its own lint, type-check and 100%-coverage test
     # gates - on the Python line each answer picks, which uv downloads if
-    # this devcontainer doesn't run it. (prettier, markdownlint and zizmor are
-    # left to the generated project's CI - they need its npm tools.)
+    # this devcontainer doesn't run it. (prettier and zizmor are left to the
+    # generated project's CI - they need its npm tools.)
     result = render(
         tmp_path,
         f"project_type={project_type}",
@@ -782,6 +782,7 @@ def test_generated_project_passes_its_own_gates(
         ["uv", "sync", "--locked"],
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
+        ["uv", "run", "rumdl", "check", "."],
         ["uv", "run", "mypy"],
         ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
     ):
@@ -810,6 +811,7 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         ["uv", "sync", "--locked"],
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
+        ["uv", "run", "rumdl", "check", "."],
         ["uv", "run", "mypy"],
         ["uv", "run", "pytest", "-p", "no:cacheprovider", "tests/test_sqlite_db.py"],
     ):
