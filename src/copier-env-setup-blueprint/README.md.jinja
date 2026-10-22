@@ -126,9 +126,9 @@ publish workflow builds and uploads the release to PyPI.
 {%- else -%}
 ## Repository setup
 
-The `version` in `pyproject.toml` is a fixed `0.0.0` placeholder - nothing is
-built or published from it. Track releases with Git tags such as `v0.1.0` on
-commits that have passed CI.
+`pyproject.toml` lists `version` as dynamic but nothing computes it - nothing
+is built or published from it. Track releases with Git tags such as `v0.1.0`
+on commits that have passed CI.
 {%- endif %}
 {%- if 'web-api' in features %}
 

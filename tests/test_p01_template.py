@@ -176,8 +176,9 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert "build-system" not in project
     assert "scripts" not in project["project"]
     assert "release" not in project["dependency-groups"]
-    assert project["project"]["version"] == "0.0.0"
-    assert "dynamic" not in project["project"]  # a static version: see the template
+    # No version stored: the project is never built, Git tags track releases.
+    assert "version" not in project["project"]
+    assert project["project"]["dynamic"] == ["version"]
     assert project["project"]["readme"] == "README.md"
     assert project["project"]["authors"] == [{"name": "sample-owner"}]
     assert project["project"]["urls"] == {

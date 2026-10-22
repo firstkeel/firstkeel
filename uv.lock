@@ -225,7 +225,6 @@ wheels = [
 
 [[package]]
 name = "copier-env-setup-blueprint"
-version = "0.0.0"
 source = { virtual = "." }
 dependencies = [
     { name = "copier" },

@@ -3,9 +3,10 @@
 # dependencies, never the project itself. The table records project metadata
 # (the Python version convention, machine-readable) for tools that read it.
 name = "copier-env-setup-blueprint"
-# A placeholder, only here so tools and linters stop flagging the missing key.
-# The project's real version lives in GitHub.
-version = "0.0.0"
+# Not stored here: nothing is built or published from it, so no tool computes
+# a version - `uv version` says so instead of reporting a made-up one. Track
+# releases with Git tags such as `v0.1.0` on commits that have passed CI.
+dynamic = ["version"]
 description = "A copier playground for testing templates and template features."
 requires-python = "==3.14.*"
 license = "MIT"  # PEP 639 license expression
