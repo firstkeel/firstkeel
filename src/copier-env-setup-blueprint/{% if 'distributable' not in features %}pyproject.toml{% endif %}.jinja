@@ -6,16 +6,18 @@
 # project). The table records project metadata (the Python version
 # convention, machine-readable) for tools that read it.
 name = "{{ repo_name }}"
-# A placeholder, only here so tools and linters stop flagging the missing key.
-# The project's real version lives in GitHub.
-version = "0.0.0"
+# Not stored here: nothing is built or published from it, so no tool computes
+# a version - `uv version` says so instead of reporting a made-up one. Track
+# releases with Git tags such as `v0.1.0` on commits that have passed CI.
+dynamic = ["version"]
 description = {{ project_description | tojson }}
+readme = "README.md"
 # Pinned to one Python line, unlike a package's open-ended floor: an
 # application runs on exactly one interpreter - the devcontainer's base image
 # - so this states which, rather than promising compatibility with releases
 # nobody has run it on.
 requires-python = "=={{ python_version_spec(python_version).line }}.*"
-license = "MIT"  # PEP 639 license expression
+license = "{{ license_expression }}"  # PEP 639 license expression
 license-files = ["LICENSE"]
 # What the application itself needs at run time. Standards-level metadata
 # (PEP 621) rather than a dependency group, so every tool that reads PEP 621
@@ -26,6 +28,12 @@ license-files = ["LICENSE"]
 dependencies = [
 {{ requirement_lines("runtime") -}}
 ]
+authors = [
+  { name = "{{ target_name }}" }
+]
+
+[project.urls]
+Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"
 
 [dependency-groups]
 # Development-only dependencies (PEP 735) - runtime requirements live in
