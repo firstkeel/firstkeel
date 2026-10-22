@@ -71,18 +71,20 @@ def test_images_toml_loads() -> None:
     assert not images["uv"].fits("0.13.1-python3.14-trixie")
 
 
-def test_database_images_stay_on_their_line() -> None:
-    # A data volume belongs to its release line: the version tag tracks the
-    # line's releases, never the next line's.
+def test_database_images_stay_on_their_major() -> None:
+    # A data volume belongs to its major: the version tag tracks the major's
+    # releases, new minors included, never the next major's.
     images = catalog.load_images()
     assert images["postgresql"].fits("18.6-trixie")
     assert not images["postgresql"].fits("19.0-trixie")
     assert not images["postgresql"].fits("18.6-alpine")
     assert images["mongodb"].fits("9.0.2-noble")
-    assert not images["mongodb"].fits("9.2.0-noble")
+    assert images["mongodb"].fits("9.2.0-noble")
+    assert not images["mongodb"].fits("10.0.0-noble")
     assert not images["mongodb"].fits("9.0.2-windowsservercore")
     assert images["qdrant"].fits("v1.20.0")
-    assert not images["qdrant"].fits("v1.21.0")
+    assert images["qdrant"].fits("v1.21.0")
+    assert not images["qdrant"].fits("v2.0.0")
     assert not images["qdrant"].fits("v1.20.0-unprivileged")
     assert not images["qdrant"].fits("v1.20.0-gpu-nvidia")
 

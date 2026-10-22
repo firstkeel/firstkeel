@@ -46,11 +46,12 @@ tag = "3.14-slim"
 
 # The database services .devcontainer/docker-compose.yml runs, one per server
 # `database_types` answer, keyed after it - the official images. Each data
-# volume belongs to its release line: a newer line has to upgrade the data
-# first (pg_upgrade, MongoDB's feature compatibility version, Qdrant's
-# migration from the previous minor only), so the line is fixed here and only
-# moves by hand. Within it, the newest release is tracked, and the floating
-# tag follows the line's releases too - never a new line.
+# volume belongs to its major: a new major has to upgrade the data first
+# (pg_upgrade, MongoDB's feature compatibility version), so the major is fixed
+# here and only moves by hand. Within it, the newest release is tracked - new
+# minors included - and the floating tag follows the major's releases too.
+# Qdrant only migrates data from the previous minor: a bump that skips one
+# needs the minor in between started on the data first.
 [images.postgresql]
 name = "postgres"
 floating = "18-trixie"
@@ -58,10 +59,10 @@ track = '18\.\d+-trixie'
 
 [images.mongodb]
 name = "mongo"
-floating = "9.0-noble"
-track = '9\.0\.\d+-noble'
+floating = "9-noble"
+track = '9\.\d+\.\d+-noble'
 
 [images.qdrant]
 name = "qdrant/qdrant"
-floating = "v1.20"
-track = 'v1\.20\.\d+'
+floating = "v1"
+track = 'v1\.\d+\.\d+'

@@ -57,20 +57,21 @@ updates:
       docker-compose-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # A data volume belongs to its release line: a newer line has to upgrade
-      # the data first (pg_upgrade, MongoDB's feature compatibility version,
-      # Qdrant's migration from the previous minor only), so the line moves by
-      # hand.
+      # A data volume belongs to its major: a new major has to upgrade the
+      # data first (pg_upgrade, MongoDB's feature compatibility version), so
+      # the major moves by hand. Minors come in as usual - Qdrant only
+      # migrates from the previous minor, so a bump that skips one needs the
+      # minor in between started on the data first.
 {%- if "postgresql" in database_types %}
       - dependency-name: postgres
         update-types: [version-update:semver-major]
 {%- endif %}
 {%- if "mongodb" in database_types %}
       - dependency-name: mongo
-        update-types: [version-update:semver-major, version-update:semver-minor]
+        update-types: [version-update:semver-major]
 {%- endif %}
 {%- if "qdrant" in database_types %}
       - dependency-name: qdrant/qdrant
-        update-types: [version-update:semver-major, version-update:semver-minor]
+        update-types: [version-update:semver-major]
 {%- endif %}
 {%- endif %}
