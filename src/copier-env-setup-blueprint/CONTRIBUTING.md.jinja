@@ -36,5 +36,10 @@
   (`python:slim`) - each build pulls the newest image, so builds are not
   reproducible.
 {% endif -%}
+{% if use_paid_github_features -%}
 - `main` only takes pull requests with a green `ci-success` check - CI's
   summary job, which passes only once every other job has.
+{%- else -%}
+- Merge into `main` only pull requests with a green `ci-success` check -
+  CI's summary job, which passes only once every other job has.
+{%- endif %}

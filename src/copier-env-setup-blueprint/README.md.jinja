@@ -121,8 +121,15 @@ Create version tags such as `v0.1.0` on commits that have passed CI.
 
 Before publishing a GitHub Release, configure a PyPI Trusted Publisher for
 `{{ target_name }}/{{ repo_name }}`, workflow `publish.yml`, environment
+{%- if use_paid_github_features %}
 `production`. Create that GitHub environment and its protection rules. The
 publish workflow builds and uploads the release to PyPI.
+{%- else %}
+`production`. Create that GitHub environment and protect it with a list of
+branches and tags using naming patterns (**Deployment branches and tags →
+Selected branches and tags**, e.g. `v*`). The publish workflow builds and
+uploads the release to PyPI.
+{%- endif %}
 {%- else -%}
 ## Repository setup
 
@@ -137,11 +144,18 @@ the runtime dependencies and `src/`, run by uvicorn as an unprivileged user.
 CI's `image` job builds it on every push; push it to your registry of choice
 from there.
 {%- endif %}
+{%- if repository_visibility == 'public' %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
 committing them does not activate branch or tag protection. Enable private
 vulnerability reporting in repository settings. CodeQL requires a public
 repository or the appropriate GitHub security plan; see its workflow comments.
+{%- elif use_paid_github_features %}
+
+The files in `.github/rulesets/` are definitions to import in GitHub settings;
+committing them does not activate branch or tag protection. CodeQL requires
+the appropriate GitHub security plan; see its workflow comments.
+{%- endif %}
 
 ## GitHub PAT for Agents
 

@@ -684,6 +684,68 @@ def test_unknown_license_type_is_rejected(tmp_path: Path) -> None:
     assert "license_type" in result.stderr
 
 
+# What a project without the paid GitHub features must never mention: the
+# features free on public repositories but paid on private ones, and private
+# vulnerability reporting, which private repositories lack altogether. The
+# `production` environment stays: its deployment branches and tags are free.
+PAID_GITHUB_FEATURE_MENTIONS = (
+    "codeql",
+    "ruleset",
+    "codeowners",
+    "branch protection",
+    "protection rules",
+    "vulnerability reporting",
+    "report a vulnerability",
+)
+
+
+# include_paid_github_features is asked only for private repositories: on
+# public ones the features are free, so it stays unrecorded even when passed.
+@pytest.mark.parametrize(
+    ("visibility", "paid", "recorded"),
+    [
+        ("public", "false", None),
+        ("private", "false", False),
+        ("private", "true", True),
+    ],
+)
+def test_paid_github_features_follow_the_visibility(
+    tmp_path: Path, visibility: str, paid: str, recorded: bool | None
+) -> None:
+    result = render(
+        tmp_path,
+        "project_type=python-package",
+        f"repository_visibility={visibility}",
+        f"include_paid_github_features={paid}",
+    )
+    assert result.returncode == 0, result.stderr
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["repository_visibility"] == visibility
+    assert answers.get("include_paid_github_features") is recorded
+    assert "use_paid_github_features" not in answers
+    included = visibility == "public" or paid == "true"
+    assert (tmp_path / ".github/workflows/codeql.yml").exists() is included
+    assert (tmp_path / ".github/rulesets").exists() is included
+    assert (tmp_path / ".github/CODEOWNERS").exists() is included
+    publish = yaml.safe_load((tmp_path / ".github/workflows/publish.yml").read_text())
+    assert publish["jobs"]["publish"]["environment"]["name"] == "production"
+    security = (tmp_path / "SECURITY.md").read_text()
+    assert ("Report a vulnerability" in security) is (visibility == "public")
+    if included:
+        return
+    for path in tmp_path.rglob("*"):
+        if path.is_file() and ".git" not in path.parts:
+            text = path.read_text().lower()
+            for mention in PAID_GITHUB_FEATURE_MENTIONS:
+                assert mention not in text, (path, mention)
+
+
+def test_unknown_repository_visibility_is_rejected(tmp_path: Path) -> None:
+    result = render(tmp_path, "repository_visibility=internal")
+    assert result.returncode != 0
+    assert "repository_visibility" in result.stderr
+
+
 def test_workflow_templates_pin_no_action_themselves() -> None:
     # Every `uses:` goes through the action() macro, so cached_actions.json is
     # the one place the template's SHAs live.

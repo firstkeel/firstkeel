@@ -2,11 +2,18 @@
 
 ## Reporting a vulnerability
 
+{% if repository_visibility == 'public' -%}
 Please do not open a public issue for security problems.
 
 Use GitHub's private vulnerability reporting instead: on the repository page,
 go to **Security → Report a vulnerability**. You should get a response within
 a month.
+{%- else -%}
+Please do not open an issue for security problems.
+
+Contact the maintainers (`@{{ target_name }}`) privately instead. You should
+get a response within a month.
+{%- endif %}
 
 ## Supported versions
 

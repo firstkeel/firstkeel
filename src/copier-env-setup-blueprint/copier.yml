@@ -52,6 +52,37 @@ repo_name:
     repo_name {{ SLUG_HELP }}
     {% endif %}
 
+repository_visibility:
+  type: str
+  help: Is the GitHub repository public or private?
+  choices:
+    "Public": public
+    "Private": private
+  default: public
+
+# Asked only for private repositories: the features below are free on public
+# ones. Unasked, it stays false and is not recorded - templates switch on
+# use_paid_github_features instead.
+include_paid_github_features:
+  type: bool
+  help: >-
+    Include features that need a paid GitHub plan on private repositories
+    (CodeQL code scanning, rulesets, CODEOWNERS)?
+  default: false
+  when: "{{ repository_visibility == 'private' }}"
+
+# Computed, never asked and never recorded (when: false): whether the project
+# gets the GitHub features that are free on public repositories but paid on
+# private ones - .github/workflows/codeql.yml, .github/rulesets/,
+# .github/CODEOWNERS - and whether its docs mention them. Private vulnerability reporting switches on
+# repository_visibility alone: GitHub offers it on public repositories only,
+# paid plan or not.
+use_paid_github_features:
+  type: bool
+  default: >-
+    {{ repository_visibility == 'public' or include_paid_github_features }}
+  when: false
+
 # The choices are the types in future_package/project_types/project_types.toml
 # - a type added there shows up here without touching this file.
 # Choices computed from a catalog go through `items | list` before `tojson`:
