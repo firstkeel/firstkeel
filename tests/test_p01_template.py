@@ -638,6 +638,45 @@ def test_docs_describe_the_project_not_the_template(
     assert ("production image" in security) is (Feature.WEB_API in features)
 
 
+# What each license_type answer renders: LICENSE's first line, the SPDX
+# expression pyproject.toml states and the one package.json states.
+LICENSES = {
+    "proprietary": ("License", "LicenseRef-Proprietary", "UNLICENSED"),
+    "mit": ("MIT License", "MIT", "MIT"),
+    "apache-2.0": ("Apache License", "Apache-2.0", "Apache-2.0"),
+}
+
+
+@pytest.mark.parametrize("license_type", LICENSES)
+def test_license_type_decides_the_license(tmp_path: Path, license_type: str) -> None:
+    result = render(
+        tmp_path, "project_type=python-package", f"license_type={license_type}"
+    )
+    assert result.returncode == 0, result.stderr
+    heading, expression, npm_license = LICENSES[license_type]
+    license_text = (tmp_path / "LICENSE").read_text()
+    assert license_text.lstrip().startswith(heading + "\n")
+    assert license_text.endswith(".\n")
+    year = datetime.now(UTC).year
+    assert re.search(rf"\n *Copyright (\(c\) )?{year} sample-owner\n", license_text)
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())["project"]
+    assert project["license"] == expression
+    # PyPI refuses an upload carrying this classifier.
+    private = "Private :: Do Not Upload" in project["classifiers"]
+    assert private is (license_type == "proprietary")
+    package = json.loads((tmp_path / "package.json").read_text())
+    assert package["license"] == npm_license
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["license_type"] == license_type
+    assert "license_expression" not in answers
+
+
+def test_unknown_license_type_is_rejected(tmp_path: Path) -> None:
+    result = render(tmp_path, "license_type=gpl")
+    assert result.returncode != 0
+    assert "license_type" in result.stderr
+
+
 def test_workflow_templates_pin_no_action_themselves() -> None:
     # Every `uses:` goes through the action() macro, so cached_actions.json is
     # the one place the template's SHAs live.

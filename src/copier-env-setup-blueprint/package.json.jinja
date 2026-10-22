@@ -2,7 +2,7 @@
   "name": "{{ repo_name }}-tools",
   "private": true,
   "description": "Locked versions of the npm-based lint/format tools (no build step, no runtime deps). Exact versions are pinned in package-lock.json, kept current by Dependabot. Install with `npm ci`; the devcontainer images bake them in.",
-  "license": "MIT",
+  "license": "{{ "UNLICENSED" if license_type == "proprietary" else license_expression }}",
   "engines": {
     "node": "26.x"
   },
