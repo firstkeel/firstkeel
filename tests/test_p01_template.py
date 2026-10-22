@@ -97,6 +97,7 @@ def render(
 def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> None:
     result = render(
         tmp_path,
+        "project_type=python-package",
         "package_name=custom_package",
         'project_description=A "quoted" description',
         f"dev_coding_harnesses={json.dumps(harnesses)}",
