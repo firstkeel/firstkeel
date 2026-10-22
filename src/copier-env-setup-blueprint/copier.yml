@@ -125,8 +125,8 @@ database_types:
     Which databases should be configured for this project?
   choices:
     "SQLite (Embedded Relational Database)": sqlite
-    "DuckDB (OLAP Analytical Database)": duckdb
-    "PostgreSQL (Relational Database)": postgresql
+    "DuckDB (Analytical OLAP Database)": duckdb
+    "PostgreSQL (Relational OLTP Database)": postgresql
     "MongoDB (Document Database)": mongodb
     "Qdrant (Vector Database)": qdrant
     "Neo4j (Graph Database)": neo4j
