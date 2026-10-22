@@ -124,10 +124,10 @@ database_types:
   help: >-
     Which databases should be configured for this project?
   choices:
-    "SQLite": sqlite
-    "PostgreSQL": postgresql
-    "MongoDB": mongodb
-    "Qdrant": qdrant
+    "SQLite (Embedded Relational Database)": sqlite
+    "PostgreSQL (Relational Database)": postgresql
+    "MongoDB (Document Database)": mongodb
+    "Qdrant (Vector Database)": qdrant
   multiselect: true
   default: "[]"
 
