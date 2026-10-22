@@ -33,6 +33,11 @@ lint = [
   "ruff>=0.17.1",
   # rumdl lints the Markdown files
   "rumdl>=0.3.0",
+  # validate-pyproject checks pyproject.toml against the packaging standards
+  # (PEP 621 and friends); packaging lets it check versions, requirements
+  # and license expressions
+  "validate-pyproject>=0.27",
+  "packaging>=26.3",
   # pip-audit checks the locked python packages against known-CVE databases
   "pip-audit>=2.10.1",
   # zizmor lints the GitHub Actions workflows for security footguns

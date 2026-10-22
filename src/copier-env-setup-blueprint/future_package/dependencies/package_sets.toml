@@ -26,7 +26,15 @@
 [sets.essential]
 label = "Essential - the toolchain the project needs"
 python.runtime = ["pydantic[email]"]
-python.lint = ["codespell", "pip-audit", "ruff", "rumdl", "zizmor"]
+python.lint = [
+  "codespell",
+  "packaging",
+  "pip-audit",
+  "ruff",
+  "rumdl",
+  "validate-pyproject",
+  "zizmor",
+]
 python.dev = [
   "hypothesis",
   "mypy",
@@ -81,8 +89,10 @@ python.runtime = ["redis"]
 # the package's entry in pyproject.toml; npm notes only document it here,
 # since JSON has no comments.
 [notes.python]
+packaging = "packaging lets validate-pyproject check versions, requirements and license expressions"
 pip-audit = "pip-audit checks the locked python packages against known-CVE databases"
 rumdl = "rumdl lints the Markdown files"
+validate-pyproject = "validate-pyproject checks pyproject.toml against the packaging standards (PEP 621 and friends)"
 zizmor = "zizmor lints the GitHub Actions workflows for security footguns"
 twine = "twine supports manual uploads to a package index."
 uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"

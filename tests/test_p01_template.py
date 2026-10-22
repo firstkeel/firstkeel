@@ -177,6 +177,12 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert "scripts" not in project["project"]
     assert "release" not in project["dependency-groups"]
     assert project["project"]["version"] == "0.0.0"
+    assert "dynamic" not in project["project"]  # a static version: see the template
+    assert project["project"]["readme"] == "README.md"
+    assert project["project"]["authors"] == [{"name": "sample-owner"}]
+    assert project["project"]["urls"] == {
+        "Repository": "https://github.com/sample-owner/sample-project"
+    }
     # The default python_version: one line, not a floor.
     line = python_version_spec("latest").line
     assert project["project"]["requires-python"] == f"=={line}.*"
@@ -855,6 +861,7 @@ def test_generated_project_passes_its_own_gates(
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
+        ["uv", "run", "validate-pyproject", "pyproject.toml"],
         ["uv", "run", "mypy"],
         ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
     ):
@@ -884,6 +891,7 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
+        ["uv", "run", "validate-pyproject", "pyproject.toml"],
         ["uv", "run", "mypy"],
         [
             "uv",

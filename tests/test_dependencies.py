@@ -350,7 +350,7 @@ def test_cached_minimum_renders_floors() -> None:
     assert deps["python"]["runtime"] == (
         Requirement("pydantic[email]", f">={python['pydantic']}"),
     )
-    assert deps["python"]["lint"][1] == Requirement(
+    assert deps["python"]["lint"][2] == Requirement(
         "pip-audit",
         f">={python['pip-audit']}",
         "pip-audit checks the locked python packages against known-CVE databases",
