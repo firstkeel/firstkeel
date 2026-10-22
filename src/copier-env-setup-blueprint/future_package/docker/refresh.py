@@ -1,8 +1,7 @@
-# Refresh cached_images.json - the snapshot the `version_source: cached`
-# answer renders the Dockerfile's base images from. Never runs during
-# `copier copy` / `copier update`: run it by hand with
-# scripts/update_cached_versions whenever the snapshot should move, review the
-# diff, and commit it with the template.
+# Refresh cached_images.json - the snapshot copier renders the Dockerfile's
+# base images from. Never runs during `copier copy` / `copier update`: run it
+# by hand with scripts/update_cached_versions whenever the snapshot should
+# move, review the diff, and commit it with the template.
 #
 # Covers every image in images.toml - a new tag and digest for each - and
 # drops the ones it no longer lists.

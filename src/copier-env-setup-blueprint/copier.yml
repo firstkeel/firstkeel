@@ -138,13 +138,14 @@ database_types:
 
 # The dependency questions are independent: package_set picks WHICH packages
 # go into pyproject.toml and package.json (on top of those project_type adds),
-# version_source WHERE their versions come from, version_constraint HOW the
-# manifests state them. See future_package/dependencies/catalog.py.
-# version_source also decides where the Dockerfile's base image tags and
-# digests come from - see future_package/docker/catalog.py - and the
-# workflows' GitHub Actions tags and commit SHAs - see
-# future_package/github/actions/catalog.py. docker_image_lock and
-# github_action_lock decide HOW the Dockerfile and the workflows state those.
+# version_constraint HOW the manifests state them. See
+# future_package/dependencies/catalog.py. The versions themselves - and the
+# Dockerfile's base image tags and digests (future_package/docker/catalog.py)
+# and the workflows' GitHub Actions tags and commit SHAs
+# (future_package/github/actions/catalog.py) - always come from the snapshot
+# shipped with this template, refreshed by hand with
+# scripts/update_cached_versions. docker_image_lock and github_action_lock
+# decide HOW the Dockerfile and the workflows state those.
 
 # The choices are the sets in future_package/dependencies/package_sets.toml -
 # a set added there shows up here without touching this file.
@@ -153,17 +154,6 @@ package_set:
   help: Which predefined set of packages should the project depend on?
   choices: "{{ package_set_choices() | items | list | tojson }}"
   default: essential
-
-version_source:
-  type: str
-  help: >-
-    Where should each package's version, each Docker base image's tag and
-    digest, and each GitHub Action's tag and commit SHA come from? The
-    lockfiles pin exact versions either way.
-  choices:
-    "Cached - the snapshot shipped with this template (no lookup)": cached
-    "Latest - the newest releases, looked up on PyPI, npm, the Docker registries and GitHub now": latest
-  default: cached
 
 version_constraint:
   type: str
@@ -174,17 +164,16 @@ version_constraint:
   default: minimum
 
 # The examples are the chosen Python's real references, read offline from the
-# snapshot: images.toml fixes the python tags, so either version_source
-# renders the same ones.
+# snapshot.
 docker_image_lock:
   type: str
   help: >-
     How should the devcontainer lock its Docker images (the Dockerfile's
     python, node and uv, and any database service's)?
   choices:
-    "Lock version and digest - exact image ({{ docker_image(python_image, 'cached', 'version') }}@sha256:...)": digest
-    "Lock version - pin the version tag ({{ docker_image(python_image, 'cached', 'version') }})": version
-    "No locking - always use the newest image ({{ docker_image(python_image, 'cached', 'latest') }})": latest
+    "Lock version and digest - exact image ({{ docker_image(python_image, 'version') }}@sha256:...)": digest
+    "Lock version - pin the version tag ({{ docker_image(python_image, 'version') }})": version
+    "No locking - always use the newest image ({{ docker_image(python_image, 'latest') }})": latest
   default: digest
 
 # zizmor - in the generated project's lint gate - wants commit SHAs. The

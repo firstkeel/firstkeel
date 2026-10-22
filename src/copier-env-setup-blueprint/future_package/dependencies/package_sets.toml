@@ -1,7 +1,7 @@
 # What each `package_set` answer puts into the generated project's
 # pyproject.toml and package.json - package names only, never versions.
-# Versions are a separate concern (the `version_source` and
-# `version_constraint` answers, see catalog.py), so any number of sets can
+# Versions are a separate concern (cached_versions.json and the
+# `version_constraint` answer, see catalog.py), so any number of sets can
 # share a package without repeating, or disagreeing on, its version.
 #
 # A set:

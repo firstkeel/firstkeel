@@ -139,7 +139,7 @@ services:
   # the network above reach it, by its service name. The credentials only
   # take effect when the data volume is first created - see .env.example.
   postgresql:
-    image: {{ docker_image("postgresql", version_source, docker_image_lock) }}
+    image: {{ docker_image("postgresql", docker_image_lock) }}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?set it in .devcontainer/.env, see .env.example}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .devcontainer/.env, see .env.example}
@@ -168,7 +168,7 @@ services:
   # network above reach it, by its service name. The root user is only
   # created when the data volume is first created - see .env.example.
   mongodb:
-    image: {{ docker_image("mongodb", version_source, docker_image_lock) }}
+    image: {{ docker_image("mongodb", docker_image_lock) }}
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGODB_USERNAME:?set it in .devcontainer/.env, see .env.example}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:?set it in .devcontainer/.env, see .env.example}
@@ -198,7 +198,7 @@ services:
   # network above reach it, by its service name. It runs without an API key,
   # Qdrant's default - that network is all that guards it.
   qdrant:
-    image: {{ docker_image("qdrant", version_source, docker_image_lock) }}
+    image: {{ docker_image("qdrant", docker_image_lock) }}
     environment:
       # No anonymous usage statistics from a development database.
       QDRANT__TELEMETRY_DISABLED: "true"
@@ -228,7 +228,7 @@ services:
   # services on the network above reach it, by its service name. The password
   # is only set when the data volume is first created - see .env.example.
   neo4j:
-    image: {{ docker_image("neo4j", version_source, docker_image_lock) }}
+    image: {{ docker_image("neo4j", docker_image_lock) }}
     environment:
       NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set it in .devcontainer/.env, see .env.example}
       # dbms.usage_report.enabled - no usage data from a development database.
@@ -260,7 +260,7 @@ services:
   # network above reach it, by its service name. It runs without a password,
   # the image's default - that network is all that guards it.
   redis:
-    image: {{ docker_image("redis", version_source, docker_image_lock) }}
+    image: {{ docker_image("redis", docker_image_lock) }}
     # Redis holds its data in memory. The append-only file writes every change
     # to the volume within a second - not just the default snapshots, the
     # latest of which can be an hour old.

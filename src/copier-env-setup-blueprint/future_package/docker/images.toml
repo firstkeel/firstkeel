@@ -1,6 +1,6 @@
 # The base images the generated .devcontainer/Dockerfile pulls - which image,
 # and how its tag is chosen. The tags and digests themselves are a separate
-# concern (the `version_source` and `docker_image_lock` answers, see
+# concern (cached_images.json and the `docker_image_lock` answer, see
 # catalog.py).
 #
 # An image:

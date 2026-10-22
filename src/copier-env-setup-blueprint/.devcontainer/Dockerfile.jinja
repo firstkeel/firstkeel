@@ -1,12 +1,10 @@
 {#- image(key) renders the reference of an image in
     future_package/docker/images.toml for the docker_image_lock answer:
     "latest" -> name:<floating tag>, "version" -> name:tag,
-    "digest" -> name:tag@sha256:<digest>. The version_source answer decides
-    where tag and digest come from: the snapshot in cached_images.json, or
-    the registries - over the network - right now
-    (future_package/docker/catalog.py). -#}
+    "digest" -> name:tag@sha256:<digest>. Tag and digest come from the
+    snapshot in cached_images.json (future_package/docker/catalog.py). -#}
 {%- macro image(key) -%}
-{{ docker_image(key, version_source, docker_image_lock) }}
+{{ docker_image(key, docker_image_lock) }}
 {%- endmacro -%}
 # syntax=docker/dockerfile:1
 

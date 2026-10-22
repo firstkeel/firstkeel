@@ -50,12 +50,8 @@ def test_unknown_type_is_rejected() -> None:
 
 
 def test_project_dependencies_add_the_types_sets() -> None:
-    service = catalog.project_dependencies(
-        "fastapi-service", "essential", "cached", "minimum"
-    )
-    project = catalog.project_dependencies(
-        "python-project", "essential", "cached", "minimum"
-    )
+    service = catalog.project_dependencies("fastapi-service", "essential", "minimum")
+    project = catalog.project_dependencies("python-project", "essential", "minimum")
     runtime = [requirement.name for requirement in service["python"]["runtime"]]
     assert "fastapi" in runtime
     assert all(r.name != "fastapi" for r in project["python"]["runtime"])

@@ -107,7 +107,7 @@ def test_unreachable_or_malformed_registry_raises(
     monkeypatch: pytest.MonkeyPatch, failure: Response | Exception
 ) -> None:
     install(monkeypatch, failure)
-    with pytest.raises(registry.VersionLookupError, match="answer version_source"):
+    with pytest.raises(registry.VersionLookupError, match="Check the network"):
         registry.get_latest_pypi_version("pydantic")
 
 
@@ -346,7 +346,7 @@ def names(requirements: tuple[Requirement, ...]) -> list[str]:
 def test_cached_minimum_renders_floors() -> None:
     # Versions read from the shipped cache, so a refresh doesn't break this.
     python, npm = (catalog.load_cached_versions()[e] for e in Ecosystem)
-    deps = catalog.dependencies(("essential",), "cached", "minimum")
+    deps = catalog.dependencies(("essential",), "minimum")
     assert deps["python"]["runtime"] == (
         Requirement("pydantic[email]", f">={python['pydantic']}"),
     )
@@ -360,7 +360,7 @@ def test_cached_minimum_renders_floors() -> None:
 
 def test_cached_fixed_pins_the_cached_versions() -> None:
     python, npm = (catalog.load_cached_versions()[e] for e in Ecosystem)
-    deps = catalog.dependencies(("essential",), "cached", "fixed")
+    deps = catalog.dependencies(("essential",), "fixed")
     assert deps["python"]["runtime"] == (
         Requirement("pydantic[email]", f"=={python['pydantic']}"),
     )
@@ -368,8 +368,8 @@ def test_cached_fixed_pins_the_cached_versions() -> None:
 
 
 def test_all_adds_the_extras_to_essential() -> None:
-    essential = catalog.dependencies(("essential",), "cached", "minimum")
-    every = catalog.dependencies(("all",), "cached", "minimum")
+    essential = catalog.dependencies(("essential",), "minimum")
+    every = catalog.dependencies(("all",), "minimum")
     assert "pyjokes" not in names(essential["python"]["dev"])
     assert sorted([*names(essential["python"]["dev"]), "pyjokes"]) == names(
         every["python"]["dev"]
@@ -377,29 +377,25 @@ def test_all_adds_the_extras_to_essential() -> None:
     assert names(every["npm"]["dev"]) == ["is-odd", *names(essential["npm"]["dev"])]
 
 
-@pytest.mark.parametrize(
-    ("constraint", "python", "npm"),
-    [("minimum", ">=9.9.9", "^8.8.8"), ("fixed", "==9.9.9", "8.8.8")],
-)
-def test_latest_looks_every_package_up_once(
-    monkeypatch: pytest.MonkeyPatch, constraint: str, python: str, npm: str
+@pytest.mark.parametrize("constraint", ["minimum", "fixed"])
+def test_dependencies_never_ask_the_registries(
+    monkeypatch: pytest.MonkeyPatch, constraint: str
 ) -> None:
     asked = fake_latest(monkeypatch)
-    deps = catalog.dependencies(("all",), "latest", constraint)
-    assert deps["python"]["runtime"] == (Requirement("pydantic[email]", python),)
-    assert {r.version for r in deps["npm"]["dev"]} == {npm}
-    # Asked once per package, and only for the packages the set uses.
-    selected = catalog.catalog().packages(["all"])
-    expected = sorted(
-        p.name
-        for groups in selected.values()
-        for group in groups.values()
-        for p in group
-    )
-    assert sorted(asked) == expected
-    # Cached per answers: rendering another group asks nothing new.
-    catalog.dependencies(("all",), "latest", constraint)
-    assert len(asked) == len(expected)
+    catalog.dependencies(("all",), constraint)
+    assert asked == []
+
+
+def test_latest_versions_look_every_package_up_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = fake_latest(monkeypatch)
+    wanted = {Ecosystem.PYTHON: ["pydantic", "pytest"], Ecosystem.NPM: ["prettier"]}
+    assert catalog.latest_versions(wanted) == {
+        Ecosystem.PYTHON: {"pydantic": "9.9.9", "pytest": "9.9.9"},
+        Ecosystem.NPM: {"prettier": "8.8.8"},
+    }
+    assert sorted(asked) == ["prettier", "pydantic", "pytest"]
 
 
 def test_latest_lookup_failure_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -409,7 +405,7 @@ def test_latest_lookup_failure_propagates(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(catalog, "get_latest_pypi_version", offline)
     monkeypatch.setattr(catalog, "get_latest_npm_version", offline)
     with pytest.raises(registry.VersionLookupError):
-        catalog.dependencies(("essential",), "latest", "fixed")
+        catalog.latest_versions({Ecosystem.PYTHON: ["pydantic"]})
 
 
 def test_latest_versions_of_nothing_asks_nothing() -> None:
@@ -426,11 +422,11 @@ def test_missing_cached_version_names_the_fix(
     with pytest.raises(
         CatalogError, match=r"npm is-odd.*run scripts/update_cached_versions"
     ):
-        catalog.dependencies(("all",), "cached", "minimum")
+        catalog.dependencies(("all",), "minimum")
 
 
 def test_several_sets_are_resolved_together() -> None:
-    deps = catalog.dependencies(("fastapi", "essential"), "cached", "minimum")
+    deps = catalog.dependencies(("fastapi", "essential"), "minimum")
     runtime = names(deps["python"]["runtime"])
     assert runtime == ["fastapi", "pydantic[email]", "uvicorn[standard]"]
     assert "httpx2" in names(deps["python"]["dev"])
@@ -439,11 +435,9 @@ def test_several_sets_are_resolved_together() -> None:
 
 def test_unknown_answers_are_rejected() -> None:
     with pytest.raises(ValueError, match="unknown package_set 'some'"):
-        catalog.dependencies(("some",), "cached", "minimum")
-    with pytest.raises(ValueError, match="unknown version_source 'newest'"):
-        catalog.dependencies(("all",), "newest", "minimum")
+        catalog.dependencies(("some",), "minimum")
     with pytest.raises(ValueError, match="unknown version_constraint 'exact'"):
-        catalog.dependencies(("all",), "cached", "exact")
+        catalog.dependencies(("all",), "exact")
 
 
 # --- refresh ------------------------------------------------------------------

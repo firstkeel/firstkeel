@@ -168,8 +168,7 @@ def get_latest_tag(image: str, pattern: str) -> str:
         ImageLookupError,
     ) as error:
         raise ImageLookupError(
-            f"couldn't list the tags of {image} on {host} ({error}). Check the "
-            "network, or answer version_source with 'cached'."
+            f"couldn't list the tags of {image} on {host} ({error}). Check the network."
         ) from error
     if not tags:
         raise ImageLookupError(f"{host} has no tag of {image} matching {pattern!r}.")
@@ -199,8 +198,7 @@ def get_latest_digest(image: str, tag: str) -> str:
     except (HTTPError, URLError, TimeoutError, ImageLookupError) as error:
         raise ImageLookupError(
             f"couldn't fetch the digest of {image}:{tag} from {host} ({error}). "
-            "Check the network, or answer version_source with 'cached' or "
-            "docker_image_lock with 'version'."
+            "Check the network."
         ) from error
     digest = _header(headers, "docker-content-digest")
     if not _DIGEST.match(digest):

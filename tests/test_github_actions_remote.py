@@ -164,4 +164,4 @@ def test_git_failure_names_the_fix(
     message = str(raised.value)
     assert "couldn't list the tags of owner/repo" in message
     assert detail in message
-    assert "answer version_source with 'cached'" in message
+    assert "Check the network." in message

@@ -100,10 +100,10 @@ def test_project_dependencies_add_the_drivers(
     database_types: tuple[str, ...], drivers: set[str]
 ) -> None:
     plain = project_catalog.project_dependencies(
-        "python-project", "essential", "cached", "minimum"
+        "python-project", "essential", "minimum"
     )
     with_databases = project_catalog.project_dependencies(
-        "python-project", "essential", "cached", "minimum", database_types
+        "python-project", "essential", "minimum", database_types
     )
     names = {r.name for r in with_databases["python"]["runtime"]}
     plain_names = {r.name for r in plain["python"]["runtime"]}

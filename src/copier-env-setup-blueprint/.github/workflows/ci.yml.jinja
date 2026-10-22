@@ -89,7 +89,7 @@ jobs:
     services:
 {%- if "postgresql" in database_types %}
       postgresql:
-        image: {{ docker_image("postgresql", version_source, docker_image_lock) }}
+        image: {{ docker_image("postgresql", docker_image_lock) }}
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
@@ -104,7 +104,7 @@ jobs:
 {%- endif %}
 {%- if "mongodb" in database_types %}
       mongodb:
-        image: {{ docker_image("mongodb", version_source, docker_image_lock) }}
+        image: {{ docker_image("mongodb", docker_image_lock) }}
         env:
           MONGO_INITDB_ROOT_USERNAME: ci
           MONGO_INITDB_ROOT_PASSWORD: ci
@@ -118,7 +118,7 @@ jobs:
 {%- endif %}
 {%- if "qdrant" in database_types %}
       qdrant:
-        image: {{ docker_image("qdrant", version_source, docker_image_lock) }}
+        image: {{ docker_image("qdrant", docker_image_lock) }}
         env:
           QDRANT__TELEMETRY_DISABLED: "true"
         ports:
@@ -131,7 +131,7 @@ jobs:
 {%- endif %}
 {%- if "neo4j" in database_types %}
       neo4j:
-        image: {{ docker_image("neo4j", version_source, docker_image_lock) }}
+        image: {{ docker_image("neo4j", docker_image_lock) }}
         env:
           # Neo4j wants at least 8 characters.
           NEO4J_AUTH: neo4j/ci-password
@@ -147,7 +147,7 @@ jobs:
 {%- endif %}
 {%- if "redis" in database_types %}
       redis:
-        image: {{ docker_image("redis", version_source, docker_image_lock) }}
+        image: {{ docker_image("redis", docker_image_lock) }}
         ports:
           - 6379:6379
         options: >-
