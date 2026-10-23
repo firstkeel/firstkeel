@@ -944,6 +944,8 @@ def test_generated_project_passes_its_own_gates(
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
+        ["uv", "run", "tombi", "format", "--check", "."],
+        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
         ["uv", "run", "validate-pyproject", "pyproject.toml"],
         ["uv", "run", "mypy"],
         ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
@@ -974,6 +976,8 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
+        ["uv", "run", "tombi", "format", "--check", "."],
+        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
         ["uv", "run", "validate-pyproject", "pyproject.toml"],
         ["uv", "run", "mypy"],
         [
@@ -988,6 +992,28 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
     ):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_long_names_keep_toml_formatted(tmp_path: Path, project_type: str) -> None:
+    # The other renders use the short sample names, so a line that only
+    # outgrows tombi's line-width with a longer answer would slip past them.
+    # GitHub's longest owner and repository names: 39 and 100 characters.
+    result = render(
+        tmp_path,
+        f"project_type={project_type}",
+        f"target_name={'o' * 39}",
+        f"repo_name={'r' * 100}",
+    )
+    assert result.returncode == 0, result.stderr
+    for gate in (
+        ["tombi", "format", "--check", "--offline", "."],
+        ["tombi", "lint", "--error-on-warnings", "--offline", "."],
+    ):
+        run = subprocess.run(
+            gate, cwd=tmp_path, capture_output=True, text=True, check=False
         )
         assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
 
