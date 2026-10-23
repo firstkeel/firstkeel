@@ -8,7 +8,13 @@
     pyproject.toml - [project] in PEP 621 order, then [dependency-groups],
     [build-system] and the [tool.*] tables alphabetically, sorted
     classifiers and requirement lists - so formatting a rendered project
-    leaves it unchanged. Keep that order when adding to this file. -#}
+    leaves it unchanged. Keep that order when adding to this file.
+
+    A line holding an answer (package_name) must leave it room to grow:
+    tombi re-wraps an array whose line - trailing comment included - runs
+    past line-width, so an answer goes in an array written one item per line
+    with a trailing comma (a layout tombi keeps at any length), and its
+    comment on the line above, never after it. -#}
 {%- from "_partials/requirements.toml.jinja" import dependency_groups, requirement_lines, version_policy with context -%}
 [project]
 {%- if 'distributable' not in features %}
@@ -99,7 +105,9 @@ skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cac
 [tool.coverage.run]
 # source = ["{{ package_name }}"] is the *package* name, not a path: it resolves
 # regardless of cwd, a path wouldn't necessarily.
-source = ["{{ package_name }}"]
+source = [
+  "{{ package_name }}",
+]
 branch = true
 
 [tool.coverage.report]
@@ -119,7 +127,9 @@ fallback_version = "0.0.0"
 
 [tool.hatch.build.targets.wheel]
 # Map the distribution name to its Python import package explicitly.
-packages = ["src/{{ package_name }}"]
+packages = [
+  "src/{{ package_name }}",
+]
 
 [tool.hatch.build.targets.sdist]
 # An explicit allowlist rather than an exclude list. Hatchling's default
@@ -158,7 +168,8 @@ markers = [
   # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
   "online: needs outbound internet access (add it to tests that call a real network service)",
 ]
-pythonpath = ["src"]  # so tests can import `{{ package_name }}.*` without PYTHONPATH (CI)
+# so tests can import `{{ package_name }}.*` without PYTHONPATH (CI)
+pythonpath = ["src"]
 testpaths = ["tests"]
 
 [tool.ruff]

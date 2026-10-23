@@ -996,6 +996,28 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
 
 
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_long_names_keep_toml_formatted(tmp_path: Path, project_type: str) -> None:
+    # The other renders use the short sample names, so a line that only
+    # outgrows tombi's line-width with a longer answer would slip past them.
+    # GitHub's longest owner and repository names: 39 and 100 characters.
+    result = render(
+        tmp_path,
+        f"project_type={project_type}",
+        f"target_name={'o' * 39}",
+        f"repo_name={'r' * 100}",
+    )
+    assert result.returncode == 0, result.stderr
+    for gate in (
+        ["tombi", "format", "--check", "--offline", "."],
+        ["tombi", "lint", "--error-on-warnings", "--offline", "."],
+    ):
+        run = subprocess.run(
+            gate, cwd=tmp_path, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
 def test_tool_config_is_shared_between_project_types(tmp_path: Path) -> None:
     tools = []
     for project_type in PROJECT_TYPES:
