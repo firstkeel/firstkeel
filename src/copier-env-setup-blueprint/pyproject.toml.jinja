@@ -1,0 +1,222 @@
+{#- One manifest for every project type. The `distributable` feature adds the
+    build system, the version from git tags, the classifiers, the console
+    script and the build targets; everything else is the same for a package
+    and an application. The dependency lists come from
+    future_package/project_types/catalog.py. -#}
+{%- from "_partials/requirements.toml.jinja" import dependency_groups, requirement_lines, version_policy with context -%}
+{%- if 'distributable' in features -%}
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+{% endif -%}
+[project]
+{%- if 'distributable' not in features %}
+# Not a distributable package - no [build-system], so uv installs only the
+# dependencies, never the project itself (uv.lock records it as a virtual
+# project). The table records project metadata (the Python version
+# convention, machine-readable) for tools that read it.
+{%- endif %}
+name = "{{ repo_name }}"
+{%- if 'distributable' in features %}
+# Derived from git tags at build time (see [tool.hatch.version] below) -
+# nothing to hand-bump, nothing that can drift out of sync with a release.
+{%- else %}
+# Not stored here: nothing is built or published from it, so no tool computes
+# a version - `uv version` says so instead of reporting a made-up one. Track
+# releases with Git tags such as `v0.1.0` on commits that have passed CI.
+{%- endif %}
+dynamic = ["version"]
+description = {{ project_description | tojson }}
+readme = "README.md"
+{%- if 'distributable' in features %}
+# A floor, unlike an application's single line: the line the devcontainer
+# runs (the python_version answer), and every newer one is open to it - the
+# classifiers below name them, and CI's test job runs each one.
+requires-python = ">={{ python_version_spec(python_version).line }}"
+{%- else %}
+# Pinned to one Python line, unlike a package's open-ended floor: an
+# application runs on exactly one interpreter - the devcontainer's base image
+# - so this states which, rather than promising compatibility with releases
+# nobody has run it on.
+requires-python = "=={{ python_version_spec(python_version).line }}.*"
+{%- endif %}
+license = "{{ license_expression }}"  # PEP 639 license expression
+license-files = ["LICENSE"]
+{%- if 'distributable' in features %}
+classifiers = [
+{%- for line in supported_python_lines(python_version) %}
+  "Programming Language :: Python :: {{ line }}",
+{%- endfor %}
+  "Typing :: Typed",  # src/{{ package_name }}/py.typed ships type info - PEP 561
+  "Development Status :: 4 - Beta",
+{%- if license_type == "proprietary" %}
+  "Private :: Do Not Upload",  # PyPI rejects any upload carrying it
+{%- endif %}
+]
+{%- endif %}
+# What the {{ 'package' if 'distributable' in features else 'application' }} itself needs at run time. Standards-level metadata
+# (PEP 621) rather than a dependency group, so every tool that reads PEP 621
+# metadata - SBOM generators, dependency scanners - sees the runtime
+# requirements too. Exact versions are pinned in uv.lock (kept current by
+# Dependabot); {{ version_policy() }}.
+# Install without the dev tooling: `uv sync --no-default-groups`.
+dependencies = [
+{{ requirement_lines("runtime") -}}
+]
+authors = [
+  { name = "{{ target_name }}" }
+]
+
+{% if 'cli' in features and 'distributable' in features -%}
+{#- An application's CLI has no console script: nothing installs it, so it
+    runs as `python -m` (see cli_command in copier.yml). -#}
+[project.scripts]
+{{ cli_command }} = "{{ package_name }}.cli:main"
+
+{% endif -%}
+[project.urls]
+Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"
+
+[dependency-groups]
+# Development-only dependencies (PEP 735) - runtime requirements live in
+# [project.dependencies] above. Exact versions are pinned in uv.lock, same as
+# above. Install with `uv sync` (runtime + all dev tools) or
+# `uv sync --only-group <name>` (that group alone). The devcontainer base
+# images already ship the dev tools.
+{{ dependency_groups() }}
+{%- if 'distributable' in features %}
+
+[tool.hatch.version]
+source = "vcs"
+
+# Allow installation before the generated project has its first git commit.
+[tool.hatch.version.raw-options]
+fallback_version = "0.0.0"
+
+[tool.hatch.build.targets.wheel]
+# Map the distribution name to its Python import package explicitly.
+packages = ["src/{{ package_name }}"]
+
+[tool.hatch.build.targets.sdist]
+# An explicit allowlist rather than an exclude list. Hatchling's default
+# sdist selection is "everything git-tracks" - fine for reproducibility, but
+# it drags in devcontainer/CI/lint tooling that a downstream build or
+# `pip download --no-binary` has no use for and that only grows over time as
+# an exclude list would need to keep chasing. Only what's needed to build the
+# wheel and satisfy [project] metadata belongs here: the source, and
+# README.md/LICENSE because `readme` and `license-files` above point at them
+# (hatchling needs them present to reproduce that metadata from the sdist).
+include = [
+  "src/{{ package_name }}",
+  "README.md",
+  "LICENSE",
+]
+{%- endif %}
+
+{# Lint, type-check and test configuration - the same for every project type. -#}
+[tool.codespell]
+# single source of truth for the skip list - run as plain `codespell .`
+# (lockfiles are machine-generated: hashes and package names trip the checker)
+# (codespell does not read .gitignore, so it needs its own entries)
+skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data"
+
+[tool.rumdl]
+# run as plain `rumdl check .` (skips everything .gitignore skips)
+include = ["**/*.md"]
+line-length = 88  # same as ruff
+
+[tool.rumdl.MD013]
+# only prose wraps - long URLs in code and table rows can't
+code_blocks = false
+tables = false
+
+[tool.rumdl.per-file-ignores]
+# PR titles are provided by GitHub, not the Markdown template.
+".github/pull_request_template.md" = ["MD041"]
+
+[tool.ruff]
+extend-exclude = [".claude/"]
+# no target-version: ruff infers it from requires-python - one source of truth
+line-length = 88  # same as black
+
+[tool.ruff.lint]
+extend-select = [
+  "UP",    # pyupgrade
+  "I",     # isort
+  "E",     # Enforce PEP8 error codes (e.g., indentation, line breaks)
+  "F",     # Flake8 codes (undefined names, unused imports, etc.)
+  "B",     # Bugbear for finding more complex bugs
+  "D",     # Pydocstyle for docstring conventions
+  "N",     # Naming conventions (pep8-naming)
+  "W",     # PEP8 warnings (whitespace, deprecation)
+  "C",     # C4 (flake8-comprehensions) + C90 (McCabe cyclomatic complexity)
+  "A",     # https://docs.astral.sh/ruff/rules/#flake8-builtins-a
+  "YTT",   # flake8-2020: misuse of sys.version / sys.version_info
+  "ASYNC", # Async checks
+  "ICN",   # Import conventions
+  "LOG",   # Logging conventions
+  "G",     # Logging format
+  "PIE",   # https://docs.astral.sh/ruff/rules/#flake8-pie-pie
+  "S",     # Security checks (bandit rules)
+  "T20",   # don't allow print statements
+  "RUF",   # ruff-native rules (unused noqa, ambiguous unicode, ...)
+  "SIM",   # flake8-simplify: collapsible ifs, needless bools, ...
+  #"PT",    # Pytest checks (consider enabling it soon)
+  #"EM",    # https://docs.astral.sh/ruff/rules/#flake8-errmsg-em
+  #"PL",    # Pylint rules (if you want even more strictness)
+  #"COM",   # https://docs.astral.sh/ruff/rules/#flake8-commas-com
+  #"ANN",   # Enforce type hints (annotations) # mypy covers type errors; ANN would additionally force annotations everywhere
+]
+ignore = [
+  "E501",   # line-too-long - `ruff format` handles line length where it can
+  "D100",   # missing docstring in public module
+  "D101",   # missing docstring in public class
+  "D102",   # missing docstring in public method
+  "D103",   # missing docstring in public function
+  "D104",   # missing docstring in public package
+  "D203",   # conflicts with D211
+  "D212",   # conflicts with D213 which is better
+  "D413",   # missing blank line after last section
+  "G004",   # Logging statement uses f-string
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+# Run as plain `mypy` after `uv sync` (needs the dependencies and pytest
+# importable; the code under src/ resolves through mypy_path below). No
+# python_version: mypy uses the running interpreter - the devcontainer's,
+# on the line requires-python names - one source of truth.
+files = ["src", "tests"]
+mypy_path = "src"  # so `{{ package_name }}.*` imports resolve without PYTHONPATH (CI)
+strict = true
+
+[[tool.mypy.overrides]]
+# be more lenient on tests so that test code stays cheap to write
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+disallow_untyped_calls = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]  # so tests can import `{{ package_name }}.*` without PYTHONPATH (CI)
+markers = [
+  # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
+  "online: needs outbound internet access (add it to tests that call a real network service)",
+]
+
+[tool.coverage.run]
+# source = ["{{ package_name }}"] is the *package* name, not a path: it resolves
+# regardless of cwd, a path wouldn't necessarily.
+source = ["{{ package_name }}"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+# 100 is honest while the package is this small - grow it deliberately as
+# real code arrives (one source of truth: CI and the pre-push hook both run
+# plain `pytest --cov`).
+fail_under = 100

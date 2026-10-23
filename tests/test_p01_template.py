@@ -13,9 +13,9 @@ from typing import Any
 import pytest
 import yaml
 from future_package.copier_extension import CopierExtension
-from future_package.databases.catalog import Database
+from future_package.databases.catalog import Database, database_type_choices
 from future_package.dependencies.catalog import package_set_choices
-from future_package.docker.catalog import docker_image, load_images
+from future_package.docker.catalog import docker_image, docker_image_name, load_images
 from future_package.github.actions.catalog import load_actions
 from future_package.project_types.catalog import (
     Feature,
@@ -125,7 +125,12 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
         yaml.safe_load(path.read_text())
     ci = (tmp_path / ".github/workflows/ci.yml").read_text()
     assert "${{ github.workflow }}" in ci
-    assert 'sample-project greet "CI"' in ci
+    # CI's build job runs the same wheel check as the local script, which
+    # calls the installed console script.
+    build_steps = yaml.safe_load(ci)["jobs"]["build"]["steps"]
+    assert any(step.get("run") == "scripts/check_build" for step in build_steps)
+    check_build = (tmp_path / "scripts/check_build").read_text()
+    assert '\n  sample-project greet "build-test"\n' in check_build
     assert (tmp_path / ".github/CODEOWNERS").read_text().endswith("* @sample-owner\n")
     assert os.access(tmp_path / "scripts/check_build", os.X_OK)
     assert os.access(tmp_path / ".githooks/pre-push", os.X_OK)
@@ -136,8 +141,10 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     license_text = (tmp_path / "LICENSE").read_text()
     year = datetime.now(UTC).year
     assert f"Copyright (c) {year} sample-owner\n" in license_text
-    # Computed from project_type on every run - never recorded.
+    # Computed from the other answers on every run - never recorded.
     assert "features" not in answers
+    assert "cli_command" not in answers
+    assert "server_databases" not in answers
     assert not (tmp_path / "future_package").exists()
     assert not (tmp_path / "copier.yml").exists()
     assert not list(tmp_path.rglob("*.jinja"))
@@ -193,6 +200,11 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
     init = (tmp_path / "src/sample_project/__init__.py").read_text()
     assert "importlib.metadata" not in init
+    # Nothing installs an application, so its CLI runs as a module.
+    readme = (tmp_path / "README.md").read_text()
+    assert "`uv run python -m sample_project.cli greet Ada`" in readme
+    cli = (tmp_path / "src/sample_project/cli.py").read_text()
+    assert "run it with `python -m sample_project.cli`" in cli
     for path in (tmp_path / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
     assert not (tmp_path / "_partials").exists()
@@ -348,8 +360,14 @@ def test_database_types_decide_the_setup(
         image = test_job["services"][server]["image"]
         assert image == compose["services"][server]["image"]
     dependabot = yaml.safe_load((tmp_path / ".github/dependabot.yml").read_text())
-    ecosystems = [update["package-ecosystem"] for update in dependabot["updates"]]
-    assert ("docker-compose" in ecosystems) is bool(servers)
+    updates = {update["package-ecosystem"]: update for update in dependabot["updates"]}
+    assert ("docker-compose" in updates) is bool(servers)
+    if servers:
+        # Every server's major moves by hand, named as images.toml names it.
+        ignored = [
+            rule["dependency-name"] for rule in updates["docker-compose"]["ignore"]
+        ]
+        assert sorted(ignored) == sorted(docker_image_name(s) for s in servers)
 
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["database_types"] == database_types
@@ -559,6 +577,7 @@ def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
         ("project_type", project_type_choices),
         ("python_version", python_version_choices),
         ("package_set", package_set_choices),
+        ("database_types", database_type_choices),
     ],
 )
 def test_computed_choices_keep_the_catalog_order(

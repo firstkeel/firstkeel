@@ -239,6 +239,16 @@ def _image(key: str) -> Image:
         raise ValueError(f"unknown image {key!r} (see images.toml)") from None
 
 
+def docker_image_name(key: str) -> str:
+    """
+    Name an image the way Dependabot's `dependency-name` does - no tag.
+
+    Returns:
+        str: The image's name in images.toml: `postgres`, `qdrant/qdrant`.
+    """
+    return _image(key).name
+
+
 @cache
 def docker_image(key: str, docker_image_lock: str) -> str:
     """
