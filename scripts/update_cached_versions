@@ -5,7 +5,8 @@
 # tags and commit SHAs from GitHub. One file holds them all:
 #   src/copier-env-setup-blueprint/future_package/pins/pins.toml
 # Needs network access. Copier never runs this: run it by hand, review the
-# diff, commit it.
+# diff, commit it. Renovate moves the same pins with a weekly PR
+# (renovate.json) - this is the way to move them now, without waiting.
 #
 # `scripts/update_cached_versions --check` only reports what would change, and
 # exits 1 if anything would.
