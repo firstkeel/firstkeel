@@ -1,4 +1,4 @@
-"""Unit tests for the registry tag and digest lookups, with the network faked out."""
+"""Unit tests for the docker datasource - tag and digest lookups, network faked."""
 
 import json
 from collections.abc import Iterator
@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request
 
 import pytest
-from future_package.docker import registry
+from future_package.pins.datasources import docker as registry
 
 DIGEST = "sha256:" + "ab" * 32
 CHALLENGE = (

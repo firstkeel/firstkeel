@@ -8,16 +8,16 @@
 #                test, CI's service container - and loop over
 #                `server_databases` for what every server gets alike: a
 #                healthy dependency, a data volume, a Dependabot rule. A
-#                server's image is the images.toml entry of the same key
-#                (future_package/docker/).
+#                server's image is the [docker.<key>] pin of the same key in
+#                future_package/pins/pins.toml.
 #   manifests    get the drivers through project_dependencies(), which merges
 #                database_package_sets() into the other package sets.
 #
 # Adding a database:
 #   1. Add it to Database and SPECS below.
 #   2. Add its driver's building-block set to package_sets.toml (if it needs
-#      a package), and for a server its image to images.toml; then run
-#      scripts/update_cached_versions.
+#      a package), and for a server its image to ../pins/pins.toml; then
+#      run scripts/update_cached_versions.
 #   3. Add src/<package>/<name>_db.py and tests/test_<name>_db.py, gated on
 #      `'<name>' in database_types` in their file names, then the blocks only
 #      it has: its master environment, and for a server its compose service,

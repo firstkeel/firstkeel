@@ -9,37 +9,38 @@
 #                       project type adds sets of its own on top (see
 #                       future_package/project_types/).
 #   version_constraint  HOW the manifests state them - a floor or an exact pin.
-# The versions themselves always come from cached_versions.json, a snapshot
-# refreshed by hand with scripts/update_cached_versions.
+# The versions themselves always come from the [pypi] and [npm] pins in
+# ../pins/pins.toml, a snapshot refreshed by hand with
+# scripts/update_cached_versions - which also keeps those two tables in step
+# with the packages named here.
 
-import json
 import re
 import tomllib
-from collections.abc import Callable, Iterable, Iterator, Mapping
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
 from pathlib import Path
 from typing import Any
 
-from future_package.dependencies.registry import (
-    get_latest_npm_version,
-    get_latest_pypi_version,
-)
+from future_package.pins.catalog import REFRESH_COMMAND, Datasource, Pin, pins, settled
+from future_package.validation import parse_answer
 
-_HERE = Path(__file__).parent
-PACKAGE_SETS_FILE = _HERE / "package_sets.toml"
-CACHED_VERSIONS_FILE = _HERE / "cached_versions.json"
-REFRESH_COMMAND = "scripts/update_cached_versions"
-# Registry lookups are network-bound, so they run side by side - one round
-# trip of latency instead of one per package.
-MAX_LOOKUP_WORKERS = 8
+PACKAGE_SETS_FILE = Path(__file__).parent / "package_sets.toml"
 
 
 class Ecosystem(StrEnum):
     PYTHON = "python"
     NPM = "npm"
+
+
+# The pins.toml table each ecosystem's versions are pinned in. A set names a
+# package by its pin's key - the package's name, unless pins.toml pins it
+# under another key.
+DATASOURCES: Mapping[Ecosystem, Datasource] = {
+    Ecosystem.PYTHON: Datasource.PYPI,
+    Ecosystem.NPM: Datasource.NPM,
+}
 
 
 class VersionConstraint(StrEnum):
@@ -75,7 +76,7 @@ _PACKAGE = re.compile(
 
 
 class CatalogError(ValueError):
-    """package_sets.toml or cached_versions.json doesn't hold what it should."""
+    """package_sets.toml doesn't hold what it should."""
 
 
 @dataclass(frozen=True, order=True)
@@ -142,9 +143,6 @@ class Requirement:
     # The full specifier: `>=2.13.4` / `==2.13.4` (Python), `^3.9.6` / `3.9.6` (npm).
     version: str
     comment: str | None = None
-
-
-Versions = dict[Ecosystem, dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -344,37 +342,6 @@ def load_catalog(path: Path = PACKAGE_SETS_FILE) -> Catalog:
     return Catalog(sets, notes)
 
 
-def load_cached_versions(path: Path = CACHED_VERSIONS_FILE) -> Versions:
-    """
-    Read cached_versions.json.
-
-    Returns:
-        Versions: Each ecosystem's package names mapped to their versions.
-
-    Raises:
-        CatalogError: If the file isn't `{ecosystem: {name: version}}`.
-    """
-    raw = _table(json.loads(path.read_text(encoding="utf-8")), path.name)
-    versions: Versions = {ecosystem: {} for ecosystem in Ecosystem}
-    for key, table in raw.items():
-        ecosystem = _ecosystem(key, path.name)
-        for name, version in _table(table, f"{path.name}: {key}").items():
-            if not isinstance(version, str):
-                raise CatalogError(f"{path.name}: {key}.{name} must be a string")
-            versions[ecosystem][name] = version
-    return versions
-
-
-def dump_cached_versions(versions: Versions, path: Path = CACHED_VERSIONS_FILE) -> None:
-    # Sorted keys and a trailing newline: a refresh's diff shows only the
-    # versions that moved, and prettier is happy with the file as written.
-    data = {
-        str(ecosystem): dict(sorted(names.items()))
-        for ecosystem, names in versions.items()
-    }
-    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
 @cache
 def catalog() -> Catalog:
     """Read package_sets.toml - once per process."""
@@ -394,56 +361,20 @@ def package_set_choices() -> dict[str, str]:
 # --- versions -----------------------------------------------------------------
 
 
-def _latest_lookup(ecosystem: Ecosystem) -> Callable[[str], str]:
-    # Resolved at call time rather than in a module-level dict, so tests can
-    # swap the module attributes out.
-    if ecosystem is Ecosystem.PYTHON:
-        return get_latest_pypi_version
-    return get_latest_npm_version
-
-
-def latest_versions(wanted: Mapping[Ecosystem, Iterable[str]]) -> Versions:
-    """
-    Look the newest release of every wanted package up on its registry.
-
-    All lookups run concurrently; the first failure aborts the lot.
-
-    Returns:
-        Versions: Each wanted name mapped to its newest version.
-    """
-    jobs = sorted(
-        {(ecosystem, name) for ecosystem, names in wanted.items() for name in names}
-    )
-    versions: Versions = {ecosystem: {} for ecosystem in Ecosystem}
-    if not jobs:
-        return versions
-    with ThreadPoolExecutor(max_workers=min(MAX_LOOKUP_WORKERS, len(jobs))) as pool:
-        found = pool.map(lambda job: _latest_lookup(job[0])(job[1]), jobs)
-        for (ecosystem, name), version in zip(jobs, found, strict=True):
-            versions[ecosystem][name] = version
-    return versions
-
-
-def _cached_versions(wanted: Mapping[Ecosystem, Iterable[str]]) -> Versions:
-    cached = load_cached_versions()
+def _pinned(
+    wanted: Mapping[Ecosystem, Iterable[str]],
+) -> dict[Ecosystem, dict[str, Pin]]:
+    current = pins()
+    pinned = {ecosystem: current[DATASOURCES[ecosystem]] for ecosystem in Ecosystem}
     missing = sorted(
         f"{ecosystem} {name}"
         for ecosystem, names in wanted.items()
         for name in names
-        if name not in cached[ecosystem]
+        if name not in pinned[ecosystem]
     )
     if missing:
-        raise CatalogError(
-            f"no cached version for {', '.join(missing)} - run {REFRESH_COMMAND}"
-        )
-    return cached
-
-
-def _answer[E: StrEnum](kind: type[E], value: str, question: str) -> E:
-    try:
-        return kind(value)
-    except ValueError:
-        raise ValueError(f"unknown {question} {value!r}") from None
+        raise CatalogError(f"no pin for {', '.join(missing)} - run {REFRESH_COMMAND}")
+    return pinned
 
 
 @cache
@@ -465,26 +396,30 @@ def dependencies(
             ecosystem, then group - every group present, empty when the set
             puts nothing there. Templates read e.g. `.python.lint`.
     """
-    constraint = _answer(VersionConstraint, version_constraint, "version_constraint")
+    constraint = parse_answer(
+        VersionConstraint, version_constraint, "version_constraint"
+    )
     current = catalog()
     packages = current.packages(package_sets)
     wanted = {
         ecosystem: {package.name for group in groups.values() for package in group}
         for ecosystem, groups in packages.items()
     }
-    versions = _cached_versions(wanted)
+    pinned = _pinned(wanted)
+
+    def requirement(ecosystem: Ecosystem, package: Package) -> Requirement:
+        found = pinned[ecosystem][package.name]
+        version, _ = settled(found)
+        return Requirement(
+            # The pin's package: the key it is pinned under may be another.
+            str(Package(found.package, package.extras)),
+            _SPECIFIERS[ecosystem, constraint].format(version),
+            current.notes[ecosystem].get(package.name),
+        )
+
     return {
         str(ecosystem): {
-            group: tuple(
-                Requirement(
-                    str(package),
-                    _SPECIFIERS[ecosystem, constraint].format(
-                        versions[ecosystem][package.name]
-                    ),
-                    current.notes[ecosystem].get(package.name),
-                )
-                for package in group_packages
-            )
+            group: tuple(requirement(ecosystem, package) for package in group_packages)
             for group, group_packages in groups.items()
         }
         for ecosystem, groups in packages.items()

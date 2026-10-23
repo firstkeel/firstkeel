@@ -157,7 +157,7 @@ python_version:
   default: latest
 
 # Computed, never asked and never recorded (when: false): the python_version
-# answer's base image in future_package/docker/images.toml. The Dockerfile
+# answer's base image in future_package/pins/pins.toml. The Dockerfile
 # pulls it, and docker_image_lock's choices below show it as their example.
 python_image:
   type: str
@@ -179,7 +179,7 @@ dev_coding_harnesses:
 # Selecting none is a valid answer - a multiselect returns an empty list, so
 # "no database" needs no choice of its own. SQLite and DuckDB are files on the
 # master service; the servers run as their own services in docker-compose.yml,
-# from the official images in future_package/docker/images.toml. Each one
+# from the official images in future_package/pins/pins.toml. Each one
 # brings a connection snippet, its test and its driver.
 database_types:
   type: str
@@ -203,10 +203,9 @@ server_databases:
 # go into pyproject.toml and package.json (on top of those project_type adds),
 # version_constraint HOW the manifests state them. See
 # future_package/dependencies/catalog.py. The versions themselves - and the
-# Dockerfile's base image tags and digests (future_package/docker/catalog.py)
-# and the workflows' GitHub Actions tags and commit SHAs
-# (future_package/github/actions/catalog.py) - always come from the snapshot
-# shipped with this template, refreshed by hand with
+# Dockerfile's base image tags and digests and the workflows' GitHub Actions
+# tags and commit SHAs - always come from the snapshot shipped with this
+# template, future_package/pins/pins.toml, refreshed by hand with
 # scripts/update_cached_versions. docker_image_lock and github_action_lock
 # decide HOW the Dockerfile and the workflows state those.
 

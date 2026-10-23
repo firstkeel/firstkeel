@@ -13,12 +13,12 @@ from future_package.databases.catalog import (
     server_databases,
 )
 from future_package.dependencies import catalog as dependency_catalog
-from future_package.docker.catalog import load_images
+from future_package.pins.catalog import Datasource, load_pins
 from future_package.project_types import catalog as project_catalog
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 # The answers that run as their own docker-compose service, from the
-# images.toml entry of the same key.
+# [docker] pin of the same key in pins.toml.
 SERVERS = (
     Database.POSTGRESQL,
     Database.MONGODB,
@@ -62,12 +62,12 @@ def test_every_database_names_its_package_sets() -> None:
 
 def test_every_server_has_an_image() -> None:
     assert tuple(database for database, spec in SPECS.items() if spec.server) == SERVERS
-    images = load_images()
-    assert images["postgresql"].name == "postgres"
-    assert images["mongodb"].name == "mongo"
-    assert images["qdrant"].name == "qdrant/qdrant"
-    assert images["neo4j"].name == "neo4j"
-    assert images["redis"].name == "redis"
+    images = load_pins()[Datasource.DOCKER]
+    assert images["postgresql"].package == "postgres"
+    assert images["mongodb"].package == "mongo"
+    assert images["qdrant"].package == "qdrant/qdrant"
+    assert images["neo4j"].package == "neo4j"
+    assert images["redis"].package == "redis"
     assert set(SERVERS) <= set(images)
 
 

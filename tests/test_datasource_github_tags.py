@@ -1,12 +1,12 @@
-"""Unit tests for the GitHub tag and commit lookups, with git faked out."""
+"""Unit tests for the github-tags datasource - tags and commits, git faked."""
 
 import subprocess
 from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from future_package.github.actions import remote
-from future_package.github.actions.remote import ActionLookupError
+from future_package.pins.datasources import github_tags as remote
+from future_package.pins.datasources.github_tags import GitHubLookupError
 
 TAG_OBJECT = "11" * 20
 COMMIT = "22" * 20
@@ -74,7 +74,7 @@ def test_latest_tag_compares_numbers(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_no_matching_tag_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, LISTING)
-    with pytest.raises(ActionLookupError, match=r"owner/repo has no tag matching"):
+    with pytest.raises(GitHubLookupError, match=r"owner/repo has no tag matching"):
         remote.get_latest_tag("owner/repo", r"v3\.\d+\.\d+")
 
 
@@ -88,7 +88,7 @@ def test_tag_that_cannot_be_a_comment_is_skipped(
 
 def test_branches_are_no_tags(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, LISTING)
-    with pytest.raises(ActionLookupError, match="has no tag 'main'"):
+    with pytest.raises(GitHubLookupError, match="has no tag 'main'"):
         remote.get_commit("owner/repo", "main")
 
 
@@ -102,13 +102,13 @@ def test_require_ref_accepts_tags_and_branches(
 
 def test_require_ref_names_the_missing_ref(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, LISTING)
-    with pytest.raises(ActionLookupError, match="has no tag or branch 'release/v2'"):
+    with pytest.raises(GitHubLookupError, match="has no tag or branch 'release/v2'"):
         remote.require_ref("owner/repo", "release/v2")
 
 
 def test_missing_tag_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, LISTING)
-    with pytest.raises(ActionLookupError, match=r"owner/repo has no tag 'v0.0.1'"):
+    with pytest.raises(GitHubLookupError, match=r"owner/repo has no tag 'v0.0.1'"):
         remote.get_commit("owner/repo", "v0.0.1")
 
 
@@ -119,7 +119,7 @@ def test_malformed_repository_never_reaches_git(
     monkeypatch: pytest.MonkeyPatch, repository: str
 ) -> None:
     commands = install(monkeypatch, LISTING)
-    with pytest.raises(ActionLookupError, match="not a GitHub repository"):
+    with pytest.raises(GitHubLookupError, match="not a GitHub repository"):
         remote.get_commit(repository, "v1")
     assert commands == []
 
@@ -137,7 +137,7 @@ def test_malformed_listing_is_an_error(
     monkeypatch: pytest.MonkeyPatch, line: str
 ) -> None:
     install(monkeypatch, f"{line}\n")
-    with pytest.raises(ActionLookupError, match="git ls-remote returned"):
+    with pytest.raises(GitHubLookupError, match="git ls-remote returned"):
         remote.get_commit("owner/repo", "v1")
 
 
@@ -159,7 +159,7 @@ def test_git_failure_names_the_fix(
     monkeypatch: pytest.MonkeyPatch, error: Exception, detail: str
 ) -> None:
     install(monkeypatch, error)
-    with pytest.raises(ActionLookupError) as raised:
+    with pytest.raises(GitHubLookupError) as raised:
         remote.get_commit("owner/repo", "v1")
     message = str(raised.value)
     assert "couldn't list the tags of owner/repo" in message
