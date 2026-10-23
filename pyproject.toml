@@ -131,6 +131,7 @@ extend-select = [
   "F",  # Flake8 codes (undefined names, unused imports, etc.)
   "B",  # Bugbear for finding more complex bugs
   "D",  # Pydocstyle for docstring conventions
+  "D213",  # summary on the 2nd line - convention = "google" turns it off
   "N",  # Naming conventions (pep8-naming)
   "W",  # PEP8 warnings (whitespace, deprecation)
   "C",  # C4 (flake8-comprehensions) + C90 (McCabe cyclomatic complexity)
@@ -146,6 +147,10 @@ extend-select = [
   "RUF",  # ruff-native rules (unused noqa, ambiguous unicode, ...)
   "SIM",  # flake8-simplify: collapsible ifs, needless bools, ...
   "PT",  # Pytest checks
+  "PTH",  # flake8-use-pathlib
+  "PERF",  # Perflint
+  "FURB",  # Refurb
+  "DTZ",  # flake8-datetimez
   # "EM",  # https://docs.astral.sh/ruff/rules/#flake8-errmsg-em
   # "PL",  # Pylint rules (if you want even more strictness)
   # "COM",  # https://docs.astral.sh/ruff/rules/#flake8-commas-com
@@ -158,14 +163,15 @@ ignore = [
   "D102",  # missing docstring in public method
   "D103",  # missing docstring in public function
   "D104",  # missing docstring in public package
-  "D203",  # conflicts with D211
   "D212",  # conflicts with D213 which is better
-  "D413",  # missing blank line after last section
   "G004",  # Logging statement uses f-string
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/*" = ["S"]  # also the template's own tests
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.rumdl]
 # run as plain `rumdl check .` (skips everything .gitignore skips)
