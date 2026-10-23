@@ -3,9 +3,16 @@
 # token stored or rotated. Only fires when a GitHub Release is published
 # (hatch-vcs derives the version from the tag the release points at - see
 # [tool.hatch.version] in pyproject.toml), and only runs against the
+{%- if use_paid_github_features %}
 # `production` environment, so an OIDC token is only ever minted for a run
 # that environment's protection rules (repo Settings -> Environments) have
 # allowed through - not merely to anyone with push access to this repo.
+{%- else %}
+# `production` environment, so an OIDC token is only ever minted for a run
+# from a branch or tag that environment allows - protect it with a list of
+# branches and tags using naming patterns (repo Settings -> Environments ->
+# Deployment branches and tags -> Selected branches and tags), e.g. `v*`.
+{%- endif %}
 #
 # Configure a Trusted Publisher on PyPI against:
 #   owner: {{ target_name }}, repository: {{ repo_name }},
@@ -15,8 +22,13 @@
 # publishing will fail with a Trusted Publisher mismatch.
 #
 # No lint/test/build gate in this workflow itself - by design it relies on
+{%- if use_paid_github_features %}
 # ci.yml already having passed on the commit a release tag points at (branch
 # protection on main should enforce that). It does still build fresh
+{%- else %}
+# ci.yml already having passed on the commit a release tag points at (tag
+# releases only on commits with a green ci-success). It does still build fresh
+{%- endif %}
 # sdist/wheel here rather than reusing ci.yml's, so what gets uploaded is
 # built from exactly the tagged commit.
 #

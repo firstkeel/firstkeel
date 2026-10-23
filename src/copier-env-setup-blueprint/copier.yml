@@ -52,6 +52,37 @@ repo_name:
     repo_name {{ SLUG_HELP }}
     {% endif %}
 
+repository_visibility:
+  type: str
+  help: Is the GitHub repository public or private?
+  choices:
+    "Public": public
+    "Private": private
+  default: public
+
+# Asked only for private repositories: the features below are free on public
+# ones. Unasked, it stays false and is not recorded - templates switch on
+# use_paid_github_features instead.
+include_paid_github_features:
+  type: bool
+  help: >-
+    Include features that need a paid GitHub plan on private repositories
+    (CodeQL code scanning, rulesets, CODEOWNERS)?
+  default: false
+  when: "{{ repository_visibility == 'private' }}"
+
+# Computed, never asked and never recorded (when: false): whether the project
+# gets the GitHub features that are free on public repositories but paid on
+# private ones - .github/workflows/codeql.yml, .github/rulesets/,
+# .github/CODEOWNERS - and whether its docs mention them. Private vulnerability reporting switches on
+# repository_visibility alone: GitHub offers it on public repositories only,
+# paid plan or not.
+use_paid_github_features:
+  type: bool
+  default: >-
+    {{ repository_visibility == 'public' or include_paid_github_features }}
+  when: false
+
 # The choices are the types in future_package/project_types/project_types.toml
 # - a type added there shows up here without touching this file.
 # Choices computed from a catalog go through `items | list` before `tojson`:
@@ -105,6 +136,16 @@ package_name:
     package_name must be a valid ASCII Python identifier and not a keyword.
     {% endif %}
 
+# Computed, never asked and never recorded (when: false): how the `cli`
+# feature's command is run - the console script a distributable package
+# installs, `python -m` for an application, which installs nothing.
+cli_command:
+  type: str
+  default: >-
+    {{ repo_name if 'distributable' in features
+    else 'python -m ' ~ package_name ~ '.cli' }}
+  when: false
+
 # The choices are the versions in future_package/python/versions.toml, each
 # shown with the line it stands for today. The answer names a role, so
 # `copier update` moves the project along when that file moves the lines.
@@ -134,26 +175,29 @@ dev_coding_harnesses:
   multiselect: true
   default: "[claude_code, openai_codex]"
 
+# The choices are the databases in future_package/databases/catalog.py.
 # Selecting none is a valid answer - a multiselect returns an empty list, so
 # "no database" needs no choice of its own. SQLite and DuckDB are files on the
 # master service; the servers run as their own services in docker-compose.yml,
 # from the official images in future_package/docker/images.toml. Each one
-# brings a connection snippet, its test and its driver
-# (future_package/databases/catalog.py).
+# brings a connection snippet, its test and its driver.
 database_types:
   type: str
   help: >-
     Which databases should be configured for this project?
-  choices:
-    "SQLite (Embedded Relational Database)": sqlite
-    "DuckDB (Analytical OLAP Database)": duckdb
-    "PostgreSQL (Relational OLTP Database)": postgresql
-    "MongoDB (Document Database)": mongodb
-    "Qdrant (Vector Database)": qdrant
-    "Neo4j (Graph Database)": neo4j
-    "Redis (In-Memory Key-Value Database)": redis
+  choices: "{{ database_type_choices() | items | list | tojson }}"
   multiselect: true
   default: "[]"
+
+# Computed, never asked and never recorded (when: false): the chosen
+# databases that run as a service of their own, in the catalog's order.
+# Templates loop over it for what every server gets alike - a healthy
+# dependency of the master service, a data volume, a Dependabot rule - and
+# test it for whether there are any.
+server_databases:
+  type: yaml
+  default: "{{ select_server_databases(database_types) | list | tojson }}"
+  when: false
 
 # The dependency questions are independent: package_set picks WHICH packages
 # go into pyproject.toml and package.json (on top of those project_type adds),

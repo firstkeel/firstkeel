@@ -18,7 +18,7 @@ name: Audit
 
 on:
   schedule:
-    # Weekly re-audit; timed off the top of the hour, like codeql.yml, to
+    # Weekly re-audit; timed off the top of the hour{% if use_paid_github_features %}, like codeql.yml,{% endif %} to
     # avoid GitHub's cron load spikes.
     - cron: "20 3 * * 1"
   # Manual runs from the Actions tab, e.g. to confirm a fix for a finding.

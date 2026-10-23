@@ -1,4 +1,7 @@
 {%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
+{#- The jobs a feature adds append themselves where they are defined, so
+    ci-success needs each of them without a second list to keep in step. -#}
+{%- set gated_jobs = [] -%}
 # Runs on every push and pull request: the same lint and test gates
 # scripts/lint and scripts/test run locally (and the pre-push hook runs
 # before every push - see .githooks/pre-push). Same tools, listed as
@@ -84,7 +87,7 @@ jobs:
       matrix:
         python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
 {%- endif %}
-{%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types or "redis" in database_types %}
+{%- if server_databases %}
     # The database tests talk to real servers: the same images
     # .devcontainer/docker-compose.yml runs, with throwaway CI credentials.
     # The steps wait for the healthchecks before they start.
@@ -212,7 +215,9 @@ jobs:
 
   # The lint/test jobs run against the *installed* project (`uv sync`
   # installs it in editable mode); this job separately proves the built
-  # artifacts a real `pip install` would use also work.
+  # artifacts a real `pip install` would use also work - with
+  # scripts/check_build, the same check the README offers locally.
+{%- set _ = gated_jobs.append("build") %}
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -228,25 +233,15 @@ jobs:
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true
-      - name: Build sdist and wheel
-        run: uv build
-{%- if 'cli' in features %}
-      - name: Verify the wheel installs and the console script runs
-        run: |
-          uv run --isolated --no-project --with dist/*.whl -- \
-            {{ repo_name }} greet "CI"
-{%- else %}
-      - name: Verify the wheel installs and imports
-        run: |
-          uv run --isolated --no-project --with dist/*.whl -- \
-            python -c "import {{ package_name }}"
-{%- endif %}
+      - name: Build the sdist and wheel, then verify the installed wheel
+        run: scripts/check_build
 {%- endif %}
 {%- if 'web-api' in features %}
 
   # The lint/test jobs run the app from the source tree; this job builds the
   # production image (.devcontainer/Dockerfile's `service` stage) and proves
   # the app imports inside it, with only the runtime dependencies installed.
+{%- set _ = gated_jobs.append("image") %}
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -262,23 +257,28 @@ jobs:
       - name: Verify the app imports in the image
         run: docker run --rm {{ repo_name }}:ci python -c "import {{ package_name }}.app"
 {%- endif %}
+{%- if use_paid_github_features %}
 
   # The one check .github/rulesets/protect-main.json requires. Requiring the
   # jobs above by name doesn't work: a matrix job reports one check per entry
   # (`test (3.15)`), never a plain `test`, so that required check would never
   # arrive. `always()`, because a job skipped after a failed `needs` reports
   # as passing - this job has to run and fail instead.
+{%- else %}
+
+  # One check that sums up the jobs above: a matrix job reports one check per
+  # entry (`test (3.15)`), never a plain `test`. `always()`, because a job
+  # skipped after a failed `needs` reports as passing - this job has to run
+  # and fail instead.
+{%- endif %}
   ci-success:
     if: always()
     needs:
       - lint
       - test
-{%- if 'distributable' in features %}
-      - build
-{%- endif %}
-{%- if 'web-api' in features %}
-      - image
-{%- endif %}
+{%- for job in gated_jobs %}
+      - {{ job }}
+{%- endfor %}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -102,29 +102,13 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       {%- endif %}
-    {%- if "postgresql" in database_types or "mongodb" in database_types or "qdrant" in database_types or "neo4j" in database_types or "redis" in database_types %}
+    {%- if server_databases %}
     # Start once the databases accept connections - see their healthchecks.
     depends_on:
-      {%- if "postgresql" in database_types %}
-      postgresql:
+      {%- for database in server_databases %}
+      {{ database }}:
         condition: service_healthy
-      {%- endif %}
-      {%- if "mongodb" in database_types %}
-      mongodb:
-        condition: service_healthy
-      {%- endif %}
-      {%- if "qdrant" in database_types %}
-      qdrant:
-        condition: service_healthy
-      {%- endif %}
-      {%- if "neo4j" in database_types %}
-      neo4j:
-        condition: service_healthy
-      {%- endif %}
-      {%- if "redis" in database_types %}
-      redis:
-        condition: service_healthy
-      {%- endif %}
+      {%- endfor %}
     {%- endif %}
     # No privilege escalation via setuid binaries, and drop the raw-socket capability.
     security_opt:
@@ -289,11 +273,7 @@ networks:
 {%- set named_volumes = [] %}
 {%- if "claude_code" in dev_coding_harnesses %}{% set _ = named_volumes.append("claude-home") %}{% endif %}
 {%- if "openai_codex" in dev_coding_harnesses %}{% set _ = named_volumes.append("codex-home") %}{% endif %}
-{%- if "postgresql" in database_types %}{% set _ = named_volumes.append("postgresql-data") %}{% endif %}
-{%- if "mongodb" in database_types %}{% set _ = named_volumes.append("mongodb-data") %}{% endif %}
-{%- if "qdrant" in database_types %}{% set _ = named_volumes.append("qdrant-data") %}{% endif %}
-{%- if "neo4j" in database_types %}{% set _ = named_volumes.append("neo4j-data") %}{% endif %}
-{%- if "redis" in database_types %}{% set _ = named_volumes.append("redis-data") %}{% endif %}
+{%- for database in server_databases %}{% set _ = named_volumes.append(database ~ "-data") %}{% endfor %}
 {%- if named_volumes %}
 
 volumes:

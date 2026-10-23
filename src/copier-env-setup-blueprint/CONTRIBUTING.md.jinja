@@ -23,7 +23,7 @@
 - GitHub Actions float on their major versions (`actions/checkout@v7`) -
   Dependabot proposes each new major.
 {% endif -%}
-{% set database_images = ' and database service images' if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types or 'redis' in database_types else '' -%}
+{% set database_images = ' and database service images' if server_databases else '' -%}
 {% if docker_image_lock == 'digest' -%}
 - Docker base images{{ database_images }} stay pinned to version tags and
   digests - Dependabot keeps the pins current.
@@ -36,5 +36,10 @@
   (`python:slim`) - each build pulls the newest image, so builds are not
   reproducible.
 {% endif -%}
+{% if use_paid_github_features -%}
 - `main` only takes pull requests with a green `ci-success` check - CI's
   summary job, which passes only once every other job has.
+{%- else -%}
+- Merge into `main` only pull requests with a green `ci-success` check -
+  CI's summary job, which passes only once every other job has.
+{%- endif %}

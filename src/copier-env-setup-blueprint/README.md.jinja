@@ -40,7 +40,7 @@ Replace the starter greeting and validation examples and their tests as your
 | Command | Purpose |
 | --- | --- |
 {% if 'cli' in features -%}
-| `uv run {{ repo_name if 'distributable' in features else 'python -m ' ~ package_name ~ '.cli' }} greet Ada` | Run the starter CLI |
+| `uv run {{ cli_command }} greet Ada` | Run the starter CLI |
 {% endif -%}
 {% if 'web-api' in features -%}
 | `uv run uvicorn --app-dir src {{ package_name }}.app:app --reload` | Serve the API on port 8000, reloading on changes |
@@ -93,7 +93,7 @@ version and see the connection work.
 {%- if 'redis' in database_types %}
 | Redis | The `redis` service, from the official `redis` image | `{{ package_name }}.redis_db.connect()` |
 {%- endif %}
-{%- if 'postgresql' in database_types or 'mongodb' in database_types or 'qdrant' in database_types or 'neo4j' in database_types or 'redis' in database_types %}
+{%- if server_databases %}
 
 The database services publish no ports: only the devcontainer reaches them, by
 service name, and it starts once they pass their healthchecks. CI's test job
@@ -121,8 +121,15 @@ Create version tags such as `v0.1.0` on commits that have passed CI.
 
 Before publishing a GitHub Release, configure a PyPI Trusted Publisher for
 `{{ target_name }}/{{ repo_name }}`, workflow `publish.yml`, environment
+{%- if use_paid_github_features %}
 `production`. Create that GitHub environment and its protection rules. The
 publish workflow builds and uploads the release to PyPI.
+{%- else %}
+`production`. Create that GitHub environment and protect it with a list of
+branches and tags using naming patterns (**Deployment branches and tags →
+Selected branches and tags**, e.g. `v*`). The publish workflow builds and
+uploads the release to PyPI.
+{%- endif %}
 {%- else -%}
 ## Repository setup
 
@@ -137,11 +144,18 @@ the runtime dependencies and `src/`, run by uvicorn as an unprivileged user.
 CI's `image` job builds it on every push; push it to your registry of choice
 from there.
 {%- endif %}
+{%- if repository_visibility == 'public' %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
 committing them does not activate branch or tag protection. Enable private
 vulnerability reporting in repository settings. CodeQL requires a public
 repository or the appropriate GitHub security plan; see its workflow comments.
+{%- elif use_paid_github_features %}
+
+The files in `.github/rulesets/` are definitions to import in GitHub settings;
+committing them does not activate branch or tag protection. CodeQL requires
+the appropriate GitHub security plan; see its workflow comments.
+{%- endif %}
 
 ## GitHub PAT for Agents
 

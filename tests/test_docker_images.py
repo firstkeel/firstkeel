@@ -354,3 +354,10 @@ def test_refresh_creates_a_missing_cache(
     status, _ = run_refresh(capsys, refresh_files)
     assert status == 0
     assert set(catalog.load_cached_images(refresh_files[1])) == {"base", "tool"}
+
+
+def test_image_name_drops_the_tag() -> None:
+    assert catalog.docker_image_name("postgresql") == "postgres"
+    assert catalog.docker_image_name("uv") == "ghcr.io/astral-sh/uv"
+    with pytest.raises(ValueError, match="unknown image 'ruby'"):
+        catalog.docker_image_name("ruby")
