@@ -13,23 +13,24 @@
 {% endfor -%}
 {%- endmacro -%}
 
-{#- dependency_groups() renders the [dependency-groups] entries: every group
-    the package sets fill, then `dev`, which includes each of them - so a
+{#- dependency_groups() renders the [dependency-groups] entries in name order
+    (the order `tombi format` keeps): every group the package sets fill, and
+    `dev`, which includes each of them after its own requirements - so a
     plain `uv sync` installs every tool. A group no set fills (`release`
     outside a distributable package) is left out rather than rendered empty. -#}
 {%- macro dependency_groups() -%}
 {%- set groups = dependencies(project_type, package_set, version_constraint, database_types).python -%}
-{%- for group, requirements in groups.items() if group not in ("runtime", "dev") and requirements -%}
+{%- for group in groups | sort if group != "runtime" and (group == "dev" or groups[group]) -%}
 {{ group }} = [
 {{ requirement_lines(group) -}}
-]
+{%- if group == "dev" -%}
+{%- for included in groups | sort if included not in ("runtime", "dev") and groups[included] %}  { include-group = "{{ included }}" },
 {% endfor -%}
-dev = [
-{%- for group, requirements in groups.items() if group not in ("runtime", "dev") and requirements %}
-  { include-group = "{{ group }}" },
-{%- endfor %}
-{{ requirement_lines("dev") -}}
+{%- endif -%}
 ]
+{%- if not loop.last %}
+{% endif -%}
+{%- endfor -%}
 {%- endmacro -%}
 
 {#- version_policy() says, in a comment-ready phrase, what the rendered
