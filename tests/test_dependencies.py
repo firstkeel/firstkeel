@@ -1,41 +1,24 @@
-"""Unit tests for the dependency catalog, version lookups and refresh, network faked."""
+"""Unit tests for the dependency catalog - package_sets.toml and dependencies()."""
 
-import json
 import textwrap
 from collections.abc import Iterator
-from contextlib import AbstractContextManager, nullcontext
-from email.message import Message
 from pathlib import Path
-from types import SimpleNamespace
-from urllib.error import HTTPError, URLError
-from urllib.request import Request
 
 import pytest
-from future_package.dependencies import catalog, refresh, registry
+from future_package.dependencies import catalog
 from future_package.dependencies.catalog import (
+    DATASOURCES,
     CatalogError,
     Ecosystem,
     Package,
     Requirement,
 )
-
-Response = AbstractContextManager[SimpleNamespace]
-
-
-def reply(payload: object) -> Response:
-    """Build a urlopen() result: a context manager around a JSON response."""
-    body = json.dumps(payload).encode()
-    return nullcontext(SimpleNamespace(read=lambda: body))
+from future_package.pins import catalog as pins_catalog
 
 
 @pytest.fixture(autouse=True)
 def clear_cache() -> Iterator[None]:
-    caches = (
-        registry.get_latest_pypi_version,
-        registry.get_latest_npm_version,
-        catalog.catalog,
-        catalog.dependencies,
-    )
+    caches = (catalog.catalog, catalog.dependencies, pins_catalog.pins)
     for cached in caches:
         cached.cache_clear()
     yield
@@ -43,81 +26,12 @@ def clear_cache() -> Iterator[None]:
         cached.cache_clear()
 
 
-def install(
-    monkeypatch: pytest.MonkeyPatch, *replies: Response | Exception
-) -> list[Request]:
-    """Stand in for urlopen: replay the queued replies, return the requests made."""
-    queue, requests = list(replies), []
-
-    def urlopen(request: Request, timeout: float) -> Response:
-        assert timeout == registry.TIMEOUT_SECONDS
-        requests.append(request)
-        result = queue.pop(0)
-        if isinstance(result, Exception):
-            raise result
-        return result
-
-    monkeypatch.setattr(registry, "urlopen", urlopen)
-    return requests
-
-
-# --- registry -----------------------------------------------------------------
-
-
-def test_pypi_version(monkeypatch: pytest.MonkeyPatch) -> None:
-    requests = install(monkeypatch, reply({"info": {"version": "2.13.4"}}))
-    assert registry.get_latest_pypi_version("pydantic") == "2.13.4"
-    (request,) = requests
-    assert request.full_url == "https://pypi.org/pypi/pydantic/json"
-    assert request.get_header("Accept") == "application/json"
-
-
-@pytest.mark.parametrize(
-    ("name", "url"),
-    [
-        ("prettier", "https://registry.npmjs.org/prettier/latest"),
-        ("@scope/tool", "https://registry.npmjs.org/@scope%2Ftool/latest"),
-    ],
-)
-def test_npm_version(monkeypatch: pytest.MonkeyPatch, name: str, url: str) -> None:
-    requests = install(monkeypatch, reply({"version": "3.9.6"}))
-    assert registry.get_latest_npm_version(name) == "3.9.6"
-    assert requests[0].full_url == url
-
-
-def test_lookup_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
-    requests = install(monkeypatch, reply({"version": "1.0.0"}))
-    registry.get_latest_npm_version("prettier")
-    assert registry.get_latest_npm_version("prettier") == "1.0.0"
-    assert len(requests) == 1
-
-
-@pytest.mark.parametrize(
-    "failure",
-    [
-        URLError("offline"),
-        HTTPError("https://pypi.org", 404, "Not Found", Message(), None),
-        TimeoutError("slow"),
-        nullcontext(SimpleNamespace(read=lambda: b"not json")),
-        reply({"unexpected": "shape"}),
-        reply(["not", "an", "object"]),
-    ],
-)
-def test_unreachable_or_malformed_registry_raises(
-    monkeypatch: pytest.MonkeyPatch, failure: Response | Exception
-) -> None:
-    install(monkeypatch, failure)
-    with pytest.raises(registry.VersionLookupError, match="Check the network"):
-        registry.get_latest_pypi_version("pydantic")
-
-
-@pytest.mark.parametrize("version", [None, 2, "", "1.0\n", '1.0"', "latest"])
-def test_unusable_version_raises(
-    monkeypatch: pytest.MonkeyPatch, version: object
-) -> None:
-    install(monkeypatch, reply({"version": version}))
-    with pytest.raises(registry.VersionLookupError, match="no usable version"):
-        registry.get_latest_npm_version("prettier")
+def pinned(ecosystem: Ecosystem) -> dict[str, str]:
+    """Read the shipped pins' versions - never hard-coded, so a refresh doesn't break the tests."""
+    return {
+        key: pins_catalog.settled(pin)[0]
+        for key, pin in pins_catalog.load_pins()[DATASOURCES[ecosystem]].items()
+    }
 
 
 # --- package_sets.toml --------------------------------------------------------
@@ -130,12 +44,12 @@ def write_sets(tmp_path: Path, body: str) -> Path:
 
 
 def test_shipped_catalog_is_consistent() -> None:
-    # Every package a set names has a cached version (else `cached` can't
-    # render it - run scripts/update_cached_versions), the cache holds nothing
+    # Every package a set names has a pin (else dependencies() can't render
+    # it - run scripts/update_cached_versions), [pypi] and [npm] pin nothing
     # else, and every note belongs to a package some set names.
     shipped = catalog.load_catalog()
     names = shipped.names()
-    assert {e: set(v) for e, v in catalog.load_cached_versions().items()} == names
+    assert {e: set(pinned(e)) for e in Ecosystem} == names
     for ecosystem, notes in shipped.notes.items():
         assert set(notes) <= names[ecosystem], ecosystem
 
@@ -286,66 +200,15 @@ def test_malformed_catalog_is_rejected(tmp_path: Path, body: str, error: str) ->
         catalog.load_catalog(write_sets(tmp_path, body))
 
 
-# --- cached_versions.json -----------------------------------------------------
-
-
-def test_cached_versions_round_trip(tmp_path: Path) -> None:
-    path = tmp_path / "cached_versions.json"
-    versions = {
-        Ecosystem.PYTHON: {"ruff": "1.0.0", "mypy": "2.0.0"},
-        Ecosystem.NPM: {"prettier": "3.0.0"},
-    }
-    catalog.dump_cached_versions(versions, path)
-    assert catalog.load_cached_versions(path) == versions
-    # Sorted, so a refresh diffs cleanly.
-    assert path.read_text().index('"mypy"') < path.read_text().index('"ruff"')
-    assert path.read_text().endswith("}\n")
-
-
-@pytest.mark.parametrize(
-    ("payload", "error"),
-    [
-        ([], "must be a table"),
-        ({"python": []}, "python must be a table"),
-        ({"python": {"ruff": 1}}, "python.ruff must be a string"),
-        ({"go": {}}, "unknown ecosystem 'go'"),
-    ],
-)
-def test_malformed_cached_versions_are_rejected(
-    tmp_path: Path, payload: object, error: str
-) -> None:
-    path = tmp_path / "cached_versions.json"
-    path.write_text(json.dumps(payload))
-    with pytest.raises(CatalogError, match=error):
-        catalog.load_cached_versions(path)
-
-
 # --- dependencies() -----------------------------------------------------------
-
-
-def fake_latest(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Answer every registry lookup with a fixed version, recording the names."""
-    asked: list[str] = []
-
-    def lookup(version: str) -> object:
-        def latest(name: str) -> str:
-            asked.append(name)
-            return version
-
-        return latest
-
-    monkeypatch.setattr(catalog, "get_latest_pypi_version", lookup("9.9.9"))
-    monkeypatch.setattr(catalog, "get_latest_npm_version", lookup("8.8.8"))
-    return asked
 
 
 def names(requirements: tuple[Requirement, ...]) -> list[str]:
     return [requirement.name for requirement in requirements]
 
 
-def test_cached_minimum_renders_floors() -> None:
-    # Versions read from the shipped cache, so a refresh doesn't break this.
-    python, npm = (catalog.load_cached_versions()[e] for e in Ecosystem)
+def test_minimum_renders_floors() -> None:
+    python, npm = (pinned(e) for e in Ecosystem)
     deps = catalog.dependencies(("essential",), "minimum")
     assert deps["python"]["runtime"] == (
         Requirement("pydantic[email]", f">={python['pydantic']}"),
@@ -358,8 +221,8 @@ def test_cached_minimum_renders_floors() -> None:
     assert deps["npm"]["dev"] == (Requirement("prettier", f"^{npm['prettier']}"),)
 
 
-def test_cached_fixed_pins_the_cached_versions() -> None:
-    python, npm = (catalog.load_cached_versions()[e] for e in Ecosystem)
+def test_fixed_pins_the_pinned_versions() -> None:
+    python, npm = (pinned(e) for e in Ecosystem)
     deps = catalog.dependencies(("essential",), "fixed")
     assert deps["python"]["runtime"] == (
         Requirement("pydantic[email]", f"=={python['pydantic']}"),
@@ -377,52 +240,63 @@ def test_all_adds_the_extras_to_essential() -> None:
     assert names(every["npm"]["dev"]) == ["is-odd", *names(essential["npm"]["dev"])]
 
 
-@pytest.mark.parametrize("constraint", ["minimum", "fixed"])
-def test_dependencies_never_ask_the_registries(
-    monkeypatch: pytest.MonkeyPatch, constraint: str
-) -> None:
-    asked = fake_latest(monkeypatch)
-    catalog.dependencies(("all",), constraint)
-    assert asked == []
+def use_pins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> None:
+    path = tmp_path / "pins.toml"
+    path.write_text(textwrap.dedent(body))
+    monkeypatch.setattr(catalog, "pins", lambda: pins_catalog.load_pins(path))
 
 
-def test_latest_versions_look_every_package_up_once(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    asked = fake_latest(monkeypatch)
-    wanted = {Ecosystem.PYTHON: ["pydantic", "pytest"], Ecosystem.NPM: ["prettier"]}
-    assert catalog.latest_versions(wanted) == {
-        Ecosystem.PYTHON: {"pydantic": "9.9.9", "pytest": "9.9.9"},
-        Ecosystem.NPM: {"prettier": "8.8.8"},
-    }
-    assert sorted(asked) == ["prettier", "pydantic", "pytest"]
-
-
-def test_latest_lookup_failure_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
-    def offline(name: str) -> str:
-        raise registry.VersionLookupError(name)
-
-    monkeypatch.setattr(catalog, "get_latest_pypi_version", offline)
-    monkeypatch.setattr(catalog, "get_latest_npm_version", offline)
-    with pytest.raises(registry.VersionLookupError):
-        catalog.latest_versions({Ecosystem.PYTHON: ["pydantic"]})
-
-
-def test_latest_versions_of_nothing_asks_nothing() -> None:
-    assert catalog.latest_versions({}) == {Ecosystem.PYTHON: {}, Ecosystem.NPM: {}}
-
-
-def test_missing_cached_version_names_the_fix(
+def test_missing_pin_names_the_fix(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    path = tmp_path / "cached_versions.json"
-    path.write_text('{"python": {}, "npm": {}}')
-    load = catalog.load_cached_versions
-    monkeypatch.setattr(catalog, "load_cached_versions", lambda: load(path))
+    use_pins(monkeypatch, tmp_path, "[pypi]\n[npm]\n")
     with pytest.raises(
         CatalogError, match=r"npm is-odd.*run scripts/update_cached_versions"
     ):
         catalog.dependencies(("all",), "minimum")
+
+
+def test_pin_without_a_version_names_the_fix(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    use_pins(
+        monkeypatch,
+        tmp_path,
+        """
+        [pypi]
+        duckdb = {}
+        """,
+    )
+    with pytest.raises(
+        pins_catalog.PinsError,
+        match=r"pypi\.duckdb has no version yet - run scripts/update_cached_versions",
+    ):
+        catalog.dependencies(("duckdb",), "minimum")
+
+
+def test_requirement_names_the_pinned_package(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A set names a pin by its key; the manifest names the package it pins.
+    use_pins(
+        monkeypatch,
+        tmp_path,
+        r"""
+        [pypi]
+        fastapi = { package = "fastapi-slim", version = "1.0.0" }
+        httpx2 = { version = "2.0.0" }
+        uvicorn = { track = '0\.\d+\.\d+', version = "0.5.0" }
+        """,
+    )
+    deps = catalog.dependencies(("fastapi",), "fixed")
+    assert deps["python"]["runtime"] == (
+        Requirement("fastapi-slim", "==1.0.0"),
+        Requirement(
+            "uvicorn[standard]",
+            "==0.5.0",
+            "uvicorn is the ASGI server that runs the FastAPI app",
+        ),
+    )
 
 
 def test_several_sets_are_resolved_together() -> None:
@@ -438,88 +312,3 @@ def test_unknown_answers_are_rejected() -> None:
         catalog.dependencies(("some",), "minimum")
     with pytest.raises(ValueError, match="unknown version_constraint 'exact'"):
         catalog.dependencies(("all",), "exact")
-
-
-# --- refresh ------------------------------------------------------------------
-
-
-@pytest.fixture
-def refresh_files(tmp_path: Path) -> tuple[Path, Path]:
-    sets = write_sets(
-        tmp_path,
-        """
-        [sets.a]
-        label = "A"
-        python.dev = ["pytest", "mypy"]
-        npm.dev = ["prettier"]
-        """,
-    )
-    cache = tmp_path / "cached_versions.json"
-    cache.write_text(
-        json.dumps(
-            {
-                "python": {"pytest": "9.9.9", "ruff": "1.0.0"},
-                "npm": {"prettier": "1.0.0"},
-            }
-        )
-    )
-    return sets, cache
-
-
-def run_refresh(
-    capsys: pytest.CaptureFixture[str], files: tuple[Path, Path], *argv: str
-) -> tuple[int, list[str]]:
-    sets, cache = files
-    status = refresh.main(list(argv), package_sets=sets, cached_versions=cache)
-    return status, capsys.readouterr().out.splitlines()
-
-
-def test_refresh_rewrites_the_cache(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    refresh_files: tuple[Path, Path],
-) -> None:
-    fake_latest(monkeypatch)
-    status, out = run_refresh(capsys, refresh_files)
-    assert status == 0
-    assert out == [
-        "+ python mypy 9.9.9",
-        "- python ruff 1.0.0",
-        "~ npm prettier 1.0.0 -> 8.8.8",
-        "Updated cached_versions.json - review and commit the diff.",
-    ]
-    assert catalog.load_cached_versions(refresh_files[1]) == {
-        Ecosystem.PYTHON: {"mypy": "9.9.9", "pytest": "9.9.9"},
-        Ecosystem.NPM: {"prettier": "8.8.8"},
-    }
-    # A second run has nothing left to do.
-    assert run_refresh(capsys, refresh_files) == (
-        0,
-        ["cached_versions.json is up to date."],
-    )
-
-
-def test_refresh_check_reports_without_writing(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    refresh_files: tuple[Path, Path],
-) -> None:
-    fake_latest(monkeypatch)
-    before = refresh_files[1].read_text()
-    status, out = run_refresh(capsys, refresh_files, "--check")
-    assert status == 1
-    assert out[-1] == "cached_versions.json is out of date."
-    assert refresh_files[1].read_text() == before
-
-
-def test_refresh_creates_a_missing_cache(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    refresh_files: tuple[Path, Path],
-) -> None:
-    fake_latest(monkeypatch)
-    refresh_files[1].unlink()
-    status, out = run_refresh(capsys, refresh_files)
-    assert status == 0
-    assert out[0] == "+ python mypy 9.9.9"
-    assert refresh_files[1].is_file()

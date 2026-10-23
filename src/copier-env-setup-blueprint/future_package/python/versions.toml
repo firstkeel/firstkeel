@@ -14,10 +14,11 @@
 #
 # A new Python line ships every October. Moving the lines is three steps:
 #   1. Change `line` below.
-#   2. Change the tag (and floating tag) of the matching python-<answer>
-#      image in ../docker/images.toml to the same line.
-#   3. Run scripts/update_cached_versions so the images get cached digests.
-# The tests fail until the two files agree and the cache fits them.
+#   2. Change the version of the matching [docker.python-<answer>] pin in
+#      ../pins/pins.toml to the same line, and delete its digest - the old
+#      line's.
+#   3. Run scripts/update_cached_versions so the images get their digests.
+# The tests fail until the two files agree and every pin has a digest.
 
 [versions.latest]
 label = "Latest"

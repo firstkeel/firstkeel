@@ -1,3 +1,5 @@
+# The `docker` datasource: the newest tag of an image a `track` pattern
+# matches, and the digest a tag points at.
 # https://distribution.github.io/distribution/spec/api/
 # https://distribution.github.io/distribution/spec/auth/token/
 
@@ -8,6 +10,8 @@ from functools import cache
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin
 from urllib.request import Request, urlopen
+
+from future_package.pins.datasources.matching import newest_matching
 
 DOCKER_HUB = "registry-1.docker.io"
 TIMEOUT_SECONDS = 15
@@ -126,19 +130,13 @@ def _tag_pages(host: str, repository: str) -> Iterator[list[str]]:
             raise ImageLookupError(f"refusing a next page off {host}: {url!r}")
 
 
-def _version_key(tag: str) -> tuple[int, ...]:
-    return tuple(int(number) for number in re.findall(r"\d+", tag))
-
-
 @cache
 def get_latest_tag(image: str, pattern: str) -> str:
     """
     Look up the newest tag of an image that matches a pattern.
 
-    "Newest" compares the numbers in the tags, so `0.13.10` beats `0.13.9`.
-    The whole tag has to match, which is how the pattern keeps out what
-    isn't a release - pre-releases, variants, `latest`.
-    Cached, so rendering the same image twice only lists its tags once.
+    See newest_matching() for what "newest" and "matches" mean. Cached, so
+    the same image only has its tags listed once per pattern.
 
     Returns:
         str: The tag, e.g. `0.13.1`.
@@ -149,14 +147,8 @@ def get_latest_tag(image: str, pattern: str) -> str:
             pin an image nobody chose.
     """
     host, repository = _split_image(image)
-    matching = re.compile(pattern)
     try:
-        tags = [
-            tag
-            for page in _tag_pages(host, repository)
-            for tag in page
-            if matching.fullmatch(tag) and _TAG.fullmatch(tag)
-        ]
+        tags = [tag for page in _tag_pages(host, repository) for tag in page]
     # ValueError covers malformed JSON; AttributeError a document of the
     # wrong shape.
     except (
@@ -170,9 +162,10 @@ def get_latest_tag(image: str, pattern: str) -> str:
         raise ImageLookupError(
             f"couldn't list the tags of {image} on {host} ({error}). Check the network."
         ) from error
-    if not tags:
+    tag = newest_matching(tags, pattern, _TAG)
+    if tag is None:
         raise ImageLookupError(f"{host} has no tag of {image} matching {pattern!r}.")
-    return max(tags, key=_version_key)
+    return tag
 
 
 @cache
@@ -181,7 +174,7 @@ def get_latest_digest(image: str, tag: str) -> str:
     Look up the digest an image tag currently points at in its registry.
 
     A HEAD request, so Docker Hub doesn't count it against the pull rate limit.
-    Cached, so rendering the same image twice only asks the registry once.
+    Cached, so the same tag is only asked for once.
 
     Returns:
         str: The digest, e.g. `sha256:4ebb5ace...`.

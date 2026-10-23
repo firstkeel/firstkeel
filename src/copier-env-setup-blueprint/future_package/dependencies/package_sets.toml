@@ -1,8 +1,10 @@
 # What each `package_set` answer puts into the generated project's
 # pyproject.toml and package.json - package names only, never versions.
-# Versions are a separate concern (cached_versions.json and the
-# `version_constraint` answer, see catalog.py), so any number of sets can
-# share a package without repeating, or disagreeing on, its version.
+# Versions are a separate concern (the [pypi] and [npm] pins in
+# ../pins/pins.toml and the `version_constraint` answer, see catalog.py), so
+# any number of sets can share a package without repeating, or disagreeing
+# on, its version. A set names a package by its pin's key - its name, unless
+# pins.toml pins it under another key.
 #
 # A set:
 #   label    - the text copier shows for the choice. Sets appear in the
@@ -20,8 +22,8 @@
 #   both pull in keeps the union of their extras.
 #
 # Adding a set is two steps: add it below, then run
-# scripts/update_cached_versions so its packages get a cached version. The
-# tests fail until every package named here has one.
+# scripts/update_cached_versions so its packages get a pin. The tests fail
+# until every package named here has one.
 
 [sets.essential]
 label = "Essential - the toolchain the project needs"

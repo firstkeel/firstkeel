@@ -1,8 +1,7 @@
-{#- image(key) renders the reference of an image in
-    future_package/docker/images.toml for the docker_image_lock answer:
+{#- image(key) renders the reference of a [docker.<key>] pin in
+    future_package/pins/pins.toml for the docker_image_lock answer:
     "latest" -> name:<floating tag>, "version" -> name:tag,
-    "digest" -> name:tag@sha256:<digest>. Tag and digest come from the
-    snapshot in cached_images.json (future_package/docker/catalog.py). -#}
+    "digest" -> name:tag@sha256:<digest> (future_package/pins/catalog.py). -#}
 {%- macro image(key) -%}
 {{ docker_image(key, docker_image_lock) }}
 {%- endmacro -%}

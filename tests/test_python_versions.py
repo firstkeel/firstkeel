@@ -5,7 +5,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from future_package.docker import catalog as docker_catalog
+from future_package.pins.catalog import Datasource, load_pins
 from future_package.python import catalog
 from future_package.python.catalog import PythonLine, PythonVersionError
 
@@ -48,19 +48,21 @@ def test_previous_is_the_line_before_latest() -> None:
 
 
 def test_every_version_has_a_base_image_on_its_line() -> None:
-    # versions.toml and images.toml name the line twice; this keeps them
-    # together, and images.toml free of python images no answer pulls.
-    images = docker_catalog.load_images()
+    # versions.toml and pins.toml name the line twice; this keeps them
+    # together, and pins.toml free of python images no answer pulls.
+    images = load_pins()[Datasource.DOCKER]
     versions = catalog.load_python_versions()
     newest = max(version.line for version in versions.values())
     for version in versions.values():
         image = images[version.image]
-        assert image.name == "python", version.name
+        assert image.package == "python", version.name
+        # The line moves by hand, with versions.toml - never by a refresh.
+        assert image.held, version.name
         assert image.version == f"{version.line}-slim", version.name
         # `slim` is the newest line's - an older line floats on its own tag.
-        floating = "slim" if version.line == newest else image.version
+        floating = "slim" if version.line == newest else None
         assert image.floating == floating, version.name
-    python_images = {key for key, image in images.items() if image.name == "python"}
+    python_images = {key for key, image in images.items() if image.package == "python"}
     assert python_images == {version.image for version in versions.values()}
 
 

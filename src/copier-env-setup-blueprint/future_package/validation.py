@@ -1,5 +1,6 @@
 import keyword
 import re
+from enum import StrEnum
 
 
 def is_package_name(value: object) -> bool:
@@ -36,3 +37,19 @@ def slug_or_none(value: object) -> str | None:
         str | None: The value if it is a valid slug, otherwise None.
     """
     return str(value) if is_slug(value) else None
+
+
+def parse_answer[E: StrEnum](kind: type[E], value: str, question: str) -> E:
+    """
+    Turn a questionnaire answer into the enum member it names.
+
+    Returns:
+        E: The member.
+
+    Raises:
+        ValueError: If no member has that value - naming the question.
+    """
+    try:
+        return kind(value)
+    except ValueError:
+        raise ValueError(f"unknown {question} {value!r}") from None

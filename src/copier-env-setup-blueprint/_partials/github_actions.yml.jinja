@@ -1,9 +1,9 @@
-{#- action(key, path) renders what a workflow's `uses:` says for an action in
-    future_package/github/actions/actions.toml, for the github_action_lock
-    answer: "major" -> owner/repo@v7, "version" -> owner/repo@v7.0.1,
-    "sha" -> owner/repo@<sha> # v7.0.1 - owner/repo/<path> for an action in
-    a subdirectory of its repository. Tag and SHA come from the snapshot in
-    cached_actions.json (future_package/github/actions/catalog.py).
+{#- action(key, path) renders what a workflow's `uses:` says for a
+    [github-tags.<key>] pin in future_package/pins/pins.toml, for the
+    github_action_lock answer: "major" -> owner/repo@v7, "version" ->
+    owner/repo@v7.0.1, "sha" -> owner/repo@<sha> # v7.0.1 - owner/repo/<path>
+    for an action in a subdirectory of its repository
+    (future_package/pins/catalog.py).
     pinned_to() names what the actions are pinned to, for the comments.
     Import both `with context`, so they see the answers. -#}
 {%- macro action(key, path="") -%}

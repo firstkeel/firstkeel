@@ -15,8 +15,12 @@ import yaml
 from future_package.copier_extension import CopierExtension
 from future_package.databases.catalog import Database, database_type_choices
 from future_package.dependencies.catalog import package_set_choices
-from future_package.docker.catalog import docker_image, docker_image_name, load_images
-from future_package.github.actions.catalog import load_actions
+from future_package.pins.catalog import (
+    Datasource,
+    docker_image,
+    docker_image_name,
+    load_pins,
+)
 from future_package.project_types.catalog import (
     Feature,
     project_type_choices,
@@ -31,19 +35,13 @@ from future_package.python.catalog import (
 from jinja2 import Environment
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
-# The versions every project renders - read, never hard-coded, so
+# The pins every project renders - read, never hard-coded, so
 # scripts/update_cached_versions doesn't break the tests.
-CACHED_VERSIONS = json.loads(
-    (TEMPLATE / "future_package/dependencies/cached_versions.json").read_text()
-)
-# The base images every project renders - same reasoning.
-CACHED_IMAGES = json.loads(
-    (TEMPLATE / "future_package/docker/cached_images.json").read_text()
-)
-# The GitHub Actions every project renders - same reasoning.
-CACHED_ACTIONS = json.loads(
-    (TEMPLATE / "future_package/github/actions/cached_actions.json").read_text()
-)
+PINS = load_pins()
+PINNED_VERSIONS = {
+    "python": {key: pin.version for key, pin in PINS[Datasource.PYPI].items()},
+    "npm": {key: pin.version for key, pin in PINS[Datasource.NPM].items()},
+}
 # Every project type project_types.toml defines - a type added there is
 # rendered, locked and gated by the tests below without touching this file.
 PROJECT_TYPES = list(project_types())
@@ -219,7 +217,7 @@ def test_rendered_fastapi_contracts(tmp_path: Path) -> None:
     assert "scripts" not in project["project"]
     assert project["project"]["description"] == "A FastAPI web service."
     runtime = project["project"]["dependencies"]
-    assert f"fastapi>={CACHED_VERSIONS['python']['fastapi']}" in runtime
+    assert f"fastapi>={PINNED_VERSIONS['python']['fastapi']}" in runtime
     assert any(r.startswith("uvicorn[standard]>=") for r in runtime)
     assert "release" not in project["dependency-groups"]
     assert any(r.startswith("httpx2>=") for r in python_requirements(project))
@@ -385,7 +383,6 @@ def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
-    images = load_images()
     for server in (
         Database.POSTGRESQL,
         Database.MONGODB,
@@ -393,11 +390,12 @@ def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
         Database.NEO4J,
         Database.REDIS,
     ):
-        pin = CACHED_IMAGES[server]
+        pin = PINS[Datasource.DOCKER][server]
+        assert pin.version is not None
         expected = {
-            "latest": f"{images[server].name}:{images[server].floating}",
-            "version": f"{pin['name']}:{pin['tag']}",
-            "digest": f"{pin['name']}:{pin['tag']}@{pin['digest']}",
+            "latest": f"{pin.package}:{pin.floating_ref(pin.version)}",
+            "version": f"{pin.package}:{pin.version}",
+            "digest": f"{pin.package}:{pin.version}@{pin.digest}",
         }[lock]
         assert compose["services"][server]["image"] == expected
 
@@ -427,7 +425,7 @@ def test_package_set_selects_the_packages(
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     package = json.loads((tmp_path / "package.json").read_text())
-    pyjokes = f"pyjokes>={CACHED_VERSIONS['python']['pyjokes']}"
+    pyjokes = f"pyjokes>={PINNED_VERSIONS['python']['pyjokes']}"
     assert (pyjokes in project["dependency-groups"]["dev"]) is extras
     assert ("is-odd" in package["devDependencies"]) is extras
     # "minimum" is the default answer: floors, never exact pins.
@@ -446,7 +444,7 @@ def test_unknown_package_set_is_rejected(tmp_path: Path) -> None:
     assert "package_set" in result.stderr
 
 
-def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
+def test_fixed_pins_the_pinned_versions(tmp_path: Path) -> None:
     # No network: the versions come from the snapshot shipped with the template.
     result = render(tmp_path, "package_set=all", "version_constraint=fixed")
     assert result.returncode == 0, result.stderr
@@ -454,14 +452,14 @@ def test_cached_fixed_pins_the_cached_versions(tmp_path: Path) -> None:
     package = json.loads((tmp_path / "package.json").read_text())
     for requirement in python_requirements(project):
         name, version = requirement.split("==")
-        assert CACHED_VERSIONS["python"][name.split("[")[0]] == version, requirement
-    assert package["devDependencies"] == CACHED_VERSIONS["npm"]
+        assert PINNED_VERSIONS["python"][name.split("[")[0]] == version, requirement
+    assert package["devDependencies"] == PINNED_VERSIONS["npm"]
     assert "these pin exact versions." in (tmp_path / "pyproject.toml").read_text()
 
 
 @pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
 @pytest.mark.parametrize("lock", ["latest", "version", "digest"])
-def test_cached_images_render_for_each_lock(
+def test_pinned_images_render_for_each_lock(
     tmp_path: Path, lock: str, python_version: str
 ) -> None:
     # No network either: the images come from their snapshot, digests included.
@@ -477,15 +475,15 @@ def test_cached_images_render_for_each_lock(
     ]
     # The answer's own python image, never the other line's.
     keys = ["uv", "node", python_version_spec(python_version).image]
-    images = load_images()
+    images = PINS[Datasource.DOCKER]
     expected = {
-        "latest": [f"{images[key].name}:{images[key].floating}" for key in keys],
-        "version": [
-            f"{CACHED_IMAGES[key]['name']}:{CACHED_IMAGES[key]['tag']}" for key in keys
+        "latest": [
+            f"{images[key].package}:{images[key].floating_ref(str(images[key].version))}"
+            for key in keys
         ],
+        "version": [f"{images[key].package}:{images[key].version}" for key in keys],
         "digest": [
-            f"{CACHED_IMAGES[key]['name']}:{CACHED_IMAGES[key]['tag']}"
-            f"@{CACHED_IMAGES[key]['digest']}"
+            f"{images[key].package}:{images[key].version}@{images[key].digest}"
             for key in keys
         ],
     }[lock]
@@ -564,9 +562,12 @@ def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
         answer: env.from_string(label).render(python_image=python_image)
         for label, answer in questions["docker_image_lock"]["choices"].items()
     }
-    image = load_images()[python_image]
-    tagged = f"{image.name}:{image.version}"
-    assert labels["latest"].endswith(f"({image.name}:{image.floating})")
+    image = PINS[Datasource.DOCKER][python_image]
+    assert image.version is not None
+    tagged = f"{image.package}:{image.version}"
+    assert labels["latest"].endswith(
+        f"({image.package}:{image.floating_ref(image.version)})"
+    )
     assert labels["version"].endswith(f"({tagged})")
     assert labels["digest"].endswith(f"({tagged}@sha256:...)")
 
@@ -766,8 +767,8 @@ def test_unknown_repository_visibility_is_rejected(tmp_path: Path) -> None:
 
 
 def test_workflow_templates_pin_no_action_themselves() -> None:
-    # Every `uses:` goes through the action() macro, so cached_actions.json is
-    # the one place the template's SHAs live.
+    # Every `uses:` goes through the action() macro, so pins.toml is the one
+    # place the template's SHAs live.
     for path in (TEMPLATE / ".github/workflows").iterdir():
         text = path.read_text()
         assert path.name.endswith(".jinja"), path.name
@@ -789,7 +790,7 @@ USES = {
 
 @pytest.mark.parametrize("lock", list(USES))
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
-def test_cached_actions_render_for_each_lock(
+def test_pinned_actions_render_for_each_lock(
     tmp_path: Path, project_type: str, lock: str
 ) -> None:
     # No network either: the actions come from their snapshot.
@@ -799,8 +800,7 @@ def test_cached_actions_render_for_each_lock(
         f"github_action_lock={lock}",
     )
     assert result.returncode == 0, result.stderr
-    actions = load_actions()
-    pins = {pin["repository"]: (key, pin) for key, pin in CACHED_ACTIONS.items()}
+    pins = {pin.package: pin for pin in PINS[Datasource.GITHUB_TAGS].values()}
     used = set()
     for path in (tmp_path / ".github/workflows").glob("*.yml"):
         for line in path.read_text().splitlines():
@@ -808,11 +808,12 @@ def test_cached_actions_render_for_each_lock(
                 continue
             match = re.fullmatch(r"\s+(?:- )?uses: " + USES[lock], line)
             assert match is not None, f"{path.name}: {line}"
-            key, pin = pins[match["name"]]
+            pin = pins[match["name"]]
+            assert pin.version is not None
             groups = match.groupdict()
-            assert groups.get("sha", pin["sha"]) == pin["sha"], line
-            assert groups.get("tag", pin["tag"]) == pin["tag"], line
-            floating = actions[key].floating_ref(pin["tag"])
+            assert groups.get("sha", pin.digest) == pin.digest, line
+            assert groups.get("tag", pin.version) == pin.version, line
+            floating = pin.floating_ref(pin.version)
             assert groups.get("ref", floating) == floating, line
             used.add(match["name"])
     assert {"actions/checkout", "github/codeql-action"} <= used

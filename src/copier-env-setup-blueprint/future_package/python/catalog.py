@@ -6,7 +6,7 @@
 #                the README - and the lines a package claims from
 #                supported_python_lines() - its classifiers, CI's test matrix.
 #   Dockerfile   pulls the answer's own base image, PythonVersion.image (see
-#                future_package/docker/images.toml).
+#                future_package/pins/pins.toml).
 
 import re
 import tomllib
@@ -66,7 +66,7 @@ class PythonVersion:
 
     @property
     def image(self) -> str:
-        """The key of the base image that runs this line, in images.toml."""
+        """The key of the base image that runs this line, in pins.toml's [docker]."""
         return f"python-{self.name}"
 
 

@@ -9,10 +9,9 @@ from future_package import (
 )
 from future_package.databases.catalog import database_type_choices, server_databases
 from future_package.dependencies.catalog import package_set_choices
-from future_package.docker.catalog import docker_image, docker_image_name
-from future_package.github.actions.catalog import github_action
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
 from future_package.github.user import get_default_username
+from future_package.pins.catalog import docker_image, docker_image_name, github_action
 from future_package.project_types.catalog import (
     project_dependencies,
     project_type_choices,
