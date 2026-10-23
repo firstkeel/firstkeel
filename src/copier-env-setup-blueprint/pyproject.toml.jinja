@@ -223,3 +223,11 @@ tables = false
 [tool.rumdl.per-file-ignores]
 # PR titles are provided by GitHub, not the Markdown template.
 ".github/pull_request_template.md" = ["MD041"]
+
+[tool.tombi]
+# run as plain `tombi format .` / `tombi lint .` (skips everything .gitignore
+# skips); --offline in scripts/lint validates against cached schemas only
+toml-version = "v1.0.0"
+
+[tool.tombi.format.rules]
+line-width = 88  # same as ruff

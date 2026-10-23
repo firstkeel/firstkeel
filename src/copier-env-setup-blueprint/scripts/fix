@@ -10,5 +10,6 @@ check uv run ruff check --fix .
 check uv run ruff format .
 check prettier --write .
 check uv run rumdl check --fix .
+check uv run tombi format --offline .
 
 summary

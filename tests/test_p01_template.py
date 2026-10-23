@@ -944,6 +944,8 @@ def test_generated_project_passes_its_own_gates(
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
+        ["uv", "run", "tombi", "format", "--check", "."],
+        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
         ["uv", "run", "validate-pyproject", "pyproject.toml"],
         ["uv", "run", "mypy"],
         ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
@@ -974,6 +976,8 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         ["uv", "run", "ruff", "check", "."],
         ["uv", "run", "ruff", "format", "--check", "."],
         ["uv", "run", "rumdl", "check", "."],
+        ["uv", "run", "tombi", "format", "--check", "."],
+        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
         ["uv", "run", "validate-pyproject", "pyproject.toml"],
         ["uv", "run", "mypy"],
         [
