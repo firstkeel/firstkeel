@@ -99,14 +99,14 @@ package = "python"
 track = false
 floating = "slim"
 version = "3.15-slim"
-digest = "sha256:044d5bd747976e21f8bc4d746c3479b19a84bb8ae6261b802acdd26b29036c93"
+digest = "sha256:533b0b2f9b5d46fd097091cf826f27902f1d6c3bca714b6dc74551356aa97a51"
 
 [docker.python-previous]
 package = "python"
 track = false
 floating = false
 version = "3.14-slim"
-digest = "sha256:0514bc76712d64f8bb48adcb95b1ab0d88c69fee95d62fe4c18ee948bee9b1e1"
+digest = "sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8"
 
 # The database services .devcontainer/docker-compose.yml runs, one per server
 # `database_types` answer, keyed after it - the official images. Each data
@@ -230,7 +230,7 @@ qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
 ruff = { version = "0.17.2" }
 rumdl = { version = "0.3.0" }
-tombi = { version = "1.9.1" }
+tombi = { version = "1.9.3" }
 twine = { version = "7.0.0" }
 types-pyyaml = { version = "6.0.12.20260906" }
 uvicorn = { version = "0.54.0" }
