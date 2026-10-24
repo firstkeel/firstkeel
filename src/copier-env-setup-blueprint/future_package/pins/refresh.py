@@ -1,7 +1,5 @@
-# Refresh pins.toml - the snapshot copier renders every version, tag, digest
-# and commit SHA from. Never runs during `copier copy` / `copier update`: run
-# it by hand with scripts/update_cached_versions whenever the snapshot should
-# move, review the diff, and commit it with the template.
+# Refresh pins.toml by hand, via scripts/update_cached_versions - copier never
+# runs this. Review the diff and commit it with the template.
 #
 # Moves every pin along its track, from the registry its table names, and
 # keeps [pypi] / [npm] in step with package_sets.toml: a package a set names

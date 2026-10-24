@@ -21,6 +21,9 @@
 #   Python packages may carry extras: "pydantic[email]". A package two sets
 #   both pull in keeps the union of their extras.
 #
+# Per package, at the bottom: [allow_scripts] (whose install scripts run) and
+# [notes] (a line about it).
+#
 # Adding a set is two steps: add it below, then run
 # scripts/update_cached_versions so its packages get a pin. The tests fail
 # until every package named here has one.
@@ -87,6 +90,24 @@ python.runtime = ["neo4j"]
 [sets.redis]
 python.runtime = ["redis"]
 
+# The CLIs of the `dev_coding_harnesses` answers (see
+# ../harnesses/catalog.py) - the vendors' official npm packages.
+[sets.claude_code]
+npm.dev = ["@anthropic-ai/claude-code"]
+
+[sets.openai_codex]
+npm.dev = ["@openai/codex"]
+
+[sets.opencode]
+npm.dev = ["@opencode/cli"]
+
+# Packages whose install scripts the manifest approves - npm only, where
+# package.json's allowScripts lists them (npm warns about, and is moving to
+# block, install scripts it doesn't name). Per package, not per set: wherever
+# a set pulls one in, its scripts are allowed. Each must be named by a set.
+[allow_scripts]
+npm = ["@anthropic-ai/claude-code", "@opencode/cli"]
+
 # One line about a package. Per package, not per set: it describes the
 # package wherever it is used. Python notes are rendered as a comment above
 # the package's entry in pyproject.toml; npm notes only document it here,
@@ -105,3 +126,6 @@ pyjokes = "Example of an `all`-only package: one-liner programmer jokes"
 
 [notes.npm]
 is-odd = "Example of an `all`-only package: tells you whether a number is odd"
+"@anthropic-ai/claude-code" = "The Claude Code CLI - its postinstall puts the native binary in place"
+"@openai/codex" = "The OpenAI Codex CLI"
+"@opencode/cli" = "The OpenCode CLI - its postinstall puts the native binary in place"

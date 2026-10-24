@@ -5,10 +5,9 @@ x-development-build: &development_build
 services:
   master:
     build:
-      # Build from the repo root so the lockfiles are available, and stop at
-      # the desktop agent stage. The distribution branch is not built.
+      # Build from the repo root so the lockfiles are available.
       <<: *development_build
-      target: agent
+      target: dev
     # A real PID 1 that reaps orphans - `sleep infinity` doesn't, and a
     # devcontainer spawns many short-lived processes (VS Code server, test
     # runs, agent CLIs).
@@ -32,23 +31,18 @@ services:
       - /workspace/.hypothesis
       - /workspace/node_modules
     environment:
-      # No "${PYTHONPATH}:" prefix: an empty leading entry would put the
-      # current working directory on sys.path.
-      # The template directory, so copier can import the template's Jinja
-      # extension (future_package) without a PYTHONPATH= prefix per command.
-      PYTHONPATH: /workspace/src;/workspace/src/copier-env-setup-blueprint
-      # Don't write .pyc files (__pycache__ directories).
+      # The template directory lets copier import its Jinja extension
+      # (future_package). No "${PYTHONPATH}:" prefix: an empty leading entry
+      # would put the current working directory on sys.path.
+      PYTHONPATH: /workspace/src:/workspace/src/copier-env-setup-blueprint
       PYTHONDONTWRITEBYTECODE: 1
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-text}
       DATA_PATH: ${DATA_PATH_DOCKER}
-      # The GitHub CLI's token, so `gh` needs no interactive login. Its own
-      # state lives in /root/.config, which no volume above persists, so a
-      # rebuild - or any edit to .env, which recreates the container - would
-      # otherwise log it out again. Empty when unset, which makes gh fall back
-      # to whatever `gh auth login` stored. Git authenticates separately
-      # through the credential helper the Dev Containers extension installs;
-      # the two stay independent unless `gh auth setup-git` is run.
+      # gh's token: its own login lives in /root/.config, which no volume
+      # persists, so it wouldn't survive a rebuild. Empty falls back to
+      # `gh auth login`. Git authenticates separately, through the Dev
+      # Containers credential helper.
       GH_TOKEN: ${GH_TOKEN_CP:-}
     # No privilege escalation via setuid binaries, and drop the raw-socket capability.
     security_opt:

@@ -4,5 +4,6 @@
       "column": 88,
       "color": "#88888855"
     }
-  ]
+  ],
+  "diffEditor.renderSideBySide": false
 }

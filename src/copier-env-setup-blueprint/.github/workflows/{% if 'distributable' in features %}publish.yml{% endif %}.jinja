@@ -1,39 +1,26 @@
-{%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
-# Publishes a tagged release to PyPI via Trusted Publishing (OIDC) - no API
-# token stored or rotated. Only fires when a GitHub Release is published
-# (hatch-vcs derives the version from the tag the release points at - see
-# [tool.hatch.version] in pyproject.toml), and only runs against the
+{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+# Publishes a GitHub Release to PyPI via Trusted Publishing (OIDC) - no API
+# token to store. hatch-vcs derives the version from the release's tag. Runs
+# in the `production` environment, so an OIDC token is only minted for a run
 {%- if use_paid_github_features %}
-# `production` environment, so an OIDC token is only ever minted for a run
-# that environment's protection rules (repo Settings -> Environments) have
-# allowed through - not merely to anyone with push access to this repo.
+# that environment's protection rules (Settings -> Environments) allow.
 {%- else %}
-# `production` environment, so an OIDC token is only ever minted for a run
-# from a branch or tag that environment allows - protect it with a list of
-# branches and tags using naming patterns (repo Settings -> Environments ->
-# Deployment branches and tags -> Selected branches and tags), e.g. `v*`.
+# from a branch or tag that environment allows - restrict it under Settings ->
+# Environments -> Deployment branches and tags, e.g. to `v*`.
 {%- endif %}
 #
 # Configure a Trusted Publisher on PyPI against:
 #   owner: {{ target_name }}, repository: {{ repo_name }},
 #   workflow: publish.yml, environment: production
-# Changing this filename or the environment name below needs a matching
-# update on PyPI's "Manage" -> "Publishing" page for the project, or
-# publishing will fail with a Trusted Publisher mismatch.
+# Renaming this file or the environment needs the same change on PyPI.
 #
-# No lint/test/build gate in this workflow itself - by design it relies on
+# No lint/test gate here: release only commits ci.yml passed on
 {%- if use_paid_github_features %}
-# ci.yml already having passed on the commit a release tag points at (branch
-# protection on main should enforce that). It does still build fresh
+# (branch protection on main enforces that).
 {%- else %}
-# ci.yml already having passed on the commit a release tag points at (tag
-# releases only on commits with a green ci-success). It does still build fresh
+# (a green ci-success).
 {%- endif %}
-# sdist/wheel here rather than reusing ci.yml's, so what gets uploaded is
-# built from exactly the tagged commit.
-#
-# Same pinning rules as ci.yml: actions pinned to {{ pinned_to() }}, kept current
-# by Dependabot (.github/dependabot.yml).
+# The sdist and wheel are built fresh, from exactly the tagged commit.
 name: Publish
 
 on:
@@ -66,29 +53,17 @@ jobs:
       - uses: {{ action("setup-python") }}
         with:
           python-version-file: pyproject.toml
-      # No enable-cache here (unlike ci.yml/audit.yml): this run ends in a
-      # real PyPI publish with id-token:write, so it deliberately skips the
-      # shared actions cache to avoid a cache-poisoning risk (a lower-
-      # privileged run poisoning the cache, this one consuming it) - flagged
-      # by zizmor. One run per release; the speed cost isn't worth it here.
+      # No cache: this run publishes with id-token: write, so a cache poisoned
+      # by a lower-privileged run must not reach it (zizmor flags it).
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: false
       - name: Build sdist and wheel
         run: uv build
-      # Upload via PyPA's action rather than `uv publish`: it also generates
-      # and uploads PEP 740 digital attestations (`attestations: true`, the
-      # default - spelled out here because it's the reason this step isn't
-      # `uv publish`, which can't produce them). Each artifact in dist/ gets
-      # a Sigstore-signed statement binding it to this workflow's identity,
-      # which PyPI verifies on upload and then shows on the release page, so
-      # consumers can check that a file really came from this repo's
-      # publish.yml. Needs the id-token: write granted above.
-      #
-      # No `password` input, so the action uses Trusted Publishing (OIDC) -
-      # same credential path as before. It fails loudly if the exchange
-      # isn't available rather than falling back to an (absent) token,
-      # matching what `--trusted-publishing always` gave us.
+      # PyPA's action rather than `uv publish`, which can't produce PEP 740
+      # attestations: Sigstore-signed statements binding each file to this
+      # workflow, which PyPI verifies and shows on the release page. No
+      # `password`, so it uses Trusted Publishing and fails loudly without it.
       - name: Publish to PyPI
         uses: {{ action("pypi-publish") }}
         with:

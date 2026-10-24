@@ -1,15 +1,10 @@
-{%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
-# CodeQL static analysis of the python package. Findings appear under the
-# repo's Security tab (Code scanning alerts). Advisory, not a merge gate -
-# ci.yml's `ci-success` is the only required check (.github/rulesets/).
+{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+# CodeQL static analysis of the python code; findings appear under the
+# Security tab. Advisory, not a merge gate - ci.yml's `ci-success` is the only
+# required check (.github/rulesets/).
 #
-# Free for PUBLIC repos only. If you clone/fork this repo and make it private,
-# delete this workflow (or disable it in the Actions tab) - code scanning on
-# private repos requires paid GitHub Advanced Security, and the results upload
-# fails without it.
-#
-# Same pinning rules as ci.yml: actions pinned to {{ pinned_to() }}, kept current by
-# Dependabot.
+# Free on public repos; private repos need paid GitHub Advanced Security, or
+# the results upload fails. - delete this workflow then.
 name: CodeQL
 
 on:
@@ -38,9 +33,8 @@ jobs:
     permissions:
       contents: read # checkout
       security-events: write # upload the analysis results
-    # One language today; the matrix is where a project built from this
-    # template adds more (one parallel job each, and one failing language
-    # shouldn't cancel the others).
+    # One language today; more go in the matrix (one parallel job each, and
+    # one failing language shouldn't cancel the others).
     strategy:
       fail-fast: false
       matrix:

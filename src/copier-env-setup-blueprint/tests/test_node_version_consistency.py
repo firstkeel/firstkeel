@@ -2,8 +2,8 @@
 Guards a promise made in .devcontainer/Dockerfile's comments.
 
 The pinned Node base image's major version must match package.json's
-`engines.node`, since scripts/lib.sh puts /opt/npm-tools' npm CLI (built
-against that image) on PATH for tools installed per package-lock.json.
+`engines.node`, which CI's setup-node reads - so the devcontainer and CI run
+the npm tools on the same Node major.
 """
 
 import json

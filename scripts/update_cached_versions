@@ -1,15 +1,10 @@
 #!/bin/sh
-# Refresh the template's pins to the newest releases their tracks allow -
-# which is what every generated project gets: package versions from PyPI and
-# npm, Docker image tags and digests from their registries, GitHub Actions
-# tags and commit SHAs from GitHub. One file holds them all:
+# Refresh the template's pins - package versions, image tags and digests,
+# action tags and SHAs - to the newest releases their tracks allow:
 #   src/copier-env-setup-blueprint/future_package/pins/pins.toml
-# Needs network access. Copier never runs this: run it by hand, review the
-# diff, commit it. Renovate moves the same pins with a weekly PR
-# (renovate.json) - this is the way to move them now, without waiting.
-#
-# `scripts/update_cached_versions --check` only reports what would change, and
-# exits 1 if anything would.
+# Needs network access; review and commit the diff. Renovate moves the same
+# pins weekly - this moves them now. `--check` only reports what would change
+# and exits 1 if anything would.
 . "$(dirname -- "$0")/lib.sh"
 
 # The template directory, so `future_package` imports as it does under copier.

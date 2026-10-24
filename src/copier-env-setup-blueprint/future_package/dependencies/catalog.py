@@ -34,9 +34,7 @@ class Ecosystem(StrEnum):
     NPM = "npm"
 
 
-# The pins.toml table each ecosystem's versions are pinned in. A set names a
-# package by its pin's key - the package's name, unless pins.toml pins it
-# under another key.
+# The pins.toml table each ecosystem's versions are pinned in.
 DATASOURCES: Mapping[Ecosystem, Datasource] = {
     Ecosystem.PYTHON: Datasource.PYPI,
     Ecosystem.NPM: Datasource.NPM,
@@ -57,6 +55,10 @@ GROUPS: Mapping[Ecosystem, tuple[str, ...]] = {
     Ecosystem.PYTHON: ("runtime", "lint", "release", "dev"),
     Ecosystem.NPM: ("dev",),
 }
+
+# The ecosystems whose manifest approves install scripts per package -
+# package.json's allowScripts. Nothing else gates them.
+ALLOW_SCRIPTS_ECOSYSTEMS: frozenset[Ecosystem] = frozenset({Ecosystem.NPM})
 
 # How each manifest spells a version for each constraint. The caret is npm's
 # default range: same major, at least this version.
@@ -143,6 +145,8 @@ class Requirement:
     # The full specifier: `>=2.13.4` / `==2.13.4` (Python), `^3.9.6` / `3.9.6` (npm).
     version: str
     comment: str | None = None
+    # Whether the manifest approves its install scripts (npm's allowScripts).
+    allow_scripts: bool = False
 
 
 @dataclass(frozen=True)
@@ -150,6 +154,8 @@ class Catalog:
     # In file order, which is the questionnaire's order.
     sets: Mapping[str, PackageSet]
     notes: Mapping[Ecosystem, Mapping[str, str]]
+    # The packages whose install scripts the manifest approves.
+    allow_scripts: Mapping[Ecosystem, frozenset[str]]
 
     def choices(self) -> dict[str, str]:
         """
@@ -212,7 +218,7 @@ class Catalog:
 
     def names(self) -> dict[Ecosystem, set[str]]:
         """
-        Collect every package any set names - what the cache has to cover.
+        Collect every package any set names - what pins.toml has to cover.
 
         Returns:
             dict[Ecosystem, set[str]]: The bare names, per ecosystem.
@@ -311,6 +317,31 @@ def _check_extends(sets: Mapping[str, PackageSet]) -> None:
         visit(name)
 
 
+def _allow_scripts(
+    raw: dict[str, Any], sets: Mapping[str, PackageSet]
+) -> dict[Ecosystem, frozenset[str]]:
+    named = Catalog(sets, {}, {}).names()
+    allowed: dict[Ecosystem, frozenset[str]] = {
+        ecosystem: frozenset() for ecosystem in Ecosystem
+    }
+    for key, value in raw.items():
+        ecosystem = _ecosystem(key, "allow_scripts")
+        if ecosystem not in ALLOW_SCRIPTS_ECOSYSTEMS:
+            raise CatalogError(
+                f"allow_scripts.{key}: {ecosystem} has no install scripts to allow"
+            )
+        names = _strings(value, f"allow_scripts.{key}")
+        # A name no set uses is a typo, or a package that was dropped - either
+        # way, an approval that silently covers nothing.
+        unknown = sorted(set(names) - named[ecosystem])
+        if unknown:
+            raise CatalogError(
+                f"allow_scripts.{key} names packages no set uses: {', '.join(unknown)}"
+            )
+        allowed[ecosystem] = frozenset(names)
+    return allowed
+
+
 def load_catalog(path: Path = PACKAGE_SETS_FILE) -> Catalog:
     """
     Read and validate package_sets.toml.
@@ -322,7 +353,7 @@ def load_catalog(path: Path = PACKAGE_SETS_FILE) -> Catalog:
         CatalogError: If the file isn't shaped as its header describes.
     """
     raw = tomllib.loads(path.read_text(encoding="utf-8"))
-    unknown = set(raw) - {"sets", "notes"}
+    unknown = set(raw) - {"sets", "notes", "allow_scripts"}
     if unknown:
         raise CatalogError(f"{path.name}: unknown top-level keys {sorted(unknown)}")
     sets = {
@@ -339,7 +370,10 @@ def load_catalog(path: Path = PACKAGE_SETS_FILE) -> Catalog:
             if not isinstance(note, str):
                 raise CatalogError(f"notes.{key}.{name} must be a string")
             notes[ecosystem][name] = note
-    return Catalog(sets, notes)
+    allow_scripts = _allow_scripts(
+        _table(raw.get("allow_scripts", {}), "allow_scripts"), sets
+    )
+    return Catalog(sets, notes, allow_scripts)
 
 
 @cache
@@ -415,6 +449,7 @@ def dependencies(
             str(Package(found.package, package.extras)),
             _SPECIFIERS[ecosystem, constraint].format(version),
             current.notes[ecosystem].get(package.name),
+            package.name in current.allow_scripts[ecosystem],
         )
 
     return {

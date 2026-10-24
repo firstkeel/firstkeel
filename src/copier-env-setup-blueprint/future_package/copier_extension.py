@@ -4,13 +4,13 @@ from future_package import (
 from future_package import (
     dates,
     slug,
-    test_delete,
     validation,
 )
 from future_package.databases.catalog import database_type_choices, server_databases
 from future_package.dependencies.catalog import package_set_choices
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
 from future_package.github.user import get_default_username
+from future_package.harnesses.catalog import dev_coding_harness_choices
 from future_package.pins.catalog import docker_image, docker_image_name, github_action
 from future_package.project_types.catalog import (
     project_dependencies,
@@ -41,7 +41,6 @@ class CopierExtension(Extension):
         environment.globals["is_package_name"] = validation.is_package_name
         environment.globals["slug_or_none"] = validation.slug_or_none
         environment.globals["SLUG_HELP"] = validation.SLUG_HELP
-        environment.globals["test_bad_reply_func"] = test_delete.test_bad_reply_func
         environment.globals["get_pat_url_for_ai_agents"] = get_pat_url_for_ai_agents
         environment.globals["docker_image"] = docker_image
         environment.globals["docker_image_name"] = docker_image_name
@@ -50,6 +49,7 @@ class CopierExtension(Extension):
         environment.globals["package_set_choices"] = package_set_choices
         environment.globals["database_type_choices"] = database_type_choices
         environment.globals["select_server_databases"] = server_databases
+        environment.globals["dev_coding_harness_choices"] = dev_coding_harness_choices
         environment.globals["project_type_choices"] = project_type_choices
         environment.globals["project_type_spec"] = project_type_spec
         environment.globals["python_version_choices"] = python_version_choices

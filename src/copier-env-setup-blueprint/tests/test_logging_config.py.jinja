@@ -59,7 +59,7 @@ def test_renders_the_documented_fields() -> None:
 
 
 def test_json_metacharacters_do_not_break_the_line() -> None:
-    # The regression this formatter exists for: string interpolation produced
+    # What this formatter exists for: string interpolation would produce
     # `{"message": "bad "quoted" value\with backslash"}`, which is not JSON.
     message = 'bad "quoted" value\\with backslash\nand a newline'
 

@@ -14,7 +14,9 @@ import pytest
 import yaml
 from future_package.copier_extension import CopierExtension
 from future_package.databases.catalog import Database, database_type_choices
-from future_package.dependencies.catalog import package_set_choices
+from future_package.dependencies.catalog import Ecosystem, package_set_choices
+from future_package.dependencies.catalog import catalog as dependency_catalog
+from future_package.harnesses.catalog import Harness
 from future_package.pins.catalog import (
     Datasource,
     docker_image,
@@ -90,7 +92,13 @@ def render(
 
 @pytest.mark.parametrize(
     "harnesses",
-    [[], ["claude_code"], ["openai_codex"], ["claude_code", "openai_codex"]],
+    [
+        [],
+        ["claude_code"],
+        ["openai_codex"],
+        ["opencode"],
+        ["claude_code", "openai_codex", "opencode"],
+    ],
 )
 def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> None:
     result = render(
@@ -110,11 +118,27 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     assert project["tool"]["coverage"]["run"]["source"] == ["custom_package"]
     package = json.loads((tmp_path / "package.json").read_text())
     assert package["name"] == "sample-project-tools"
+    # The harness CLIs are pinned npm tools, never curl-installed.
+    clis = {
+        "claude_code": "@anthropic-ai/claude-code",
+        "openai_codex": "@openai/codex",
+        "opencode": "@opencode/cli",
+    }
+    wanted = {clis[harness] for harness in harnesses}
+    assert set(package["devDependencies"]) & set(clis.values()) == wanted
+    allowed = dependency_catalog().allow_scripts[Ecosystem.NPM]
+    assert set(package.get("allowScripts", {})) == wanted & allowed
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    assert "install.sh" not in dockerfile
+    assert "opencode.ai" not in dockerfile
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
-    assert len(compose.get("volumes", {})) == len(harnesses)
-    assert (tmp_path / ".devcontainer/copier_settings.yml").is_file()
+    assert len(compose.get("volumes", {})) == len(
+        set(harnesses) & {"claude_code", "openai_codex"}
+    )
+    # Generated projects don't run Copier, so they get no Copier settings.
+    assert not (tmp_path / ".devcontainer/copier_settings.yml").exists()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()
     assert (tmp_path / "src/custom_package/py.typed").is_file()
     for path in (tmp_path / "src").rglob("*.py"):
@@ -349,19 +373,27 @@ def test_database_types_decide_the_setup(
     for database, driver in DRIVERS.items():
         assert (driver in runtime) is (database in database_types), driver
 
-    # CI's tests talk to the same images, as service containers.
-    test_job = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())[
-        "jobs"
-    ]["test"]
+    # CI's tests talk to the same images, as service containers - read out of
+    # docker-compose.yml by the images job, which Dependabot keeps current.
+    jobs = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())["jobs"]
+    test_job = jobs["test"]
     assert set(test_job.get("services", {})) == set(servers)
+    assert ("images" in jobs) is bool(servers)
+    assert test_job.get("needs") == (["images"] if servers else None)
     for server in servers:
         image = test_job["services"][server]["image"]
-        assert image == compose["services"][server]["image"]
+        assert image == f"${{{{ needs.images.outputs.{server} }}}}"
+        output = jobs["images"]["outputs"][server]
+        assert output == f"${{{{ steps.read.outputs.{server} }}}}"
+    if servers:
+        (read,) = (s for s in jobs["images"]["steps"] if s.get("id") == "read")
+        assert f"for service in {' '.join(servers)}; do" in read["run"]
+        assert ".devcontainer/docker-compose.yml" in read["run"]
     dependabot = yaml.safe_load((tmp_path / ".github/dependabot.yml").read_text())
     updates = {update["package-ecosystem"]: update for update in dependabot["updates"]}
     assert ("docker-compose" in updates) is bool(servers)
     if servers:
-        # Every server's major moves by hand, named as images.toml names it.
+        # Every server's major moves by hand, named as pins.toml names it.
         ignored = [
             rule["dependency-name"] for rule in updates["docker-compose"]["ignore"]
         ]
@@ -446,7 +478,13 @@ def test_unknown_package_set_is_rejected(tmp_path: Path) -> None:
 
 def test_fixed_pins_the_pinned_versions(tmp_path: Path) -> None:
     # No network: the versions come from the snapshot shipped with the template.
-    result = render(tmp_path, "package_set=all", "version_constraint=fixed")
+    # Every harness too, so every npm pin is rendered.
+    result = render(
+        tmp_path,
+        "package_set=all",
+        "version_constraint=fixed",
+        f"dev_coding_harnesses={json.dumps(list(Harness))}",
+    )
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     package = json.loads((tmp_path / "package.json").read_text())
@@ -487,7 +525,7 @@ def test_pinned_images_render_for_each_lock(
             for key in keys
         ],
     }[lock]
-    # base, dev and agent build on earlier stages.
+    # base and dev build on earlier stages.
     assert sorted(pulled[:3]) == sorted(expected)
 
 
@@ -923,8 +961,8 @@ def test_generated_project_passes_its_own_gates(
     # The end-to-end proof for a type: what it generates installs from its
     # own lockfile and passes its own lint, type-check and 100%-coverage test
     # gates - on the Python line each answer picks, which uv downloads if
-    # this devcontainer doesn't run it. (prettier and zizmor are left to the
-    # generated project's CI - they need its npm tools.)
+    # this devcontainer doesn't run it. (codespell, prettier and zizmor are
+    # left to the generated project's CI.)
     result = render(
         tmp_path,
         f"project_type={project_type}",

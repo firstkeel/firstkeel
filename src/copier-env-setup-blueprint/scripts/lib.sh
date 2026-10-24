@@ -1,5 +1,4 @@
 # Shared plumbing for the scripts/ entry points - sourced by them, not run.
-# POSIX sh, same dialect as .githooks/pre-push.
 #
 # `check <cmd...>` runs a command and records a failure instead of stopping,
 # so one run reports everything that is wrong; `summary` prints the verdict
@@ -9,15 +8,13 @@ script_name="$(basename -- "$0")"
 
 cd "$(dirname -- "$0")/.." || exit 1
 
-# Bare npm tool names, not npx: npx ignores PATH and would network-install
-# an *unpinned* version whenever ./node_modules is empty - which it always
-# is in the devcontainer, where the image bakes the locked tools into
-# /opt/npm-tools and puts them on PATH. Prepending ./node_modules/.bin
-# covers clones outside the devcontainer after `npm ci`.
+# Bare npm tool names, not npx: with ./node_modules empty - as it is in the
+# devcontainer, whose image bakes the tools into /opt/npm-tools - npx would
+# network-install an unpinned version. ./node_modules/.bin covers clones
+# outside the devcontainer after `npm ci`.
 PATH="$PWD/node_modules/.bin:$PATH"
 
-# Every entry point runs uv, so checking at source time - unlike the
-# npm tools, which only lint and fix need.
+# Every entry point needs uv; only lint and fix need the npm tools.
 if ! command -v uv >/dev/null 2>&1; then
   echo "$script_name: uv not on PATH - install it first" \
     "(https://docs.astral.sh/uv/; the devcontainer bakes it in)." >&2

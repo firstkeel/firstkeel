@@ -9,9 +9,9 @@ services:
   master:
     build:
       # Build from the repo root so the lockfiles are available, and stop at
-      # the desktop agent stage. The distribution branch is not built.
+      # the dev stage.
       <<: *development_build
-      target: agent
+      target: dev
     # A real PID 1 that reaps orphans - `sleep infinity` doesn't, and a
     # devcontainer spawns many short-lived processes (VS Code server, test
     # runs, agent CLIs).
@@ -44,18 +44,14 @@ services:
       # No "${PYTHONPATH}:" prefix: an empty leading entry would put the
       # current working directory on sys.path.
       PYTHONPATH: /workspace/src
-      # Don't write .pyc files (__pycache__ directories).
       PYTHONDONTWRITEBYTECODE: 1
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-text}
       DATA_PATH: ${DATA_PATH_DOCKER}
-      # The GitHub CLI's token, so `gh` needs no interactive login. Its own
-      # state lives in /root/.config, which no volume above persists, so a
-      # rebuild - or any edit to .env, which recreates the container - would
-      # otherwise log it out again. Empty when unset, which makes gh fall back
-      # to whatever `gh auth login` stored. Git authenticates separately
-      # through the credential helper the Dev Containers extension installs;
-      # the two stay independent unless `gh auth setup-git` is run.
+      # gh's token: its own login lives in /root/.config, which no volume
+      # persists, so it wouldn't survive a rebuild. Empty falls back to
+      # `gh auth login`. Git authenticates separately, through the Dev
+      # Containers credential helper.
       GH_TOKEN: ${GH_TOKEN_{{ repo_name | acronym }}:-}
       {%- if "sqlite" in database_types %}
       # The SQLite database file (src/{{ package_name }}/sqlite_db.py) - in the
@@ -63,8 +59,8 @@ services:
       SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
       {%- endif %}
       {%- if "duckdb" in database_types %}
-      # The DuckDB database file (src/{{ package_name }}/duckdb_db.py) - same
-      # place as above, for the same reasons.
+      # The DuckDB database file (src/{{ package_name }}/duckdb_db.py) - in the
+      # data folder, so it survives rebuilds and stays out of git.
       DUCKDB_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.duckdb
       {%- endif %}
       {%- if "postgresql" in database_types %}
@@ -119,9 +115,8 @@ services:
     command: sleep infinity
 {%- if "postgresql" in database_types %}
 
-  # The official PostgreSQL image. No published ports: only the services on
-  # the network above reach it, by its service name. The credentials only
-  # take effect when the data volume is first created - see .env.example.
+  # No published ports: only the project network reaches it, by service name.
+  # The credentials only take effect when the data volume is first created.
   postgresql:
     image: {{ docker_image("postgresql", docker_image_lock) }}
     environment:
@@ -148,9 +143,8 @@ services:
 {%- endif %}
 {%- if "mongodb" in database_types %}
 
-  # The official MongoDB image. No published ports: only the services on the
-  # network above reach it, by its service name. The root user is only
-  # created when the data volume is first created - see .env.example.
+  # No published ports: only the project network reaches it, by service name.
+  # The root user is only created when the data volume is first created.
   mongodb:
     image: {{ docker_image("mongodb", docker_image_lock) }}
     environment:
@@ -178,9 +172,8 @@ services:
 {%- endif %}
 {%- if "qdrant" in database_types %}
 
-  # The official Qdrant image. No published ports: only the services on the
-  # network above reach it, by its service name. It runs without an API key,
-  # Qdrant's default - that network is all that guards it.
+  # No published ports: only the project network reaches it, by service name -
+  # all that guards it, since it runs without an API key (Qdrant's default).
   qdrant:
     image: {{ docker_image("qdrant", docker_image_lock) }}
     environment:
@@ -208,9 +201,9 @@ services:
 {%- endif %}
 {%- if "neo4j" in database_types %}
 
-  # The official Neo4j image, Community Edition. No published ports: only the
-  # services on the network above reach it, by its service name. The password
-  # is only set when the data volume is first created - see .env.example.
+  # Community Edition. No published ports: only the project network reaches
+  # it, by service name. The password is only set when the data volume is
+  # first created.
   neo4j:
     image: {{ docker_image("neo4j", docker_image_lock) }}
     environment:
@@ -240,9 +233,8 @@ services:
 {%- endif %}
 {%- if "redis" in database_types %}
 
-  # The official Redis image. No published ports: only the services on the
-  # network above reach it, by its service name. It runs without a password,
-  # the image's default - that network is all that guards it.
+  # No published ports: only the project network reaches it, by service name -
+  # all that guards it, since it runs without a password (the image's default).
   redis:
     image: {{ docker_image("redis", docker_image_lock) }}
     # Redis holds its data in memory. The append-only file writes every change

@@ -1,15 +1,26 @@
 {
   "name": "{{ repo_name }}-tools",
   "private": true,
-  "description": "Locked versions of the npm-based lint/format tools (no build step, no runtime deps). Exact versions are pinned in package-lock.json, kept current by Dependabot. Install with `npm ci`; the devcontainer images bake them in.",
+  "description": "Locked versions of the npm-based dev tools: lint/format tools{{ " and the coding-agent CLIs" if dev_coding_harnesses }} (no build step, no runtime deps). Exact versions are pinned in package-lock.json, kept current by Dependabot. Install with `npm ci`; the devcontainer images bake them in.",
   "license": "{{ "UNLICENSED" if license_type == "proprietary" else license_expression }}",
   "engines": {
     "node": "26.x"
   },
   "overrides": {},
   "devDependencies": {
-{%- for requirement in dependencies(project_type, package_set, version_constraint, database_types).npm.dev %}
+{%- set npm = dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses).npm %}
+{%- for requirement in npm.dev %}
     "{{ requirement.name }}": "{{ requirement.version }}"{{ "," if not loop.last }}
 {%- endfor %}
   }
+{#- The packages package_sets.toml's [allow_scripts] approves, among those
+    this project gets. #}
+{%- set allowed_scripts = npm.dev | selectattr("allow_scripts") | list %}
+{%- if allowed_scripts %},
+  "allowScripts": {
+{%- for requirement in allowed_scripts %}
+    "{{ requirement.name }}": true{{ "," if not loop.last }}
+{%- endfor %}
+  }
+{%- endif %}
 }

@@ -6,17 +6,15 @@ _jinja_extensions:
 _exclude:
   - copier.yml
   - future_package
-  # Jinja partials pulled in with {% include %} - never output on their own.
+  # Jinja partials other templates include or import - never output on their own.
   - _partials
   - __pycache__
   - "*.pyc"
 
-# The lockfiles are generated, not templated: once pyproject.toml and
-# package.json are rendered, uv and npm resolve the lockfiles from them, so
-# the two always match whatever the answers put in. Runs on `copier update`
-# too, where both keep the versions already locked and only add or drop what
-# changed. Needs uv, npm and network access wherever copier runs
-# (`--skip-tasks` renders without them, and without lockfiles).
+# The lockfiles are generated, not templated: uv and npm resolve them from the
+# rendered manifests, so they always match the answers - on `copier update`
+# too, keeping the versions already locked. Needs uv, npm and network access
+# (`--skip-tasks` renders without lockfiles).
 _tasks:
   # Seed the dev container's .env from the rendered example. Only when it is
   # missing: on `copier update` it already holds the user's own values.
@@ -71,33 +69,27 @@ include_paid_github_features:
   default: false
   when: "{{ repository_visibility == 'private' }}"
 
-# Computed, never asked and never recorded (when: false): whether the project
-# gets the GitHub features that are free on public repositories but paid on
-# private ones - .github/workflows/codeql.yml, .github/rulesets/,
-# .github/CODEOWNERS - and whether its docs mention them. Private vulnerability reporting switches on
-# repository_visibility alone: GitHub offers it on public repositories only,
-# paid plan or not.
+# Computed (when: false - never asked or recorded): whether the project gets
+# the GitHub features free on public repositories but paid on private ones.
+# Private vulnerability reporting switches on repository_visibility alone:
+# GitHub offers it on public repositories only.
 use_paid_github_features:
   type: bool
   default: >-
     {{ repository_visibility == 'public' or include_paid_github_features }}
   when: false
 
-# The choices are the types in future_package/project_types/project_types.toml
-# - a type added there shows up here without touching this file.
-# Choices computed from a catalog go through `items | list` before `tojson`:
-# a [label, answer] pair list keeps the catalog's order, where `tojson` alone
-# would sort a mapping by label.
+# The choices are the types in future_package/project_types/project_types.toml.
+# Catalog choices go through `items | list` before `tojson`: a pair list keeps
+# the catalog's order, where `tojson` alone would sort a mapping by label.
 project_type:
   type: str
   help: What kind of project is this?
   choices: "{{ project_type_choices() | items | list | tojson }}"
   default: python-project
 
-# Computed, never asked and never recorded in the answers file (when: false):
-# the chosen type's features. Templates switch on these -
-# `{% if 'web-api' in features %}` - never on the type's name, so types that
-# share a feature share its files.
+# Computed: the chosen type's features. Templates switch on these, never on
+# the type's name, so types that share a feature share its files.
 features:
   type: yaml
   default: "{{ project_type_spec(project_type).features | list | tojson }}"
@@ -118,8 +110,7 @@ license_type:
     "Apache 2.0": apache_2_0
   default: mit
 
-# Computed, never asked and never recorded (when: false): the license_type
-# answer as the SPDX expression pyproject.toml and package.json state.
+# Computed: the license_type answer as an SPDX expression.
 license_expression:
   type: str
   default: >-
@@ -136,9 +127,8 @@ package_name:
     package_name must be a valid ASCII Python identifier and not a keyword.
     {% endif %}
 
-# Computed, never asked and never recorded (when: false): how the `cli`
-# feature's command is run - the console script a distributable package
-# installs, `python -m` for an application, which installs nothing.
+# Computed: how the `cli` feature's command runs - the console script a
+# distributable package installs, `python -m` for an application.
 cli_command:
   type: str
   default: >-
@@ -156,31 +146,24 @@ python_version:
   choices: "{{ python_version_choices() | items | list | tojson }}"
   default: latest
 
-# Computed, never asked and never recorded (when: false): the python_version
-# answer's base image in future_package/pins/pins.toml. The Dockerfile
-# pulls it, and docker_image_lock's choices below show it as their example.
+# Computed: the python_version answer's base image in pins.toml.
 python_image:
   type: str
   default: "{{ python_version_spec(python_version).image }}"
   when: false
 
+# The choices are the harnesses in future_package/harnesses/catalog.py.
 dev_coding_harnesses:
   type: str
   help: >-
     Which coding harnesses should be configured on this project?
-  choices:
-    "Claude Code": claude_code
-    "OpenAI Codex": openai_codex
-    "OpenCode": opencode
+  choices: "{{ dev_coding_harness_choices() | items | list | tojson }}"
   multiselect: true
   default: "[claude_code, openai_codex]"
 
-# The choices are the databases in future_package/databases/catalog.py.
-# Selecting none is a valid answer - a multiselect returns an empty list, so
-# "no database" needs no choice of its own. SQLite and DuckDB are files on the
-# master service; the servers run as their own services in docker-compose.yml,
-# from the official images in future_package/pins/pins.toml. Each one
-# brings a connection snippet, its test and its driver.
+# The choices are the databases in future_package/databases/catalog.py; none
+# is a valid answer. SQLite and DuckDB are files on the master service, the
+# servers run as services of their own in docker-compose.yml.
 database_types:
   type: str
   help: >-
@@ -189,28 +172,18 @@ database_types:
   multiselect: true
   default: "[]"
 
-# Computed, never asked and never recorded (when: false): the chosen
-# databases that run as a service of their own, in the catalog's order.
-# Templates loop over it for what every server gets alike - a healthy
-# dependency of the master service, a data volume, a Dependabot rule - and
-# test it for whether there are any.
+# Computed: the chosen databases that run as a service of their own, in the
+# catalog's order.
 server_databases:
   type: yaml
   default: "{{ select_server_databases(database_types) | list | tojson }}"
   when: false
 
-# The dependency questions are independent: package_set picks WHICH packages
-# go into pyproject.toml and package.json (on top of those project_type adds),
-# version_constraint HOW the manifests state them. See
-# future_package/dependencies/catalog.py. The versions themselves - and the
-# Dockerfile's base image tags and digests and the workflows' GitHub Actions
-# tags and commit SHAs - always come from the snapshot shipped with this
-# template, future_package/pins/pins.toml, refreshed by hand with
-# scripts/update_cached_versions. docker_image_lock and github_action_lock
-# decide HOW the Dockerfile and the workflows state those.
+# package_set picks WHICH packages go into the manifests (on top of the
+# project type's), version_constraint HOW they state them. The versions - and
+# the image digests and action SHAs - come from future_package/pins/pins.toml.
 
-# The choices are the sets in future_package/dependencies/package_sets.toml -
-# a set added there shows up here without touching this file.
+# The choices are the sets in future_package/dependencies/package_sets.toml.
 package_set:
   type: str
   help: Which predefined set of packages should the project depend on?

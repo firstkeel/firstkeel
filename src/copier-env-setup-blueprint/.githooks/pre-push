@@ -1,24 +1,14 @@
 #!/bin/sh
-# Blocks a push to any branch unless the checks CI runs (see
-# .github/workflows/ci.yml) pass locally: scripts/lint + scripts/test.
-# scripts/test runs offline by default - the `online` tests are left to CI
-# and `scripts/test --online`.
-# The security audits that need network access (pip-audit, npm audit,
-# zizmor's online audits) are not run here - run scripts/audit for those.
-# Tag pushes and deletion-only pushes are not guarded - they introduce no
-# new code to check.
+# Blocks a branch push unless scripts/lint and scripts/test pass - the gates
+# CI runs. scripts/test runs offline; the network audits are scripts/audit's.
+# Tag and deletion-only pushes bring no new code, so they pass unchecked.
 #
-# Activated by `git config core.hooksPath .githooks` - the devcontainer
-# does this automatically (devcontainer.json's postCreateCommand); clones
-# used outside the devcontainer opt in manually with the same command.
+# Activate once per clone: git config core.hooksPath .githooks
+# Emergency bypass: git push --no-verify
 #
-# Emergency bypass (use sparingly): git push --no-verify
-#
-# Known tradeoff: the checks run against the working tree, not the commits
-# being pushed, so uncommitted changes can mask a broken commit or block a
-# clean one. Deliberate: checking the real commits would mean stashing or a
-# temp worktree, and stash-and-restore hooks are fragile. CI verifies the
-# actual commits anyway - this is just a fast local backstop.
+# The checks run against the working tree, not the pushed commits, so
+# uncommitted changes can mask a broken commit or block a clean one. Checking
+# the real commits would mean fragile stash-and-restore; CI checks them anyway.
 
 zero_sha="0000000000000000000000000000000000000000"
 

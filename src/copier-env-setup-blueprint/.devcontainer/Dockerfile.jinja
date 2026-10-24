@@ -12,16 +12,13 @@
 FROM {{ image("uv") }} AS uv
 
 {% if docker_image_lock == "latest" -%}
-# Node.js comes from the official image, floating on the current release like
-# the other base images. Both node:slim and python:slim track the newest Debian
-# stable release, so the copied binary finds matching shared libraries. Keep
-# engines.node in package.json on the same major when Node releases a new one.
+# node:slim and python:slim both track the newest Debian stable release, so
+# the copied binary finds matching shared libraries. Keep engines.node in
+# package.json on the same major when Node releases a new one.
 {%- else -%}
-# Node.js comes from the official image - {% if docker_image_lock == "digest" %}digest-pinned and {% endif %}Dependabot-bumped
-# like the other base images. The Debian release (trixie) matches the Python
-# image, so the copied binary finds matching shared libraries. The major must
-# match engines.node in package.json; tests/test_node_version_consistency.py
-# enforces that.
+# Same Debian release (trixie) as the Python image, so the copied binary finds
+# matching shared libraries. The major must match engines.node in package.json
+# (tests/test_node_version_consistency.py).
 {%- endif %}
 FROM {{ image("node") }} AS node
 {%- if "duckdb" in database_types %}
@@ -39,40 +36,34 @@ FROM {{ image("duckdb") }} AS duckdb
 # The newest release of Python {{ python_version_spec(python_version).line }} - the line requires-python in
 # pyproject.toml names. The tag follows its patch releases, never a new line.
 {%- else -%}
-# Pinned to the same Python line as requires-python in pyproject.toml
-# (tests/test_python_version_consistency.py enforces that). The line moves
-# by hand, so Dependabot leaves the tag alone{% if docker_image_lock == "digest" %} and only bumps the digest{% endif %}
-# (see .github/dependabot.yml).
+# The major and minor Python version should match requires-python in pyproject.toml
+# (tests/test_python_version_consistency.py). It moves by hand: Dependabot
+# {% if docker_image_lock == "digest" %}only bumps the digest{% else %}leaves the tag alone{% endif %} (see .github/dependabot.yml).
 {%- endif %}
 FROM {{ image(python_image) }} AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
 {% if docker_image_lock == "digest" -%}
-# Deliberately no `apt-get full-upgrade` here: the digest above is the single
-# source of this image's package versions, so builds stay reproducible.
-# Debian security patches arrive as Dependabot digest bumps (upstream rebuilds
-# the Python images on base-image updates) instead of drifting in unpinned at
-# build time - merge those weekly PRs promptly.
+# No `apt-get full-upgrade`: the digest is the single source of this image's
+# package versions, so builds stay reproducible. Debian security patches
+# arrive as Dependabot digest bumps instead - merge those promptly.
 {%- else -%}
-# The base images above are not digest-locked, so every build pulls the newest
-# image published under each tag, including upstream Debian security rebuilds.
-# Builds are not byte-for-byte reproducible as a result.
+# Not digest-locked: every build pulls the newest image under each tag,
+# Debian security rebuilds included - so builds aren't reproducible.
 {%- endif %}
 
-# Install the runtime Python packages ([project.dependencies], which
-# --no-default-groups narrows the sync to) at the exact versions in uv.lock
-# (the single source of truth) into the system interpreter - no venv
-# indirection inside a container. Bind mounts (BuildKit) keep the lockfiles
-# out of image layers. --inexact keeps what uv didn't install (pip). ENV,
-# not ARG: child stages run uv sync against the same environment.
+# The runtime packages ([project.dependencies]) at the uv.lock versions, into
+# the system interpreter - no venv inside a container. Bind mounts keep the
+# lockfiles out of the image layers; --inexact keeps what uv didn't install
+# (pip). ENV, not ARG: later stages sync into the same environment.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --no-cache --inexact --no-default-groups --no-install-project
 {% if 'web-api' in features %}
 # The production image - the distribution branch: base's runtime packages plus
-# the source, none of the dev or agent tooling below. The devcontainer never
+# the source, none of the dev tooling below. The devcontainer never
 # builds it; build and run it with
 #   docker build --file .devcontainer/Dockerfile --target service --tag {{ repo_name }} .
 #   docker run --rm --publish 8000:8000 {{ repo_name }}
@@ -91,7 +82,6 @@ USER app
 EXPOSE 8000
 CMD ["uvicorn", "{{ package_name }}.app:app", "--host", "0.0.0.0", "--port", "8000"]
 {% endif %}
-# The dev and agent stages form the desktop-development branch.
 FROM base AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -104,6 +94,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fd-find \
     dos2unix \
     libatomic1 \
+    git \
 {%- if "sqlite" in database_types %}
     # The shell for the SQLite database file - Python's sqlite3 module needs
     # nothing installed: `sqlite3 "$SQLITE_PATH"`.
@@ -112,9 +103,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js from the pinned source stage. npm/npx are standard symlinks
-# into the bundled node_modules/npm and are recreated because COPY would
-# dereference them.
+# gh from GitHub's apt repository: Debian freezes its package per release
+# (2.46 in trixie) while gh talks to a moving API. The one unpinned tool in
+# this image (its vendor only supports the current release); Docker caches
+# this layer, so rebuild with `--no-cache-filter dev` to refresh it.
+RUN install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+       -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+       > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update && apt-get install -y --no-install-recommends gh \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node.js from the node stage. npm/npx are symlinks into node_modules/npm,
+# recreated because COPY would dereference them.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -126,9 +130,9 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 COPY --from=duckdb /duckdb /usr/local/bin/duckdb
 {%- endif %}
 
-# npm-based lint/format tools at the exact versions in package-lock.json.
-# Install to a fixed prefix rather than /workspace, which the devcontainer
-# hides behind a bind mount.
+# npm-based lint/format tools and coding-agent CLIs at the exact versions in
+# package-lock.json - to a fixed prefix rather than /workspace, which the
+# devcontainer hides behind a bind mount.
 COPY package.json package-lock.json /opt/npm-tools/
 RUN npm ci --prefix /opt/npm-tools --no-audit --no-fund \
     && npm cache clean --force
@@ -141,46 +145,3 @@ ENV NODE_PATH=/opt/npm-tools/node_modules
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --no-cache --inexact --no-install-project
-
-# https://copier.readthedocs.io/en/stable/settings/
-COPY .devcontainer/copier_settings.yml /root/.config/copier/settings.yml
-
-FROM dev AS agent
-
-ARG DEBIAN_FRONTEND=noninteractive
-
-# Everything in this stage floats deliberately, and it is the only stage that
-# does: these tools self-update, their vendors only support the current
-# release, and none of them has a lockfile Dependabot could bump. Docker caches
-# RUN commands without checking whether the remote sources changed; rebuild
-# with `--no-cache-filter agent` to refresh them explicitly.
-
-# The GitHub CLI from GitHub's own apt repository rather than Debian's `gh`
-# package, which the digest-pinned trixie release freezes at 2.46 (March 2024)
-# while gh talks to a moving API. That breaks the dev stage's rule of tracking
-# the pinned Debian release, which is why it belongs here rather than in the
-# apt list above - and it keeps gh out of the distribution image, which
-# branches from base.
-RUN install -m 0755 -d /etc/apt/keyrings \
-    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-       -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-       > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update && apt-get install -y --no-install-recommends \
-        git \
-        gh \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-{% if "claude_code" in dev_coding_harnesses -%}
-RUN curl -fsSL https://claude.ai/install.sh | bash
-{% endif -%}
-{% if "openai_codex" in dev_coding_harnesses -%}
-RUN curl -fsSL https://chatgpt.com/codex/install.sh | sh
-{% endif -%}
-{% if "opencode" in dev_coding_harnesses -%}
-RUN curl -fsSL https://opencode.ai/v2/install | bash
-{% endif %}
-# Claude CLI is installed in /root/.local/bin/claude.
-ENV PATH="/root/.local/bin:${PATH}"
