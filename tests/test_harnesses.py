@@ -55,7 +55,6 @@ def test_every_harness_keeps_its_own_volumes() -> None:
     # container: neither may clash.
     assert len(set(names)) == len(names)
     assert len(set(paths)) == len(paths)
-    assert all(spec.volumes for spec in SPECS.values())
     assert all(path.startswith("/root/") for path in paths)
 
 

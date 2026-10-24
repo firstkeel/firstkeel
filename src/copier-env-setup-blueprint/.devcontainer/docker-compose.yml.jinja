@@ -22,7 +22,7 @@ services:
       # persistent host dir mappings
       - ..:/workspace
       - ${DATA_PATH_HOST:-../shared_folder/data}:${DATA_PATH_DOCKER:?set it in .devcontainer/.env, see .env.example}
-      {%- if dev_coding_harnesses %}
+      {%- if harness_specs(dev_coding_harnesses) | selectattr("volumes") | list %}
       # persistent virtual drive mappings
       {%- endif %}
       {%- for harness in harness_specs(dev_coding_harnesses) %}

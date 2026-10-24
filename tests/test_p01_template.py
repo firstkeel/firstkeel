@@ -131,9 +131,8 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     assert "install.sh" not in dockerfile
     assert "opencode.ai" not in dockerfile
-    compose = yaml.safe_load(
-        (tmp_path / ".devcontainer/docker-compose.yml").read_text()
-    )
+    compose_text = (tmp_path / ".devcontainer/docker-compose.yml").read_text()
+    compose = yaml.safe_load(compose_text)
     # Each harness's login and settings survive a rebuild in named volumes.
     harness_volumes = {
         f"sp-{volume}": path
@@ -143,6 +142,12 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     assert set(compose.get("volumes", {})) == set(harness_volumes)
     mounts = compose["services"]["master"]["volumes"]
     assert {f"{v}:{p}" for v, p in harness_volumes.items()} <= set(mounts)
+    # A harness without volumes gets no mounts - nor their heading or mention.
+    assert ("# persistent virtual drive mappings" in compose_text) is bool(
+        harness_volumes
+    )
+    readme = (tmp_path / "README.md").read_text()
+    assert ("config volumes" in readme) is bool(harness_volumes)
     devcontainer = (tmp_path / ".devcontainer/devcontainer.json").read_text()
     for harness, spec in SPECS.items():
         if spec.vscode_extension is not None:
