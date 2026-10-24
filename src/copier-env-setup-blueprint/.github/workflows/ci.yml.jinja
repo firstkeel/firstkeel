@@ -68,7 +68,7 @@ jobs:
       # Offline here (no GH_TOKEN, no network in this job) - audit.yml runs
       # zizmor's online audits separately, on a schedule.
       - name: zizmor (offline)
-        run: uv run zizmor --offline .github/workflows/
+        run: uv run zizmor --offline .
       - name: mypy
         run: uv run mypy
 {%- if server_databases %}

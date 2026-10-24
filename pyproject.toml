@@ -46,7 +46,7 @@ lint = [
   # validate-pyproject checks pyproject.toml against the packaging standards
   # (PEP 621 and friends)
   "validate-pyproject>=0.27",
-  # zizmor lints the GitHub Actions workflows for security footguns
+  # zizmor lints the GitHub Actions, Dependabot and pre-commit configs for security footguns
   "zizmor>=1.31.1",
 ]
 

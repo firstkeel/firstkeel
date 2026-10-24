@@ -93,7 +93,7 @@
         "src/copier-env-setup-blueprint/future_package/pins/pins.toml"
       ],
       "matchDatasources": ["pypi", "npm"],
-      "minimumReleaseAge": "3 days"
+      "minimumReleaseAge": "7 days"
     }
   ]
 }

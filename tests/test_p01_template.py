@@ -789,6 +789,16 @@ def test_paid_github_features_follow_the_visibility(
     assert publish["jobs"]["publish"]["environment"]["name"] == "production"
     security = (tmp_path / "SECURITY.md").read_text()
     assert ("Report a vulnerability" in security) is (visibility == "public")
+    # zizmor is free, so every answer keeps it - in the lint group, both
+    # scripts and both workflows.
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    zizmor = f"zizmor>={PINNED_VERSIONS['python']['zizmor']}"
+    assert zizmor in project["dependency-groups"]["lint"]
+    assert "zizmor --offline ." in (tmp_path / "scripts/lint").read_text()
+    assert "zizmor ." in (tmp_path / "scripts/audit").read_text()
+    for workflow in ("ci.yml", "audit.yml"):
+        text = (tmp_path / ".github/workflows" / workflow).read_text()
+        assert "uv run zizmor" in text, workflow
     if included:
         return
     for path in tmp_path.rglob("*"):
@@ -865,7 +875,9 @@ def test_rendered_workflows_pass_zizmor(
     tmp_path: Path, lock: str, database_types: list[str]
 ) -> None:
     # The generated project's own lint gate, offline, for every answer - CI's
-    # database service containers included.
+    # database service containers included. The whole project, as the gate
+    # runs it: dependabot.yml (and any pre-commit config) along with the
+    # workflows.
     result = render(
         tmp_path,
         f"github_action_lock={lock}",
@@ -873,7 +885,7 @@ def test_rendered_workflows_pass_zizmor(
     )
     assert result.returncode == 0, result.stderr
     zizmor = subprocess.run(
-        ["zizmor", "--offline", ".github/workflows/"],
+        ["zizmor", "--offline", "."],
         cwd=tmp_path,
         capture_output=True,
         text=True,
