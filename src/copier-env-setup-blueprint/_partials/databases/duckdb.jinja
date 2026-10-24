@@ -1,0 +1,12 @@
+{#- DuckDB - a file on the master service. Which macro renders what, and
+    where: future_package/databases/catalog.py. -#}
+
+{%- macro client_env(host, credential) -%}
+# The DuckDB database file (src/{{ package_name }}/duckdb_db.py) - in the
+# data folder, so it survives rebuilds and stays out of git.
+DUCKDB_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.duckdb
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| DuckDB | A file in the devcontainer itself, at `$DUCKDB_PATH` in the data folder | `{{ package_name }}.duckdb_db.connect()`, or `duckdb "$DUCKDB_PATH"` |
+{%- endmacro %}

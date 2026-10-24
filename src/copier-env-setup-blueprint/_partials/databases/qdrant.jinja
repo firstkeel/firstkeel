@@ -1,0 +1,34 @@
+{#- Qdrant - the qdrant service. Which macro renders what, and where:
+    future_package/databases/catalog.py. -#}
+{%- set server = server_spec("qdrant") %}
+
+{%- macro client_env(host, credential) -%}
+# Where src/{{ package_name }}/qdrant_db.py connects - its REST port.
+QDRANT_HOST: {{ host }}
+QDRANT_PORT: {{ server.port }}
+{%- endmacro %}
+
+{%- macro server_env(credential) -%}
+# No anonymous usage statistics from a development database.
+QDRANT__TELEMETRY_DISABLED: "true"
+{%- endmacro %}
+
+{%- macro compose_service() -%}
+# The network is all that guards it: it runs without an API key (Qdrant's
+# default). The image has neither curl nor wget - the healthcheck uses
+# bash's /dev/tcp to check that the REST port accepts connections.
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| Qdrant | The `qdrant` service, from the official `qdrant/qdrant` image | `{{ package_name }}.qdrant_db.connect()` |
+{%- endmacro %}
+
+{%- macro readme_note() -%}
+Qdrant runs without an API key, its default - the network is all that guards
+it.
+{%- endmacro %}
+
+{%- macro upgrade_note() -%}
+# Qdrant: only migrates from the previous minor - a bump that skips one
+# needs the minor in between started on the data first.
+{%- endmacro %}

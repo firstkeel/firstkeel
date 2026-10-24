@@ -6,7 +6,12 @@ from future_package import (
     slug,
     validation,
 )
-from future_package.databases.catalog import database_type_choices, server_databases
+from future_package.databases.catalog import (
+    chosen_databases,
+    database_type_choices,
+    server_databases,
+    server_spec,
+)
 from future_package.dependencies.catalog import package_set_choices
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
 from future_package.github.user import get_default_username
@@ -54,7 +59,9 @@ class CopierExtension(Extension):
         environment.globals["dependencies"] = project_dependencies
         environment.globals["package_set_choices"] = package_set_choices
         environment.globals["database_type_choices"] = database_type_choices
+        environment.globals["select_databases"] = chosen_databases
         environment.globals["select_server_databases"] = server_databases
+        environment.globals["server_spec"] = server_spec
         environment.globals["dev_coding_harness_choices"] = dev_coding_harness_choices
         environment.globals["harness_specs"] = harness_specs
         environment.globals["project_type_choices"] = project_type_choices
