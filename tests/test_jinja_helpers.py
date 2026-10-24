@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from future_package import copier_extension, dates, slug, test_delete, validation
+from future_package import copier_extension, dates, slug, validation
 from future_package.copier_questionnaire_defaults import unset_if_none
 from future_package.dependencies import catalog
 from future_package.github.token import url_generation
