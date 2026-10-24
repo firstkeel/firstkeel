@@ -36,7 +36,7 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --no-cache --inexact --no-default-groups --no-install-project
 
-# The dev and agent stages form the desktop-development branch.
+# The dev stage is the desktop-development branch.
 FROM base AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -49,6 +49,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fd-find \
     dos2unix \
     libatomic1 \
+    git \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+# The GitHub CLI from GitHub's own apt repository rather than Debian's `gh`
+# package, which the digest-pinned trixie release freezes at 2.46 (March 2024)
+# while gh talks to a moving API. It is the one thing in this image that
+# floats: its vendor only supports the current release, and there is no
+# lockfile Dependabot could bump. Docker caches RUN commands without checking
+# whether the remote sources changed; rebuild with `--no-cache-filter dev` to
+# refresh it explicitly. It stays out of the distribution image, which
+# branches from base.
+RUN install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+       -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+       > /etc/apt/sources.list.d/github-cli.list \
+    && apt-get update && apt-get install -y --no-install-recommends gh \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -60,7 +79,8 @@ COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
-# npm-based lint/format tools at the exact versions in package-lock.json.
+# npm-based lint/format tools and coding-agent CLIs at the exact versions in
+# package-lock.json.
 # Install to a fixed prefix rather than /workspace, which the devcontainer
 # hides behind a bind mount.
 COPY package.json package-lock.json /opt/npm-tools/
@@ -79,36 +99,3 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
 # https://copier.readthedocs.io/en/stable/settings/
 COPY .devcontainer/copier_settings.yml /root/.config/copier/settings.yml
 
-FROM dev AS agent
-
-ARG DEBIAN_FRONTEND=noninteractive
-
-# Everything in this stage floats deliberately, and it is the only stage that
-# does: these tools self-update, their vendors only support the current
-# release, and none of them has a lockfile Dependabot could bump. Docker caches
-# RUN commands without checking whether the remote sources changed; rebuild
-# with `--no-cache-filter agent` to refresh them explicitly.
-
-# The GitHub CLI from GitHub's own apt repository rather than Debian's `gh`
-# package, which the digest-pinned trixie release freezes at 2.46 (March 2024)
-# while gh talks to a moving API. That breaks the dev stage's rule of tracking
-# the pinned Debian release, which is why it belongs here rather than in the
-# apt list above - and it keeps gh out of the distribution image, which
-# branches from base.
-RUN install -m 0755 -d /etc/apt/keyrings \
-    && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-       -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-    && chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg \
-    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-       > /etc/apt/sources.list.d/github-cli.list \
-    && apt-get update && apt-get install -y --no-install-recommends \
-        git \
-        gh \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-RUN curl -fsSL https://claude.ai/install.sh | bash
-RUN curl -fsSL https://chatgpt.com/codex/install.sh | sh
-
-# Claude CLI is installed in /root/.local/bin/claude.
-ENV PATH="/root/.local/bin:${PATH}"

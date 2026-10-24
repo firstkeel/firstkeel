@@ -1,13 +1,13 @@
 {#- Helpers for the pyproject.toml dependency lists, which come from
     future_package/project_types/catalog.py (project_dependencies, registered
     as `dependencies`) and follow the project_type, package_set,
-    version_constraint and database_types answers. Import
+    version_constraint, database_types and dev_coding_harnesses answers. Import
     them `with context` so they see those answers. -#}
 
 {#- requirement_lines(group) renders one array entry per line for one
     pyproject.toml group ("runtime", "lint", "release" or "dev"). -#}
 {%- macro requirement_lines(group) -%}
-{%- for requirement in dependencies(project_type, package_set, version_constraint, database_types).python[group] -%}
+{%- for requirement in dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses).python[group] -%}
 {%- if requirement.comment %}  # {{ requirement.comment }}
 {% endif %}  "{{ requirement.name }}{{ requirement.version }}",
 {% endfor -%}
@@ -19,7 +19,7 @@
     plain `uv sync` installs every tool. A group no set fills (`release`
     outside a distributable package) is left out rather than rendered empty. -#}
 {%- macro dependency_groups() -%}
-{%- set groups = dependencies(project_type, package_set, version_constraint, database_types).python -%}
+{%- set groups = dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses).python -%}
 {%- for group in groups | sort if group != "runtime" and (group == "dev" or groups[group]) -%}
 {{ group }} = [
 {{ requirement_lines(group) -}}

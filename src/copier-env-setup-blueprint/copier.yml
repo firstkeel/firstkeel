@@ -164,14 +164,14 @@ python_image:
   default: "{{ python_version_spec(python_version).image }}"
   when: false
 
+# The choices are the harnesses in future_package/harnesses/catalog.py. Each
+# one's CLI is an npm package in package.json, so it is pinned and locked like
+# the other npm tools.
 dev_coding_harnesses:
   type: str
   help: >-
     Which coding harnesses should be configured on this project?
-  choices:
-    "Claude Code": claude_code
-    "OpenAI Codex": openai_codex
-    "OpenCode": opencode
+  choices: "{{ dev_coding_harness_choices() | items | list | tojson }}"
   multiselect: true
   default: "[claude_code, openai_codex]"
 

@@ -9,9 +9,9 @@ services:
   master:
     build:
       # Build from the repo root so the lockfiles are available, and stop at
-      # the desktop agent stage. The distribution branch is not built.
+      # the desktop dev stage. The distribution branch is not built.
       <<: *development_build
-      target: agent
+      target: dev
     # A real PID 1 that reaps orphans - `sleep infinity` doesn't, and a
     # devcontainer spawns many short-lived processes (VS Code server, test
     # runs, agent CLIs).

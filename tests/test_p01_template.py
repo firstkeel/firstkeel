@@ -14,7 +14,9 @@ import pytest
 import yaml
 from future_package.copier_extension import CopierExtension
 from future_package.databases.catalog import Database, database_type_choices
-from future_package.dependencies.catalog import package_set_choices
+from future_package.dependencies.catalog import Ecosystem, package_set_choices
+from future_package.dependencies.catalog import catalog as dependency_catalog
+from future_package.harnesses.catalog import Harness
 from future_package.pins.catalog import (
     Datasource,
     docker_image,
@@ -90,7 +92,13 @@ def render(
 
 @pytest.mark.parametrize(
     "harnesses",
-    [[], ["claude_code"], ["openai_codex"], ["claude_code", "openai_codex"]],
+    [
+        [],
+        ["claude_code"],
+        ["openai_codex"],
+        ["opencode"],
+        ["claude_code", "openai_codex", "opencode"],
+    ],
 )
 def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> None:
     result = render(
@@ -110,10 +118,25 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     assert project["tool"]["coverage"]["run"]["source"] == ["custom_package"]
     package = json.loads((tmp_path / "package.json").read_text())
     assert package["name"] == "sample-project-tools"
+    # The harness CLIs are pinned npm tools, never curl-installed.
+    clis = {
+        "claude_code": "@anthropic-ai/claude-code",
+        "openai_codex": "@openai/codex",
+        "opencode": "@opencode/cli",
+    }
+    wanted = {clis[harness] for harness in harnesses}
+    assert set(package["devDependencies"]) & set(clis.values()) == wanted
+    allowed = dependency_catalog().allow_scripts[Ecosystem.NPM]
+    assert set(package.get("allowScripts", {})) == wanted & allowed
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    assert "install.sh" not in dockerfile
+    assert "opencode.ai" not in dockerfile
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
-    assert len(compose.get("volumes", {})) == len(harnesses)
+    assert len(compose.get("volumes", {})) == len(
+        set(harnesses) & {"claude_code", "openai_codex"}
+    )
     assert (tmp_path / ".devcontainer/copier_settings.yml").is_file()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()
     assert (tmp_path / "src/custom_package/py.typed").is_file()
@@ -446,7 +469,13 @@ def test_unknown_package_set_is_rejected(tmp_path: Path) -> None:
 
 def test_fixed_pins_the_pinned_versions(tmp_path: Path) -> None:
     # No network: the versions come from the snapshot shipped with the template.
-    result = render(tmp_path, "package_set=all", "version_constraint=fixed")
+    # Every harness too, so every npm pin is rendered.
+    result = render(
+        tmp_path,
+        "package_set=all",
+        "version_constraint=fixed",
+        f"dev_coding_harnesses={json.dumps(list(Harness))}",
+    )
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     package = json.loads((tmp_path / "package.json").read_text())
@@ -487,7 +516,7 @@ def test_pinned_images_render_for_each_lock(
             for key in keys
         ],
     }[lock]
-    # base, dev and agent build on earlier stages.
+    # base and dev build on earlier stages.
     assert sorted(pulled[:3]) == sorted(expected)
 
 

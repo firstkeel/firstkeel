@@ -193,6 +193,15 @@ def test_shipped_building_blocks_are_not_offered() -> None:
             "notes.python.x must be a string",
         ),
         ('[sets.a]\nlabel = "A"\n[notes.go]\nx = "y"\n', "unknown ecosystem 'go'"),
+        ('[sets.a]\nlabel = "A"\n[allow_scripts]\nnpm = "x"\n', "must be a list"),
+        (
+            '[sets.a]\nlabel = "A"\npython.dev = ["x"]\n[allow_scripts]\npython = ["x"]\n',
+            "python has no install scripts to allow",
+        ),
+        (
+            '[sets.a]\nlabel = "A"\nnpm.dev = ["x"]\n[allow_scripts]\nnpm = ["x", "y"]\n',
+            "allow_scripts.npm names packages no set uses: y",
+        ),
     ],
 )
 def test_malformed_catalog_is_rejected(tmp_path: Path, body: str, error: str) -> None:
@@ -297,6 +306,31 @@ def test_requirement_names_the_pinned_package(
             "uvicorn is the ASGI server that runs the FastAPI app",
         ),
     )
+
+
+def test_allow_scripts_marks_only_the_named_packages(tmp_path: Path) -> None:
+    path = write_sets(
+        tmp_path,
+        """
+        [sets.essential]
+        label = "Essential"
+        npm.dev = ["prettier", "is-odd"]
+
+        [allow_scripts]
+        npm = ["is-odd"]
+        """,
+    )
+    assert catalog.load_catalog(path).allow_scripts == {
+        Ecosystem.PYTHON: frozenset(),
+        Ecosystem.NPM: frozenset({"is-odd"}),
+    }
+
+
+def test_shipped_install_scripts_reach_the_requirements() -> None:
+    deps = catalog.dependencies(("essential", "claude_code", "opencode"), "minimum")
+    allowed = {r.name for r in deps["npm"]["dev"] if r.allow_scripts}
+    assert allowed == {"@anthropic-ai/claude-code", "@opencode/cli"}
+    assert not any(r.allow_scripts for group in deps["python"].values() for r in group)
 
 
 def test_several_sets_are_resolved_together() -> None:
