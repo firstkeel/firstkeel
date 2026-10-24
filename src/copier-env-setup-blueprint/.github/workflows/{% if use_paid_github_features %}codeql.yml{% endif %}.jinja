@@ -1,7 +1,7 @@
 {%- from "_partials/github_actions.yml.jinja" import action with context -%}
-# CodeQL static analysis of the python code; findings appear under the
-# Security tab. Advisory, not a merge gate - ci.yml's `ci-success` is the only
-# required check (.github/rulesets/).
+# CodeQL static analysis of the python code and the GitHub Actions workflows;
+# findings appear under the Security tab. Advisory, not a merge gate -
+# ci.yml's `ci-success` is the only required check (.github/rulesets/).
 #
 # Free on public repos; private repos need paid GitHub Advanced Security, or
 # the results upload fails. - delete this workflow then.
@@ -33,12 +33,12 @@ jobs:
     permissions:
       contents: read # checkout
       security-events: write # upload the analysis results
-    # One language today; more go in the matrix (one parallel job each, and
-    # one failing language shouldn't cancel the others).
+    # One parallel job per language; one failing language shouldn't cancel
+    # the others.
     strategy:
       fail-fast: false
       matrix:
-        language: [python]
+        language: [actions, python]
     steps:
       - uses: {{ action("checkout") }}
         with:

@@ -143,13 +143,17 @@ disallow_untyped_defs = false
 disallow_incomplete_defs = false
 disallow_untyped_calls = false
 
-[tool.pytest.ini_options]
+[tool.pytest]
+# A warning fails the test that raised it. Silence a known, harmless one with
+# an "ignore:<message>:<category>" entry after "error".
+filterwarnings = ["error"]
 markers = [
   # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
   "online: needs outbound internet access (add it to tests that call a real network service)",
 ]
 # so tests can import `{{ package_name }}.*` without PYTHONPATH (CI)
 pythonpath = ["src"]
+strict = true
 testpaths = ["tests"]
 
 [tool.ruff]
@@ -198,7 +202,6 @@ ignore = [
   "D103",  # missing docstring in public function
   "D104",  # missing docstring in public package
   "D212",  # conflicts with D213 which is better
-  "G004",  # Logging statement uses f-string
 ]
 
 [tool.ruff.lint.per-file-ignores]

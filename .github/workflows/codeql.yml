@@ -1,6 +1,7 @@
-# CodeQL static analysis of the python code; findings appear under the
-# Security tab. Advisory, not a merge gate - `lint` and `test` are the only
-# required checks (.github/rulesets/).
+# CodeQL static analysis of the python code and the GitHub Actions workflows
+# (injection, excessive permissions, untrusted checkouts); findings appear
+# under the Security tab. Advisory, not a merge gate -
+# `lint` and `test` are the only required checks (.github/rulesets/).
 #
 # Free on public repos only: on a private one code scanning needs paid GitHub
 # Advanced Security, or the results upload fails - delete this workflow then.
@@ -32,12 +33,12 @@ jobs:
     permissions:
       contents: read # checkout
       security-events: write # upload the analysis results
-    # One language today; more go in the matrix (one parallel job each, and
-    # one failing language shouldn't cancel the others).
+    # One parallel job per language; one failing language shouldn't cancel
+    # the others.
     strategy:
       fail-fast: false
       matrix:
-        language: [python]
+        language: [actions, python]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

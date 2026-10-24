@@ -20,6 +20,6 @@ pip_audit_locked() {
 
 check pip_audit_locked
 check npm audit --audit-level=high
-check uv run zizmor .github/workflows/
+check uv run zizmor .
 
 summary

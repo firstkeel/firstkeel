@@ -58,8 +58,12 @@ def _split_image(image: str) -> tuple[str, str]:
 
 def _open(request: Request) -> tuple[dict[str, str], bytes]:
     # Every URL reaching here is https: _request and _fetch_token check first.
-    with urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
-        return dict(response.headers), response.read()
+    try:
+        with urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+            return dict(response.headers), response.read()
+    except HTTPError as error:
+        error.close()
+        raise
 
 
 def _header(headers: Mapping[str, str], name: str) -> str:

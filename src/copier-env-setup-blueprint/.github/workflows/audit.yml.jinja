@@ -62,6 +62,6 @@ jobs:
       # zizmor's online audits go beyond the offline run in scripts/lint.
       # GH_TOKEN only enables those extra audits - read-only is plenty.
       - name: zizmor
-        run: uv run zizmor .github/workflows/
+        run: uv run zizmor .
         env:
           GH_TOKEN: {% raw %}${{ secrets.GITHUB_TOKEN }}{% endraw %}

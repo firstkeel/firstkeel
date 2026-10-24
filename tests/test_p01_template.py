@@ -16,7 +16,7 @@ from future_package.copier_extension import CopierExtension
 from future_package.databases.catalog import Database, database_type_choices
 from future_package.dependencies.catalog import Ecosystem, package_set_choices
 from future_package.dependencies.catalog import catalog as dependency_catalog
-from future_package.harnesses.catalog import Harness
+from future_package.harnesses.catalog import SPECS, Harness
 from future_package.pins.catalog import (
     Datasource,
     docker_image,
@@ -131,12 +131,32 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     assert "install.sh" not in dockerfile
     assert "opencode.ai" not in dockerfile
-    compose = yaml.safe_load(
-        (tmp_path / ".devcontainer/docker-compose.yml").read_text()
+    compose_text = (tmp_path / ".devcontainer/docker-compose.yml").read_text()
+    compose = yaml.safe_load(compose_text)
+    # Each harness's login and settings survive a rebuild in named volumes.
+    harness_volumes = {
+        f"sp-{volume}": path
+        for harness in harnesses
+        for volume, path in SPECS[Harness(harness)].volumes.items()
+    }
+    assert set(compose.get("volumes", {})) == set(harness_volumes)
+    mounts = compose["services"]["master"]["volumes"]
+    assert {f"{v}:{p}" for v, p in harness_volumes.items()} <= set(mounts)
+    # A harness without volumes gets no mounts - nor their heading or mention.
+    assert ("# persistent virtual drive mappings" in compose_text) is bool(
+        harness_volumes
     )
-    assert len(compose.get("volumes", {})) == len(
-        set(harnesses) & {"claude_code", "openai_codex"}
-    )
+    readme = (tmp_path / "README.md").read_text()
+    assert ("config volumes" in readme) is bool(harness_volumes)
+    devcontainer = (tmp_path / ".devcontainer/devcontainer.json").read_text()
+    for harness, spec in SPECS.items():
+        if spec.vscode_extension is not None:
+            assert (f'"{spec.vscode_extension}"' in devcontainer) is (
+                harness in harnesses
+            )
+    # A harness without a VS Code extension adds no entry for one.
+    assert '"None"' not in devcontainer
+    assert '""' not in devcontainer
     # Generated projects don't run Copier, so they get no Copier settings.
     assert not (tmp_path / ".devcontainer/copier_settings.yml").exists()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()
@@ -156,6 +176,7 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     assert (tmp_path / ".github/CODEOWNERS").read_text().endswith("* @sample-owner\n")
     assert os.access(tmp_path / "scripts/check_build", os.X_OK)
     assert os.access(tmp_path / ".githooks/pre-push", os.X_OK)
+    assert os.access(tmp_path / ".githooks/pre-commit", os.X_OK)
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["package_name"] == "custom_package"
     assert answers["project_type"] == "python-package"
@@ -789,6 +810,16 @@ def test_paid_github_features_follow_the_visibility(
     assert publish["jobs"]["publish"]["environment"]["name"] == "production"
     security = (tmp_path / "SECURITY.md").read_text()
     assert ("Report a vulnerability" in security) is (visibility == "public")
+    # zizmor is free, so every answer keeps it - in the lint group, both
+    # scripts and both workflows.
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    zizmor = f"zizmor>={PINNED_VERSIONS['python']['zizmor']}"
+    assert zizmor in project["dependency-groups"]["lint"]
+    assert "zizmor --offline ." in (tmp_path / "scripts/lint").read_text()
+    assert "zizmor ." in (tmp_path / "scripts/audit").read_text()
+    for workflow in ("ci.yml", "audit.yml"):
+        text = (tmp_path / ".github/workflows" / workflow).read_text()
+        assert "uv run zizmor" in text, workflow
     if included:
         return
     for path in tmp_path.rglob("*"):
@@ -865,7 +896,9 @@ def test_rendered_workflows_pass_zizmor(
     tmp_path: Path, lock: str, database_types: list[str]
 ) -> None:
     # The generated project's own lint gate, offline, for every answer - CI's
-    # database service containers included.
+    # database service containers included. The whole project, as the gate
+    # runs it: dependabot.yml (and any pre-commit config) along with the
+    # workflows.
     result = render(
         tmp_path,
         f"github_action_lock={lock}",
@@ -873,7 +906,7 @@ def test_rendered_workflows_pass_zizmor(
     )
     assert result.returncode == 0, result.stderr
     zizmor = subprocess.run(
-        ["zizmor", "--offline", ".github/workflows/"],
+        ["zizmor", "--offline", "."],
         cwd=tmp_path,
         capture_output=True,
         text=True,

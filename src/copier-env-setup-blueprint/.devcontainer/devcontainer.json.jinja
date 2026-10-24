@@ -16,12 +16,9 @@
       "extensions": [
         "ms-python.python",
         "tombi-toml.tombi"
-        {%- if "claude_code" in dev_coding_harnesses %},
-        "anthropic.claude-code"
-        {%- endif %}
-        {%- if "openai_codex" in dev_coding_harnesses %},
-        "openai.chatgpt"
-        {%- endif %}
+        {%- for harness in harness_specs(dev_coding_harnesses) if harness.vscode_extension %},
+        "{{ harness.vscode_extension }}"
+        {%- endfor %}
       ]
     }
   },

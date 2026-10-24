@@ -348,6 +348,27 @@ def docker_image(key: str, docker_image_lock: str) -> str:
     return f"{reference}@{digest}" if lock is ImageLock.DIGEST else reference
 
 
+def docker_image_major(key: str) -> str:
+    """
+    Read the major version an image's pin stands at.
+
+    For a manifest that has to name the same major as the image - package.json's
+    engines.node, from the node image the Dockerfile copies Node out of.
+
+    Returns:
+        str: The tag's first number: `26` for `26-slim`.
+
+    Raises:
+        PinsError: If the tag has no number.
+    """
+    image = pin(Datasource.DOCKER, key)
+    tag, _ = settled(image)
+    major = re.search(r"\d+", tag)
+    if major is None:
+        raise PinsError(f"{image.datasource}.{image.key}: tag {tag!r} has no major")
+    return major[0]
+
+
 @cache
 def github_action(key: str, github_action_lock: str, path: str = "") -> str:
     """

@@ -102,9 +102,10 @@ npm.dev = ["@openai/codex"]
 npm.dev = ["@opencode/cli"]
 
 # Packages whose install scripts the manifest approves - npm only, where
-# package.json's allowScripts lists them (npm warns about, and is moving to
-# block, install scripts it doesn't name). Per package, not per set: wherever
-# a set pulls one in, its scripts are allowed. Each must be named by a set.
+# package.json's allowScripts lists them (.npmrc's strict-allow-scripts makes
+# npm fail on install scripts it doesn't name). Per package, not per set:
+# wherever a set pulls one in, its scripts are allowed. Each must be named by
+# a set.
 [allow_scripts]
 npm = ["@anthropic-ai/claude-code", "@opencode/cli"]
 
@@ -118,7 +119,7 @@ pip-audit = "pip-audit checks the locked python packages against known-CVE datab
 rumdl = "rumdl lints the Markdown files"
 tombi = "tombi formats and lints the TOML files"
 validate-pyproject = "validate-pyproject checks pyproject.toml against the packaging standards (PEP 621 and friends)"
-zizmor = "zizmor lints the GitHub Actions workflows for security footguns"
+zizmor = "zizmor lints the GitHub Actions, Dependabot and pre-commit configs for security footguns"
 twine = "twine supports manual uploads to a package index."
 uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
 psycopg = "psycopg[binary] bundles libpq, so no system PostgreSQL libraries are needed"

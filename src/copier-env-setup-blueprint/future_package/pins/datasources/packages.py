@@ -8,7 +8,7 @@ import re
 from collections.abc import Callable, Iterable
 from functools import cache
 from typing import Any
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
@@ -32,8 +32,12 @@ class VersionLookupError(RuntimeError):
 def _fetch_json(url: str, accept: str) -> Any:
     # Every URL reaching here is https: built from PYPI or NPM above.
     request = Request(url, headers={"Accept": accept})  # noqa: S310
-    with urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
-        return json.loads(response.read())
+    try:
+        with urlopen(request, timeout=TIMEOUT_SECONDS) as response:  # noqa: S310
+            return json.loads(response.read())
+    except HTTPError as error:
+        error.close()
+        raise
 
 
 def _lookup(

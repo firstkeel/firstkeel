@@ -11,6 +11,7 @@ from future_package.harnesses.catalog import (
     Harness,
     dev_coding_harness_choices,
     harness_package_sets,
+    harness_specs,
 )
 from future_package.project_types import catalog as project_catalog
 
@@ -47,9 +48,29 @@ def test_every_harness_names_its_package_sets() -> None:
         assert all(known[name].label is None for name in spec.package_sets)
 
 
+def test_every_harness_keeps_its_own_volumes() -> None:
+    names = [name for spec in SPECS.values() for name in spec.volumes]
+    paths = [path for spec in SPECS.values() for path in spec.volumes.values()]
+    # Each becomes a top-level docker-compose volume and a mount on the same
+    # container: neither may clash.
+    assert len(set(names)) == len(names)
+    assert len(set(paths)) == len(paths)
+    assert all(path.startswith("/root/") for path in paths)
+
+
+def test_specs_follow_the_answers() -> None:
+    assert harness_specs([]) == []
+    assert harness_specs(["opencode", "claude_code"]) == [
+        SPECS[Harness.OPENCODE],
+        SPECS[Harness.CLAUDE_CODE],
+    ]
+
+
 def test_unknown_harness_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown dev_coding_harnesses answer"):
         harness_package_sets(["cursor"])
+    with pytest.raises(ValueError, match="unknown dev_coding_harnesses answer"):
+        harness_specs(["cursor"])
 
 
 @pytest.mark.parametrize(

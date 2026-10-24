@@ -42,4 +42,4 @@ def database_version() -> str:
 
 if __name__ == "__main__":  # pragma: no cover
     configure_logging()
-    logger.info(f"Database version: {database_version()}")
+    logger.info("Database version: %s", database_version())
