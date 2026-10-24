@@ -24,10 +24,19 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # the system interpreter - no venv inside a container. Bind mounts keep the
 # lockfiles out of the image layers; --inexact keeps what uv didn't install
 # (pip). ENV, not ARG: later stages sync into the same environment.
-ENV UV_PROJECT_ENVIRONMENT=/usr/local
-RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+# uv's cache lives in a BuildKit cache mount, so a rebuild reuses downloaded
+# wheels without them landing in a layer. Copy mode, because the cache is a
+# different filesystem from the image and can't be hard-linked into it.
+# Bytecode is compiled at install time: neither the service's unprivileged
+# user nor the devcontainer (PYTHONDONTWRITEBYTECODE) writes it at runtime, so
+# every start would otherwise recompile the imported packages.
+ENV UV_PROJECT_ENVIRONMENT=/usr/local \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --no-cache --inexact --no-default-groups --no-install-project
+    uv sync --locked --inexact --no-default-groups --no-install-project
 
 FROM base AS dev
 
@@ -68,19 +77,22 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 # npm-based lint/format tools and coding-agent CLIs at the exact versions in
 # package-lock.json - to a fixed prefix rather than /workspace, which the
-# devcontainer hides behind a bind mount.
-COPY package.json package-lock.json /opt/npm-tools/
-RUN npm ci --prefix /opt/npm-tools --no-audit --no-fund \
-    && npm cache clean --force
+# devcontainer hides behind a bind mount. .npmrc along with them, so its
+# strict-allow-scripts applies here too.
+COPY package.json package-lock.json .npmrc /opt/npm-tools/
+# npm's cache is a BuildKit cache mount too, like uv's above.
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --prefix /opt/npm-tools --no-audit --no-fund
 ENV PATH="/opt/npm-tools/node_modules/.bin:${PATH}"
 # Let Node-based config files resolve packages from the baked-in prefix.
 ENV NODE_PATH=/opt/npm-tools/node_modules
 
 # Install the dev Python packages (pytest, mypy, ruff, etc.) at the
 # exact versions in uv.lock.
-RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --no-cache --inexact --no-install-project
+    uv sync --locked --inexact --no-install-project
 
 # https://copier.readthedocs.io/en/stable/settings/
 COPY .devcontainer/copier_settings.yml /root/.config/copier/settings.yml
