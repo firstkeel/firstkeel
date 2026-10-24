@@ -162,6 +162,3 @@ ENV NODE_PATH=/opt/npm-tools/node_modules
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --no-cache --inexact --no-install-project
-
-# https://copier.readthedocs.io/en/stable/settings/
-COPY .devcontainer/copier_settings.yml /root/.config/copier/settings.yml
