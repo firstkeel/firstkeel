@@ -98,4 +98,3 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
 
 # https://copier.readthedocs.io/en/stable/settings/
 COPY .devcontainer/copier_settings.yml /root/.config/copier/settings.yml
-

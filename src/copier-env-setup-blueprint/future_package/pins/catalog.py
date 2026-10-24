@@ -5,8 +5,8 @@
 #   pins.toml           WHAT is pinned, HOW each pin moves (`track`) and
 #                       WHERE it stands now (`version`, `digest`) - moved by
 #                       hand with scripts/update_cached_versions (refresh.py).
-#   docker_image_lock   HOW the Dockerfile, docker-compose.yml and CI's
-#                       service containers state an image.
+#   docker_image_lock   HOW the Dockerfile and docker-compose.yml state an
+#                       image - CI's service containers read the latter's.
 #   github_action_lock  HOW the workflows state an action.
 #   version_constraint  HOW the manifests state a package - see
 #                       future_package/dependencies/catalog.py.

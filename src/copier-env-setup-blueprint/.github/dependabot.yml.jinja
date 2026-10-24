@@ -47,8 +47,8 @@ updates:
         update-types: [version-update:semver-major, version-update:semver-minor]
 {%- if server_databases %}
   # The database services' images in .devcontainer/docker-compose.yml. CI's
-  # service containers (.github/workflows/ci.yml) name the same images - move
-  # them along with these.
+  # service containers (.github/workflows/ci.yml) read their images from that
+  # file, so these bumps reach CI too.
   - package-ecosystem: docker-compose
     directory: /.devcontainer
     schedule:

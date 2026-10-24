@@ -79,10 +79,42 @@ jobs:
         run: uv run zizmor --offline .github/workflows/
       - name: mypy
         run: uv run mypy
+{%- if server_databases %}
+
+  # The database images CI's service containers run, read out of
+  # .devcontainer/docker-compose.yml - Dependabot bumps them there, but no
+  # Dependabot ecosystem updates a workflow's service images, so CI follows
+  # the compose file rather than naming the images a second time.
+{%- set _ = gated_jobs.append("images") %}
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+{%- for database in server_databases %}
+      {{ database }}: {% raw %}${{ steps.read.outputs.{% endraw %}{{ database }}{% raw %} }}{% endraw %}
+{%- endfor %}
+    steps:
+      - uses: {{ action("checkout") }}
+        with:
+          persist-credentials: false
+          sparse-checkout: .devcontainer
+      # yq comes with the runner image; -e fails the job on a service that
+      # names no image.
+      - name: Read the database images
+        id: read
+        run: |
+          for service in {{ server_databases | join(" ") }}; do
+            image=$(yq -e ".services.$service.image" .devcontainer/docker-compose.yml)
+            echo "$service=$image" >> "$GITHUB_OUTPUT"
+          done
+{%- endif %}
 
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+{%- if server_databases %}
+    needs: [images]
+{%- endif %}
 {%- if 'distributable' in features %}
     # Every line the classifiers in pyproject.toml claim - requires-python's
     # floor and each newer one (see tests/test_python_version_consistency.py).
@@ -92,13 +124,15 @@ jobs:
         python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
 {%- endif %}
 {%- if server_databases %}
-    # The database tests talk to real servers: the same images
-    # .devcontainer/docker-compose.yml runs, with throwaway CI credentials.
-    # The steps wait for the healthchecks before they start.
+    # The database tests talk to real servers: the images
+    # .devcontainer/docker-compose.yml runs (see the images job), with
+    # throwaway CI credentials. The steps wait for the healthchecks before
+    # they start. zizmor can't follow the images job's outputs to the pins in
+    # docker-compose.yml, so its unpinned-images audit is waived on each image.
     services:
 {%- if "postgresql" in database_types %}
       postgresql:
-        image: {{ docker_image("postgresql", docker_image_lock) }}
+        image: {% raw %}${{ needs.images.outputs.postgresql }}{% endraw %} # zizmor: ignore[unpinned-images]
         env:
           POSTGRES_USER: ci
           POSTGRES_PASSWORD: ci
@@ -113,7 +147,7 @@ jobs:
 {%- endif %}
 {%- if "mongodb" in database_types %}
       mongodb:
-        image: {{ docker_image("mongodb", docker_image_lock) }}
+        image: {% raw %}${{ needs.images.outputs.mongodb }}{% endraw %} # zizmor: ignore[unpinned-images]
         env:
           MONGO_INITDB_ROOT_USERNAME: ci
           MONGO_INITDB_ROOT_PASSWORD: ci
@@ -127,7 +161,7 @@ jobs:
 {%- endif %}
 {%- if "qdrant" in database_types %}
       qdrant:
-        image: {{ docker_image("qdrant", docker_image_lock) }}
+        image: {% raw %}${{ needs.images.outputs.qdrant }}{% endraw %} # zizmor: ignore[unpinned-images]
         env:
           QDRANT__TELEMETRY_DISABLED: "true"
         ports:
@@ -140,7 +174,7 @@ jobs:
 {%- endif %}
 {%- if "neo4j" in database_types %}
       neo4j:
-        image: {{ docker_image("neo4j", docker_image_lock) }}
+        image: {% raw %}${{ needs.images.outputs.neo4j }}{% endraw %} # zizmor: ignore[unpinned-images]
         env:
           # Neo4j wants at least 8 characters.
           NEO4J_AUTH: neo4j/ci-password
@@ -156,7 +190,7 @@ jobs:
 {%- endif %}
 {%- if "redis" in database_types %}
       redis:
-        image: {{ docker_image("redis", docker_image_lock) }}
+        image: {% raw %}${{ needs.images.outputs.redis }}{% endraw %} # zizmor: ignore[unpinned-images]
         ports:
           - 6379:6379
         options: >-

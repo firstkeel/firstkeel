@@ -372,14 +372,22 @@ def test_database_types_decide_the_setup(
     for database, driver in DRIVERS.items():
         assert (driver in runtime) is (database in database_types), driver
 
-    # CI's tests talk to the same images, as service containers.
-    test_job = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())[
-        "jobs"
-    ]["test"]
+    # CI's tests talk to the same images, as service containers - read out of
+    # docker-compose.yml by the images job, which Dependabot keeps current.
+    jobs = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())["jobs"]
+    test_job = jobs["test"]
     assert set(test_job.get("services", {})) == set(servers)
+    assert ("images" in jobs) is bool(servers)
+    assert test_job.get("needs") == (["images"] if servers else None)
     for server in servers:
         image = test_job["services"][server]["image"]
-        assert image == compose["services"][server]["image"]
+        assert image == f"${{{{ needs.images.outputs.{server} }}}}"
+        output = jobs["images"]["outputs"][server]
+        assert output == f"${{{{ steps.read.outputs.{server} }}}}"
+    if servers:
+        (read,) = (s for s in jobs["images"]["steps"] if s.get("id") == "read")
+        assert f"for service in {' '.join(servers)}; do" in read["run"]
+        assert ".devcontainer/docker-compose.yml" in read["run"]
     dependabot = yaml.safe_load((tmp_path / ".github/dependabot.yml").read_text())
     updates = {update["package-ecosystem"]: update for update in dependabot["updates"]}
     assert ("docker-compose" in updates) is bool(servers)

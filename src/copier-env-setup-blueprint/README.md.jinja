@@ -97,7 +97,8 @@ version and see the connection work.
 
 The database services publish no ports: only the devcontainer reaches them, by
 service name, and it starts once they pass their healthchecks. CI's test job
-runs the same images as service containers.
+runs the same images as service containers, read from
+`.devcontainer/docker-compose.yml`.
 {%- if 'postgresql' in database_types or 'mongodb' in database_types or 'neo4j' in database_types %}
 Their credentials live in `.devcontainer/.env` and only take effect when the
 data volume is first created.
