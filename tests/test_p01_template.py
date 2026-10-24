@@ -156,6 +156,7 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     assert (tmp_path / ".github/CODEOWNERS").read_text().endswith("* @sample-owner\n")
     assert os.access(tmp_path / "scripts/check_build", os.X_OK)
     assert os.access(tmp_path / ".githooks/pre-push", os.X_OK)
+    assert os.access(tmp_path / ".githooks/pre-commit", os.X_OK)
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["package_name"] == "custom_package"
     assert answers["project_type"] == "python-package"

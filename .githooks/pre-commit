@@ -1,0 +1,42 @@
+#!/bin/sh
+# Blocks a commit unless the staged files pass the fast, file-by-file part of
+# scripts/lint: ruff, codespell, prettier, rumdl, tombi, validate-pyproject.
+# The whole-project checks (mypy, zizmor) and the tests are left to the
+# pre-push hook and CI, so committing stays quick.
+#
+# Activate once per clone: git config core.hooksPath .githooks
+# Auto-fix: scripts/fix - Emergency bypass: git commit --no-verify
+#
+# The checks read the working-tree copy of each staged file, so a partially
+# staged file is checked as it is on disk, not as it will be committed.
+. "$(dirname -- "$0")/../scripts/lib.sh"
+
+require_npm_tools
+
+# `staged <pathspec> <cmd...>` runs cmd with the staged (added, copied,
+# modified or renamed) files matching pathspec appended, or not at all if
+# none match. NUL-separated, as template paths contain spaces. The ./ prefix
+# lets codespell's ./-anchored skip list match the named files.
+staged() {
+  pathspec="$1"
+  shift
+  [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- "$pathspec")" ] ||
+    return 0
+  git diff --cached --name-only --diff-filter=ACMR -z -- "$pathspec" |
+    xargs -0 printf './%s\0' |
+    xargs -0 "$@"
+}
+
+echo "pre-commit: checking the staged files (fix: scripts/fix, bypass: --no-verify)"
+
+# --force-exclude: ruff skips its configured excludes even for named files.
+check staged '*.py' uv run ruff check --force-exclude
+check staged '*.py' uv run ruff format --check --force-exclude
+check staged '*' uv run codespell
+check staged '*' prettier --check --ignore-unknown
+check staged '*.md' uv run rumdl check
+check staged '*.toml' uv run tombi format --check --offline
+check staged '*.toml' uv run tombi lint --error-on-warnings --offline
+check staged pyproject.toml uv run validate-pyproject
+
+summary
