@@ -16,7 +16,7 @@
       "extensions": [
         "ms-python.python",
         "tombi-toml.tombi"
-        {%- for harness in harness_specs(dev_coding_harnesses) %},
+        {%- for harness in harness_specs(dev_coding_harnesses) if harness.vscode_extension %},
         "{{ harness.vscode_extension }}"
         {%- endfor %}
       ]

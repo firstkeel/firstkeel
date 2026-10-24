@@ -145,7 +145,13 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     assert {f"{v}:{p}" for v, p in harness_volumes.items()} <= set(mounts)
     devcontainer = (tmp_path / ".devcontainer/devcontainer.json").read_text()
     for harness, spec in SPECS.items():
-        assert (f'"{spec.vscode_extension}"' in devcontainer) is (harness in harnesses)
+        if spec.vscode_extension is not None:
+            assert (f'"{spec.vscode_extension}"' in devcontainer) is (
+                harness in harnesses
+            )
+    # A harness without a VS Code extension adds no entry for one.
+    assert '"None"' not in devcontainer
+    assert '""' not in devcontainer
     # Generated projects don't run Copier, so they get no Copier settings.
     assert not (tmp_path / ".devcontainer/copier_settings.yml").exists()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()

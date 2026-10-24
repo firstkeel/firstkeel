@@ -3,8 +3,8 @@
 # means. Everything downstream works off the result:
 #   copier.yml   offers dev_coding_harness_choices().
 #   templates    loop over harness_specs() for what is a harness's own - its
-#                VS Code extension in devcontainer.json, its config volumes
-#                in docker-compose.yml.
+#                VS Code extension (if it has one) in devcontainer.json, its
+#                config volumes in docker-compose.yml.
 #   manifests    get the CLIs through project_dependencies(), which merges
 #                harness_package_sets() into the other package sets - so
 #                package.json pins them, the dev stage's `npm ci` bakes them
@@ -17,7 +17,7 @@
 #      add it to package_sets.toml's [allow_scripts] too.
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 
@@ -35,8 +35,9 @@ class HarnessSpec:
     label: str
     # The package_sets.toml sets holding its CLI.
     package_sets: tuple[str, ...]
-    # Its VS Code extension, as devcontainer.json's `extensions` names it.
-    vscode_extension: str
+    # Its VS Code extension, as devcontainer.json's `extensions` names it -
+    # None (the default) when it has none to install.
+    vscode_extension: str | None = field(default=None, kw_only=True)
     # Where it keeps its login and settings, by volume name: each becomes a
     # named volume (prefixed with the project's acronym), so they survive a
     # container rebuild.
