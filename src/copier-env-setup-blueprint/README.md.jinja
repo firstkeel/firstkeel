@@ -58,6 +58,19 @@ Replace the starter greeting and validation examples and their tests as your
 
 Don't forget to run `uv lock` and/or `npm install --package-lock-only` after modifying
 dependency configuration files to keep the lockfiles up to date.
+
+The devcontainer runs as root, on purpose: the bind-mounted workspace, the
+named volumes and the tools baked into the image need no user mapping or
+permission fixes. The container is the boundary - `no-new-privileges` and a
+dropped `NET_RAW` capability in `.devcontainer/docker-compose.yml` - but root
+inside it can read and write everything mounted into it: the repository{{ ',' if dev_coding_harnesses else ' and' }} the
+data folder{{ ' and the coding agents\' config volumes' if dev_coding_harnesses }}.
+On a Linux host, files it creates in the repository are owned by root there
+too. Mount nothing else into it, and run nothing in it you wouldn't run
+against the repository on the host.
+{%- if 'web-api' in features %}
+The production image is different: its app runs as an unprivileged user.
+{%- endif %}
 {%- if database_types %}
 
 ## Databases

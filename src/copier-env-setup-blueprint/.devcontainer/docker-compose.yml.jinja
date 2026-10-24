@@ -25,12 +25,11 @@ services:
       {%- if dev_coding_harnesses %}
       # persistent virtual drive mappings
       {%- endif %}
-      {%- if "claude_code" in dev_coding_harnesses %}
-      - {{ repo_name | acronym | lower }}-claude-home:/root/.claude
-      {%- endif %}
-      {%- if "openai_codex" in dev_coding_harnesses %}
-      - {{ repo_name | acronym | lower }}-codex-home:/root/.codex
-      {%- endif %}
+      {%- for harness in harness_specs(dev_coding_harnesses) %}
+      {%- for volume, path in harness.volumes.items() %}
+      - {{ repo_name | acronym | lower }}-{{ volume }}:{{ path }}
+      {%- endfor %}
+      {%- endfor %}
       # Anonymous volumes: keep these container-generated directories from
       # syncing back to the host.
       - /workspace/.pytest_cache
@@ -263,8 +262,7 @@ networks:
   <<: *main_network
 
 {%- set named_volumes = [] %}
-{%- if "claude_code" in dev_coding_harnesses %}{% set _ = named_volumes.append("claude-home") %}{% endif %}
-{%- if "openai_codex" in dev_coding_harnesses %}{% set _ = named_volumes.append("codex-home") %}{% endif %}
+{%- for harness in harness_specs(dev_coding_harnesses) %}{% set _ = named_volumes.extend(harness.volumes) %}{% endfor %}
 {%- for database in server_databases %}{% set _ = named_volumes.append(database ~ "-data") %}{% endfor %}
 {%- if named_volumes %}
 

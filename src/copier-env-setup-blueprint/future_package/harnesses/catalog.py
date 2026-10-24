@@ -2,8 +2,9 @@
 # `dev_coding_harnesses` answer, and the one place it is turned into what it
 # means. Everything downstream works off the result:
 #   copier.yml   offers dev_coding_harness_choices().
-#   templates    switch on `'claude_code' in dev_coding_harnesses` for what is
-#                a harness's own - its VS Code extension, its config volume.
+#   templates    loop over harness_specs() for what is a harness's own - its
+#                VS Code extension in devcontainer.json, its config volumes
+#                in docker-compose.yml.
 #   manifests    get the CLIs through project_dependencies(), which merges
 #                harness_package_sets() into the other package sets - so
 #                package.json pins them, the dev stage's `npm ci` bakes them
@@ -14,7 +15,6 @@
 #   2. Add its CLI's building-block set to package_sets.toml, then run
 #      scripts/update_cached_versions. If the package has an install script,
 #      add it to package_sets.toml's [allow_scripts] too.
-#   3. Add the blocks only it has to the templates.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -35,12 +35,38 @@ class HarnessSpec:
     label: str
     # The package_sets.toml sets holding its CLI.
     package_sets: tuple[str, ...]
+    # Its VS Code extension, as devcontainer.json's `extensions` names it.
+    vscode_extension: str
+    # Where it keeps its login and settings, by volume name: each becomes a
+    # named volume (prefixed with the project's acronym), so they survive a
+    # container rebuild.
+    volumes: Mapping[str, str]
 
 
 SPECS: Mapping[Harness, HarnessSpec] = {
-    Harness.CLAUDE_CODE: HarnessSpec("Claude Code", package_sets=("claude_code",)),
-    Harness.OPENAI_CODEX: HarnessSpec("OpenAI Codex", package_sets=("openai_codex",)),
-    Harness.OPENCODE: HarnessSpec("OpenCode", package_sets=("opencode",)),
+    Harness.CLAUDE_CODE: HarnessSpec(
+        "Claude Code",
+        package_sets=("claude_code",),
+        vscode_extension="anthropic.claude-code",
+        volumes={"claude-home": "/root/.claude"},
+    ),
+    Harness.OPENAI_CODEX: HarnessSpec(
+        "OpenAI Codex",
+        package_sets=("openai_codex",),
+        vscode_extension="openai.chatgpt",
+        volumes={"codex-home": "/root/.codex"},
+    ),
+    Harness.OPENCODE: HarnessSpec(
+        "OpenCode",
+        package_sets=("opencode",),
+        vscode_extension="sst-dev.opencode",
+        # XDG: settings under ~/.config, the login (auth.json) and sessions
+        # under ~/.local/share.
+        volumes={
+            "opencode-config": "/root/.config/opencode",
+            "opencode-data": "/root/.local/share/opencode",
+        },
+    ),
 }
 
 
@@ -64,6 +90,19 @@ def dev_coding_harness_choices() -> dict[str, str]:
         dict[str, str]: Each harness's label mapped to its answer.
     """
     return {SPECS[harness].label: harness.value for harness in Harness}
+
+
+def harness_specs(dev_coding_harnesses: Iterable[str]) -> list[HarnessSpec]:
+    """
+    Look up the chosen harnesses, for the templates to render what each has.
+
+    Returns:
+        list[HarnessSpec]: Their specs, in the order the answers name them.
+
+    Raises:
+        ValueError: If one of them is no such harness.
+    """
+    return [SPECS[harness] for harness in _harnesses(dev_coding_harnesses)]
 
 
 def harness_package_sets(dev_coding_harnesses: Iterable[str]) -> tuple[str, ...]:

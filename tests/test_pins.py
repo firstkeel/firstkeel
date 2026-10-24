@@ -118,14 +118,13 @@ def test_database_images_stay_on_their_major() -> None:
 
 
 def test_held_images_match_the_templates() -> None:
-    # The node major other templates depend on moves by hand. The python
-    # lines are versions.toml's - test_python_versions.py keeps those together.
+    # The node major moves by hand, and package.json's engines.node follows
+    # it rather than naming its own. The python lines are versions.toml's -
+    # test_python_versions.py keeps those together.
     images = SHIPPED[Datasource.DOCKER]
     package_json = (TEMPLATE / "package.json.jinja").read_text()
-    engines = re.search(r'"node": "(\d+)\.x"', package_json)
-    assert engines is not None
+    assert '"node": "{{ docker_image_major("node") }}.x"' in package_json
     assert images["node"].held
-    assert images["node"].version == f"{engines[1]}-slim"
     assert all(images[key].held for key in PYTHON_IMAGES)
 
 
@@ -347,6 +346,27 @@ def test_unknown_answers_are_rejected() -> None:
         catalog.github_action("nope", "sha")
     with pytest.raises(ValueError, match="unknown github_action_lock 'tag'"):
         catalog.github_action("checkout", "tag")
+
+
+def test_image_major_reads_the_tag() -> None:
+    node = SHIPPED[Datasource.DOCKER]["node"].version
+    assert node is not None
+    assert catalog.docker_image_major("node") == node.split("-")[0]
+
+
+def test_image_major_needs_a_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    use_pins(
+        monkeypatch,
+        f"""
+        [docker.a]
+        track = false
+        floating = "x"
+        version = "slim"
+        digest = "sha256:{"0" * 64}"
+        """,
+    )
+    with pytest.raises(PinsError, match="tag 'slim' has no major"):
+        catalog.docker_image_major("a")
 
 
 def test_image_name_drops_the_tag() -> None:

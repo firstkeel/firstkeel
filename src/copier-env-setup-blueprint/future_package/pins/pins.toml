@@ -71,7 +71,8 @@ digest = "sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6f
 
 [docker.node]
 package = "node"
-# The major must match engines.node in package.json.jinja.
+# package.json.jinja renders engines.node from this tag's major
+# (docker_image_major() in catalog.py).
 track = false
 floating = "slim"
 version = "26-slim"

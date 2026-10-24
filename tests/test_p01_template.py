@@ -16,7 +16,7 @@ from future_package.copier_extension import CopierExtension
 from future_package.databases.catalog import Database, database_type_choices
 from future_package.dependencies.catalog import Ecosystem, package_set_choices
 from future_package.dependencies.catalog import catalog as dependency_catalog
-from future_package.harnesses.catalog import Harness
+from future_package.harnesses.catalog import SPECS, Harness
 from future_package.pins.catalog import (
     Datasource,
     docker_image,
@@ -134,9 +134,18 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
-    assert len(compose.get("volumes", {})) == len(
-        set(harnesses) & {"claude_code", "openai_codex"}
-    )
+    # Each harness's login and settings survive a rebuild in named volumes.
+    harness_volumes = {
+        f"sp-{volume}": path
+        for harness in harnesses
+        for volume, path in SPECS[Harness(harness)].volumes.items()
+    }
+    assert set(compose.get("volumes", {})) == set(harness_volumes)
+    mounts = compose["services"]["master"]["volumes"]
+    assert {f"{v}:{p}" for v, p in harness_volumes.items()} <= set(mounts)
+    devcontainer = (tmp_path / ".devcontainer/devcontainer.json").read_text()
+    for harness, spec in SPECS.items():
+        assert (f'"{spec.vscode_extension}"' in devcontainer) is (harness in harnesses)
     # Generated projects don't run Copier, so they get no Copier settings.
     assert not (tmp_path / ".devcontainer/copier_settings.yml").exists()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()
