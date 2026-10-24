@@ -137,7 +137,8 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     assert len(compose.get("volumes", {})) == len(
         set(harnesses) & {"claude_code", "openai_codex"}
     )
-    assert (tmp_path / ".devcontainer/copier_settings.yml").is_file()
+    # Generated projects don't run Copier, so they get no Copier settings.
+    assert not (tmp_path / ".devcontainer/copier_settings.yml").exists()
     assert (tmp_path / "shared_folder/data/.gitkeep").is_file()
     assert (tmp_path / "src/custom_package/py.typed").is_file()
     for path in (tmp_path / "src").rglob("*.py"):

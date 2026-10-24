@@ -5,12 +5,17 @@
 #
 # `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
 # major bumps stay individual PRs so breaking changes get reviewed alone.
+# `cooldown` holds each release back 3 days before Dependabot proposes it, so a
+# yanked or compromised release has time to be caught first. Security
+# updates skip the wait.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       actions-minor-and-patch:
         update-types: [minor, patch]
@@ -18,6 +23,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       python-minor-and-patch:
         update-types: [minor, patch]
@@ -25,6 +32,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
@@ -32,6 +41,8 @@ updates:
     directory: /.devcontainer
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 3
     groups:
       docker-minor-and-patch:
         update-types: [minor, patch]
