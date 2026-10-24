@@ -36,7 +36,6 @@ RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --no-cache --inexact --no-default-groups --no-install-project
 
-# The dev stage is the desktop-development branch.
 FROM base AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
@@ -59,8 +58,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # floats: its vendor only supports the current release, and there is no
 # lockfile Dependabot could bump. Docker caches RUN commands without checking
 # whether the remote sources changed; rebuild with `--no-cache-filter dev` to
-# refresh it explicitly. It stays out of the distribution image, which
-# branches from base.
+# refresh it explicitly.
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
        -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -80,9 +78,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 # npm-based lint/format tools and coding-agent CLIs at the exact versions in
-# package-lock.json.
-# Install to a fixed prefix rather than /workspace, which the devcontainer
-# hides behind a bind mount.
+# package-lock.json - to a fixed prefix rather than /workspace, which the
+# devcontainer hides behind a bind mount.
 COPY package.json package-lock.json /opt/npm-tools/
 RUN npm ci --prefix /opt/npm-tools --no-audit --no-fund \
     && npm cache clean --force

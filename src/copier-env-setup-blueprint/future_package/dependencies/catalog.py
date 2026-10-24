@@ -220,7 +220,7 @@ class Catalog:
 
     def names(self) -> dict[Ecosystem, set[str]]:
         """
-        Collect every package any set names - what the cache has to cover.
+        Collect every package any set names - what pins.toml has to cover.
 
         Returns:
             dict[Ecosystem, set[str]]: The bare names, per ecosystem.

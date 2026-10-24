@@ -1,12 +1,15 @@
+"""
+Guards a promise made in .devcontainer/Dockerfile's comments.
+
+The Dockerfile copies Node from a pinned node:<major> image, and
+package.json's engines.node names the major CI's setup-node installs.
+Nothing keeps the two in sync automatically, so this asserts it.
+"""
+
 import json
 import re
 from pathlib import Path
 
-# .devcontainer/Dockerfile copies the Node binary from a pinned node:<major>
-# image, and package.json's engines.node documents that same contract for
-# npm tooling. Nothing keeps the two in sync automatically, so this asserts
-# it - see the Node stage comment in the Dockerfile and engines.node in
-# package.json for how each is read.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 

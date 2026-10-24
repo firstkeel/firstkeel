@@ -1,7 +1,7 @@
 # The `github-tags` datasource: the tags and branches of a GitHub
-# repository, and the commits its tags point at, read with `git ls-remote` - git's own protocol rather than the
-# REST API, so there is no rate limit to run into and no token to find. copier
-# needs git anyway.
+# repository, and the commits its tags point at, read with `git ls-remote` -
+# git's own protocol rather than the REST API, so there is no rate limit to
+# run into and no token to find. copier needs git anyway.
 # https://git-scm.com/docs/git-ls-remote
 
 import os

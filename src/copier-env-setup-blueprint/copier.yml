@@ -6,7 +6,7 @@ _jinja_extensions:
 _exclude:
   - copier.yml
   - future_package
-  # Jinja partials pulled in with {% include %} - never output on their own.
+  # Jinja partials other templates include or import - never output on their own.
   - _partials
   - __pycache__
   - "*.pyc"
@@ -74,9 +74,9 @@ include_paid_github_features:
 # Computed, never asked and never recorded (when: false): whether the project
 # gets the GitHub features that are free on public repositories but paid on
 # private ones - .github/workflows/codeql.yml, .github/rulesets/,
-# .github/CODEOWNERS - and whether its docs mention them. Private vulnerability reporting switches on
-# repository_visibility alone: GitHub offers it on public repositories only,
-# paid plan or not.
+# .github/CODEOWNERS - and whether its docs mention them. Private
+# vulnerability reporting switches on repository_visibility alone: GitHub
+# offers it on public repositories only, paid plan or not.
 use_paid_github_features:
   type: bool
   default: >-

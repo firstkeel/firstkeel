@@ -2,10 +2,9 @@
 # Re-runs the security audits on a weekly schedule: advisories are published
 # on their own clock, not the repo's push cadence, so a repo with no pushes
 # would otherwise never learn that a *currently pinned* dependency has a
-# known vulnerability. Same audit steps as ci.yml's lint job - keep the two
-# lists in sync. alerts cover GitHub's advisory database, pip-audit
-# additionally queries PyPA's, and zizmor's online audits check the
-# workflows themselves.
+# known vulnerability. Same audits as scripts/audit runs locally - keep the
+# two lists in sync. npm audit queries the npm advisory database, pip-audit
+# PyPA's, and zizmor's online audits check the workflows themselves.
 #
 # Same pinning rules as ci.yml: actions pinned to {{ pinned_to() }}, kept current
 # by Dependabot.
@@ -65,7 +64,7 @@ jobs:
       - name: npm audit
         run: npm audit --audit-level=high
       # pip-audit checks the locked python packages against the PyPA advisory
-      # database - same uv export flattening as in ci.yml.
+      # database - same uv export flattening as in scripts/audit.
       - name: pip-audit
         run: |
           uv export --format requirements-txt --all-groups --no-emit-project \

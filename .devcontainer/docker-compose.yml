@@ -5,8 +5,7 @@ x-development-build: &development_build
 services:
   master:
     build:
-      # Build from the repo root so the lockfiles are available, and stop at
-      # the desktop dev stage. The distribution branch is not built.
+      # Build from the repo root so the lockfiles are available.
       <<: *development_build
       target: dev
     # A real PID 1 that reaps orphans - `sleep infinity` doesn't, and a

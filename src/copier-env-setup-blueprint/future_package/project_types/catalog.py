@@ -5,8 +5,8 @@
 #                from project_type_spec().
 #   templates    switch on `features`, never on a type's name.
 #   manifests    get project_dependencies(): the type's package sets merged
-#                with the `package_set` answer and the `database_types`
-#                drivers.
+#                with the `package_set` answer, the `database_types` drivers
+#                and the `dev_coding_harnesses` CLIs.
 
 import tomllib
 from collections.abc import Collection, Iterable, Mapping

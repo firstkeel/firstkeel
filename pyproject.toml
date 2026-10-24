@@ -73,7 +73,8 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 # 100 is honest while future_package is this small - every function has a
-# test. If it ever needs lowering, lower it deliberately here (one source of truth: CI and the pre-push hook run plain `pytest --cov`)
+# test. If it ever needs lowering, lower it deliberately here (one source of
+# truth: CI and the pre-push hook run plain `pytest --cov`).
 fail_under = 100
 
 [tool.djlint]
@@ -82,8 +83,7 @@ indent = 2
 max_line_length = 88
 
 [tool.mypy]
-# run as plain `mypy` - needs the runtime deps (pytest)
-# importable, so in CI it lives in the test job, not the lint job.
+# run as plain `mypy` (needs the dev dependencies, pytest included, importable).
 # No python_version: mypy uses the running interpreter, which requires-python
 # pins to the same line - one source of truth.
 files = ["src", "tests"]
@@ -155,7 +155,7 @@ extend-select = [
   # "EM",  # https://docs.astral.sh/ruff/rules/#flake8-errmsg-em
   # "PL",  # Pylint rules (if you want even more strictness)
   # "COM",  # https://docs.astral.sh/ruff/rules/#flake8-commas-com
-  # "ANN",  # Enforce type hints (annotations) # mypy covers type errors; ANN would additionally force annotations everywhere
+  # "ANN",  # mypy covers type errors; ANN would also force annotations everywhere
 ]
 ignore = [
   "E501",  # line-too-long - `ruff format` handles line length where it can

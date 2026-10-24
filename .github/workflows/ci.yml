@@ -19,8 +19,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs only read the repo and build in-memory artifacts - grant the
-# workflow token the minimum.
+# The jobs only read the repo - grant the workflow token the minimum.
 permissions:
   contents: read
 

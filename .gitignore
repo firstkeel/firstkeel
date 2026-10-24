@@ -14,7 +14,6 @@ venv/
 dist/
 
 # Editor / OS
-# (.vscode/settings.json is deliberately tracked; ignore the rest)
 .vscode/*
 !.vscode/settings.json
 !.vscode/*.code-snippets

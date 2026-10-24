@@ -85,10 +85,9 @@ jobs:
       # consumers can check that a file really came from this repo's
       # publish.yml. Needs the id-token: write granted above.
       #
-      # No `password` input, so the action uses Trusted Publishing (OIDC) -
-      # same credential path as before. It fails loudly if the exchange
-      # isn't available rather than falling back to an (absent) token,
-      # matching what `--trusted-publishing always` gave us.
+      # No `password` input, so the action uses Trusted Publishing (OIDC). It
+      # fails loudly if the exchange isn't available rather than falling back
+      # to an (absent) token.
       - name: Publish to PyPI
         uses: {{ action("pypi-publish") }}
         with:

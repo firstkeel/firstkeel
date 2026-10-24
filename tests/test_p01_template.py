@@ -392,7 +392,7 @@ def test_database_types_decide_the_setup(
     updates = {update["package-ecosystem"]: update for update in dependabot["updates"]}
     assert ("docker-compose" in updates) is bool(servers)
     if servers:
-        # Every server's major moves by hand, named as images.toml names it.
+        # Every server's major moves by hand, named as pins.toml names it.
         ignored = [
             rule["dependency-name"] for rule in updates["docker-compose"]["ignore"]
         ]
@@ -960,8 +960,8 @@ def test_generated_project_passes_its_own_gates(
     # The end-to-end proof for a type: what it generates installs from its
     # own lockfile and passes its own lint, type-check and 100%-coverage test
     # gates - on the Python line each answer picks, which uv downloads if
-    # this devcontainer doesn't run it. (prettier and zizmor are left to the
-    # generated project's CI - they need its npm tools.)
+    # this devcontainer doesn't run it. (codespell, prettier and zizmor are
+    # left to the generated project's CI.)
     result = render(
         tmp_path,
         f"project_type={project_type}",

@@ -37,9 +37,8 @@ jobs:
     permissions:
       contents: read # checkout
       security-events: write # upload the analysis results
-    # One language today; the matrix is where a project built from this
-    # template adds more (one parallel job each, and one failing language
-    # shouldn't cancel the others).
+    # One language today; more go in the matrix (one parallel job each, and
+    # one failing language shouldn't cancel the others).
     strategy:
       fail-fast: false
       matrix:
