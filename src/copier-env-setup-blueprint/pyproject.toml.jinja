@@ -155,6 +155,7 @@ include = [
 files = ["src", "tests"]
 mypy_path = "src"  # so `{{ package_name }}.*` imports resolve without PYTHONPATH (CI)
 strict = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
 [[tool.mypy.overrides]]
 # be more lenient on tests so that test code stays cheap to write

@@ -101,6 +101,7 @@ exclude = [
   "_template_output/",
 ]
 strict = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
 [[tool.mypy.overrides]]
 # be more lenient on tests so that test code stays cheap to write
