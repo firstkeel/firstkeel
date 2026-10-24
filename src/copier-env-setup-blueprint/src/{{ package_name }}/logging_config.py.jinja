@@ -25,11 +25,9 @@ _DEFAULT_FORMAT: Final = "text"
 _TEXT_FORMAT: Final = "%(levelname)s %(name)s: %(message)s"
 
 # Every attribute a LogRecord already carries, probed from a throwaway record
-# so the set tracks the running interpreter rather than drifting as CPython
-# adds fields (`taskName` arrived in 3.12). `message` and `asctime` are not on
-# a fresh record - logging.Formatter adds them - so they are named here.
-# Anything on a record outside this set came from a caller's
-# `logger.info(..., extra={...})`.
+# so the set tracks the running interpreter (`taskName` arrived in 3.12);
+# logging.Formatter adds `message` and `asctime` later. Anything else on a
+# record came from a caller's `extra={...}`.
 _RESERVED_ATTRS: Final = frozenset(
     logging.LogRecord("", logging.NOTSET, "", 0, "", None, None).__dict__
 ) | {"message", "asctime"}
@@ -104,13 +102,10 @@ def configure_logging() -> None:
     Safe to call more than once per process: each call replaces the handler
     the previous one installed, rebinding to the current sys.stderr.
 
-    Deliberately not `logging.basicConfig(force=True)`. That closes every
-    handler already on the root logger, including ones this package did not
-    install, and a closed handler is not merely detached - a `mode="w"`
-    FileHandler refuses to reopen, so it silently drops every record from
-    then on. Anything importing this module (a host application, a test
-    runner) would lose its own logging with no error. Own only what you
-    installed.
+    Deliberately not `logging.basicConfig(force=True)`: that closes every
+    handler on the root logger, including a host application's or test
+    runner's - and a closed `mode="w"` FileHandler silently drops every
+    record from then on. Own only what you installed.
     """
     levels = logging.getLevelNamesMapping()
     level_name = os.environ.get("LOG_LEVEL", _DEFAULT_LEVEL).upper()

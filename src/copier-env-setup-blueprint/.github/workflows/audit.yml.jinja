@@ -1,24 +1,16 @@
-{%- from "_partials/github_actions.yml.jinja" import action, pinned_to with context -%}
-# Re-runs the security audits on a weekly schedule: advisories are published
-# on their own clock, not the repo's push cadence, so a repo with no pushes
-# would otherwise never learn that a *currently pinned* dependency has a
-# known vulnerability. Same audits as scripts/audit runs locally - keep the
-# two lists in sync. npm audit queries the npm advisory database, pip-audit
-# PyPA's, and zizmor's online audits check the workflows themselves.
+{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+# Re-runs the network security audits weekly: advisories are published on
+# their own clock, so a repo with no pushes would otherwise never learn of a
+# known vulnerability in a pinned dependency. Same audits as scripts/audit -
+# keep the lists in sync.
 #
-# Same pinning rules as ci.yml: actions pinned to {{ pinned_to() }}, kept current
-# by Dependabot.
-#
-# GitHub auto-disables scheduled workflows in public repos after 60 days
-# without repo activity - the weekly Dependabot PRs normally count as
-# activity, but if the schedule does get disabled, re-enable it in the
-# Actions tab.
+# GitHub disables scheduled workflows in public repos after 60 days without
+# activity; if that happens, re-enable it in the Actions tab.
 name: Audit
 
 on:
   schedule:
-    # Weekly re-audit; timed off the top of the hour{% if use_paid_github_features %}, like codeql.yml,{% endif %} to
-    # avoid GitHub's cron load spikes.
+    # Off the top of the hour, to avoid GitHub's cron load spikes.
     - cron: "20 3 * * 1"
   # Manual runs from the Actions tab, e.g. to confirm a fix for a finding.
   workflow_dispatch:
@@ -28,13 +20,12 @@ concurrency:
   group: {% raw %}${{ github.workflow }}{% endraw %}-{% raw %}${{ github.ref }}{% endraw %}
   cancel-in-progress: {% raw %}${{ github.event_name == 'workflow_dispatch' }}{% endraw %}
 
-# The audits only read the repo - grant the workflow token the minimum
 permissions:
   contents: read
 
 env:
-  # Same reasoning as ci.yml: without this, `uv run` would implicitly sync
-  # the default (dev) group, undoing the `--only-group lint` install.
+  # Without this, `uv run` would sync the default (dev) group, undoing the
+  # `--only-group lint` install.
   UV_NO_SYNC: "1"
 
 jobs:
@@ -60,11 +51,9 @@ jobs:
       - uses: {{ action("setup-node") }}
         with:
           node-version-file: package.json
-      # npm audit checks package-lock.json against the npm advisory database.
       - name: npm audit
         run: npm audit --audit-level=high
-      # pip-audit checks the locked python packages against the PyPA advisory
-      # database - same uv export flattening as in scripts/audit.
+      # Same uv export flattening as scripts/audit.
       - name: pip-audit
         run: |
           uv export --format requirements-txt --all-groups --no-emit-project \

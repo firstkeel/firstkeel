@@ -1,8 +1,5 @@
-# Caveat: unset_if_none only does something meaningful inside a default:,
-# since that's the only place Copier injects UNSET. Call it in a file template
-# and context.resolve("UNSET") returns an Undefined that renders as an empty string
-# (or raises, if you set envops: undefined: jinja2.StrictUndefined). That's misuse
-# rather than a trap - there's no such thing as "no default" in a file body.
+# unset_if_none only means something inside a question's `default:` - the one
+# place Copier injects UNSET. In a file template it renders an empty string.
 
 from jinja2 import pass_context
 from jinja2.runtime import Context

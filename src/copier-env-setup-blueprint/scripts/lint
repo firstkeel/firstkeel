@@ -1,14 +1,8 @@
 #!/bin/sh
 # Every read-only check in one run. Keeps going on failure and summarizes at
-# the end, so a single run shows everything that is wrong - unlike the
-# fail-fast individual commands would. Auto-fix what is fixable with
-# scripts/fix; run the test suite with scripts/test.
-#
-# The pre-push hook runs this (plus scripts/test) before every push.
-# CI runs the same tools as separate steps on purpose - per-step names, logs
-# and timings in the Actions UI beat deduplication - keep the two lists in
-# sync. zizmor runs offline here (no network in the gate); the security
-# audits that need network access live in scripts/audit and CI.
+# the end, so one run shows everything that is wrong. Auto-fix with
+# scripts/fix. CI runs these as separate steps - keep
+# .github/workflows/ci.yml in sync.
 . "$(dirname -- "$0")/lib.sh"
 
 require_npm_tools

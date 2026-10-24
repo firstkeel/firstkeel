@@ -4,33 +4,26 @@
 # direct COPY --from=<image>: Dependabot only bumps FROM lines.
 FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b AS uv
 
-# Node.js comes from the official image - digest-pinned and Dependabot-bumped
-# like the other base images. The Debian release (trixie) matches the Python
-# image, so the copied binary finds matching shared libraries. The major must
-# match engines.node in package.json; tests/test_node_version_consistency.py
-# enforces that.
+# Same Debian release (trixie) as the Python image, so the copied binary finds
+# matching shared libraries. The major must match engines.node in package.json
+# (tests/test_node_version_consistency.py).
 FROM node:26-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node
 
-# Pinned to the same Python line as requires-python in pyproject.toml
-# (tests/test_python_version_consistency.py enforces that). The line moves
-# by hand, so Dependabot leaves the tag alone and only bumps the digest
-# (see .github/dependabot.yml).
+# The major and minor Python version must match requires-python in pyproject.toml
+# (tests/test_python_version_consistency.py). It moves by hand: Dependabot
+# only bumps the digest (see .github/dependabot.yml).
 FROM python:3.14-slim@sha256:fbecd461fc72d21b2143c6eaba25143738079154a6d0ea3da3aec724f50eed4a AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
-# Deliberately no `apt-get full-upgrade` here: the digest above is the single
-# source of this image's package versions, so builds stay reproducible.
-# Debian security patches arrive as Dependabot digest bumps (upstream rebuilds
-# the Python images on base-image updates) instead of drifting in unpinned at
-# build time - merge those weekly PRs promptly.
+# No `apt-get full-upgrade`: the digest is the single source of this image's
+# package versions, so builds stay reproducible. Debian security patches
+# arrive as Dependabot digest bumps instead - merge those promptly.
 
-# Install the runtime Python packages ([project.dependencies], which
-# --no-default-groups narrows the sync to) at the exact versions in uv.lock
-# (the single source of truth) into the system interpreter - no venv
-# indirection inside a container. Bind mounts (BuildKit) keep the lockfiles
-# out of image layers. --inexact keeps what uv didn't install (pip). ENV,
-# not ARG: child stages run uv sync against the same environment.
+# The runtime packages ([project.dependencies]) at the uv.lock versions, into
+# the system interpreter - no venv inside a container. Bind mounts keep the
+# lockfiles out of the image layers; --inexact keeps what uv didn't install
+# (pip). ENV, not ARG: later stages sync into the same environment.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local
 RUN --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
@@ -52,13 +45,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# The GitHub CLI from GitHub's own apt repository rather than Debian's `gh`
-# package, which the digest-pinned trixie release freezes at 2.46 (March 2024)
-# while gh talks to a moving API. It is the one thing in this image that
-# floats: its vendor only supports the current release, and there is no
-# lockfile Dependabot could bump. Docker caches RUN commands without checking
-# whether the remote sources changed; rebuild with `--no-cache-filter dev` to
-# refresh it explicitly.
+# gh from GitHub's apt repository: Debian freezes its package per release
+# (2.46 in trixie) while gh talks to a moving API. The one unpinned tool in
+# this image (its vendor only supports the current release); Docker caches
+# this layer, so rebuild with `--no-cache-filter dev` to refresh it.
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
        -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -69,9 +59,8 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Node.js from the pinned source stage. npm/npx are standard symlinks
-# into the bundled node_modules/npm and are recreated because COPY would
-# dereference them.
+# Node.js from the node stage. npm/npx are symlinks into node_modules/npm,
+# recreated because COPY would dereference them.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \

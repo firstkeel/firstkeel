@@ -1,7 +1,5 @@
 #!/bin/sh
-# Every auto-fixer in one run - the fixable subset of what scripts/lint
-# checks. Neither CI nor the pre-push hook runs this: fixing is a
-# working-tree action, gates only check.
+# Every auto-fixer in one run - the fixable subset of scripts/lint.
 . "$(dirname -- "$0")/lib.sh"
 
 require_npm_tools

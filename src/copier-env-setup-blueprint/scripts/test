@@ -1,12 +1,7 @@
 #!/bin/sh
-# The test suite, with coverage measured and enforced ([tool.coverage.*] in
-# pyproject.toml is the single source of truth).
-#
-# Offline by default: deselects the tests marked `online` (the ones that need
-# outbound internet access) so local runs and the pre-push hook stay green
-# instead of skipping or timing out on the network. `scripts/test --online`
-# runs the full suite - the same pytest invocation CI's test job uses (mypy
-# lives in CI's lint job, same split as scripts/lint / scripts/test here).
+# The test suite, with coverage enforced ([tool.coverage.*] in pyproject.toml).
+# Offline by default: deselects the `online` tests, which need internet
+# access. `scripts/test --online` runs the full suite, as CI does.
 . "$(dirname -- "$0")/lib.sh"
 
 # Matching "$*" (the whole argument list), not "$1": extra arguments after

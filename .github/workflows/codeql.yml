@@ -1,14 +1,9 @@
-# CodeQL static analysis of the python code. Findings appear under the
-# repo's Security tab (Code scanning alerts). Advisory, not a merge gate -
-# `lint` and `test` are the only required checks (.github/rulesets/).
+# CodeQL static analysis of the python code; findings appear under the
+# Security tab. Advisory, not a merge gate - `lint` and `test` are the only
+# required checks (.github/rulesets/).
 #
-# Free for PUBLIC repos only. If you clone/fork this repo and make it private,
-# delete this workflow (or disable it in the Actions tab) - code scanning on
-# private repos requires paid GitHub Advanced Security, and the results upload
-# fails without it.
-#
-# Same pinning rules as ci.yml: actions pinned to commit SHAs, kept current by
-# Dependabot.
+# Free on public repos only: on a private one code scanning needs paid GitHub
+# Advanced Security, or the results upload fails - delete this workflow then.
 name: CodeQL
 
 on:

@@ -34,9 +34,7 @@ class Ecosystem(StrEnum):
     NPM = "npm"
 
 
-# The pins.toml table each ecosystem's versions are pinned in. A set names a
-# package by its pin's key - the package's name, unless pins.toml pins it
-# under another key.
+# The pins.toml table each ecosystem's versions are pinned in.
 DATASOURCES: Mapping[Ecosystem, Datasource] = {
     Ecosystem.PYTHON: Datasource.PYPI,
     Ecosystem.NPM: Datasource.NPM,

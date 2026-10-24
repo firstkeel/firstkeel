@@ -1,12 +1,6 @@
-# Runs on every push and pull request: the same lint and test gates
-# scripts/lint and scripts/test run locally (and the pre-push hook runs
-# before every push - see .githooks/pre-push). Same tools, listed as
-# separate steps on purpose - per-step names, logs and timings in the
-# Actions UI beat deduplicating into a single `scripts/lint` call - keep the
-# two lists in sync.
-#
-# Same pinning rules as audit.yml: actions pinned to commit SHAs, kept
-# current by Dependabot (.github/dependabot.yml).
+# The lint and test gates of scripts/lint and scripts/test. Separate steps on
+# purpose - per-step names, logs and timings in the Actions UI - so keep the
+# lists in sync.
 name: CI
 
 on:
@@ -19,7 +13,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# The jobs only read the repo - grant the workflow token the minimum.
 permissions:
   contents: read
 
