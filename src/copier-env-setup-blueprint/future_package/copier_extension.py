@@ -42,7 +42,6 @@ class CopierExtension(Extension):
         environment.globals["is_package_name"] = validation.is_package_name
         environment.globals["slug_or_none"] = validation.slug_or_none
         environment.globals["SLUG_HELP"] = validation.SLUG_HELP
-        environment.globals["test_bad_reply_func"] = test_delete.test_bad_reply_func
         environment.globals["get_pat_url_for_ai_agents"] = get_pat_url_for_ai_agents
         environment.globals["docker_image"] = docker_image
         environment.globals["docker_image_name"] = docker_image_name

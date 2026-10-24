@@ -35,7 +35,7 @@ services:
       # current working directory on sys.path.
       # The template directory, so copier can import the template's Jinja
       # extension (future_package) without a PYTHONPATH= prefix per command.
-      PYTHONPATH: /workspace/src;/workspace/src/copier-env-setup-blueprint
+      PYTHONPATH: /workspace/src:/workspace/src/copier-env-setup-blueprint
       # Don't write .pyc files (__pycache__ directories).
       PYTHONDONTWRITEBYTECODE: 1
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

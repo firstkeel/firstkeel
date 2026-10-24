@@ -107,10 +107,6 @@ def test_slug_or_none(value: object, expected: str | None) -> None:
     assert validation.slug_or_none(value) == expected
 
 
-def test_bad_reply_default_is_dropped() -> None:
-    assert test_delete.test_bad_reply_func("anything") is None
-
-
 def test_pat_url_for_ai_agents() -> None:
     url = url_generation.get_pat_url_for_ai_agents("owner", "repo")
     parts = urlsplit(url)
