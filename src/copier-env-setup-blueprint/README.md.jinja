@@ -132,9 +132,9 @@ uploads the release to PyPI.
 ## Repository setup
 
 The `version` in `pyproject.toml` is a placeholder, only there so tools and linters
-stop flagging the missing key, but nothing is built or published from it. Track 
-releases with Git tags such as `v0.1.0` on projects with a publishing CI. Static 
-because a dynamic version makes uv run setuptools to read the metadata, which 
+stop flagging the missing key, but nothing is built or published from it. Track
+releases with Git tags such as `v0.1.0` on projects with a publishing CI. Static
+because a dynamic version makes uv run setuptools to read the metadata, which
 leaves `src/*.egg-info` behind.
 {%- endif %}
 {%- if 'web-api' in features %}
