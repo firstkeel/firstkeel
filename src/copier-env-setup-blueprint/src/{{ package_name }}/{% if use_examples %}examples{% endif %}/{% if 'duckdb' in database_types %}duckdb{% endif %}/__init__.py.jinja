@@ -1,1 +1,106 @@
-"""DuckDB starter example: load raw CSV and JSON files, then query them."""
+"""
+DuckDB example: files in, one query, Parquet out.
+
+A shop's customers arrive as JSON from its CRM, its orders as a CSV export.
+`load` copies both into the project database at DUCKDB_PATH,
+`revenue_by_country` joins them, and `main` writes the answer to Parquet in
+the data folder - the format pandas, Polars, Spark and BI tools all read.
+
+Each step is a few lines because DuckDB does the work:
+
+- `read_json` and `read_csv` turn a file into a table and infer its schema.
+  The nested `address` object becomes a STRUCT you query with a dot -
+  `c.address.country`. Only `amount` is typed by hand: money is a DECIMAL,
+  never a float.
+- The tables live in the single file DUCKDB_PATH names, the way SQLite keeps
+  a database - but stored by column, which is what makes aggregates fast.
+- `GROUP BY ALL` groups by every column that isn't aggregated.
+- A query returns a lazy relation: `.write_parquet()` saves it, `.show()`
+  prints it and `.fetchall()` returns it as tuples.
+
+Run it - `uv run python -m {{ package_name }}.examples.duckdb` - then look
+around: `duckdb "$DUCKDB_PATH"` opens the tables, and
+`duckdb -c "FROM '$DATA_PATH/revenue_by_country.parquet'"` queries the
+Parquet file as if it were one.
+"""
+
+import logging
+import os
+from pathlib import Path
+from typing import Final
+
+import duckdb
+
+from {{ package_name }}.duckdb_db import connect
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+CUSTOMERS: Final = Path(__file__).with_name("customers.json")
+ORDERS: Final = Path(__file__).with_name("orders.csv")
+
+
+def load(
+    connection: duckdb.DuckDBPyConnection,
+    customers: Path = CUSTOMERS,
+    orders: Path = ORDERS,
+) -> None:
+    """
+    Create the `customers` and `orders` tables from their source files.
+
+    Safe to rerun: each table is replaced, not appended to. The paths are
+    bound parameters, never pasted into the SQL.
+
+    Args:
+        connection: Where the tables go - `duckdb_db.connect()` for the
+            project database, `duckdb.connect()` for a throwaway one.
+        customers: A JSON array of objects with `id`, `name` and an
+            `address` object holding `country`.
+        orders: A CSV file with `customer_id` and `amount` columns.
+    """
+    connection.execute(
+        "CREATE OR REPLACE TABLE customers AS FROM read_json($path)",
+        {"path": str(customers)},
+    )
+    connection.execute(
+        "CREATE OR REPLACE TABLE orders AS"
+        " FROM read_csv($path, types = {'amount': 'DECIMAL(10, 2)'})",
+        {"path": str(orders)},
+    )
+
+
+def revenue_by_country(
+    connection: duckdb.DuckDBPyConnection,
+) -> duckdb.DuckDBPyRelation:
+    """
+    Sum the orders per customer country, highest revenue first.
+
+    Returns:
+        duckdb.DuckDBPyRelation: One row per country - `customers`, `orders`
+            and `revenue`, a DECIMAL. Lazy: it runs when it is fetched.
+    """
+    return connection.sql("""
+        SELECT
+            c.address.country    AS country,
+            count(DISTINCT c.id) AS customers,
+            count(*)             AS orders,
+            sum(o.amount)        AS revenue
+        FROM orders AS o
+        JOIN customers AS c ON c.id = o.customer_id
+        GROUP BY ALL
+        ORDER BY revenue DESC
+    """)
+
+
+def main() -> None:
+    """Load the sample files into DUCKDB_PATH and write the report to DATA_PATH."""
+    configure_logging()
+    report_path = Path(os.environ["DATA_PATH"]) / "revenue_by_country.parquet"
+
+    with connect() as connection:
+        load(connection)
+        report = revenue_by_country(connection)
+        report.write_parquet(str(report_path))
+        report.show()
+
+    logger.info("Wrote %s", report_path)

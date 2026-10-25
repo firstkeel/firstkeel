@@ -506,16 +506,16 @@ def test_include_examples_follows_the_databases(
     assert examples_found == list(example_databases(database_types))
     assert {p.name for p in (examples / "duckdb").iterdir()} == {
         "__init__.py",
-        "customers.csv",
-        "example.py",
-        "orders.json",
+        "__main__.py",
+        "customers.json",
+        "orders.csv",
     }
     assert (tmp_path / "tests/examples/test_duckdb_example.py").is_file()
     for path in examples.rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
-    with (examples / "duckdb/customers.csv").open(newline="") as file:
+    assert json.loads((examples / "duckdb/customers.json").read_text())
+    with (examples / "duckdb/orders.csv").open(newline="") as file:
         assert list(csv.DictReader(file))
-    assert json.loads((examples / "duckdb/orders.json").read_text())
 
 
 @pytest.mark.parametrize("lock", ["latest", "version", "digest"])
