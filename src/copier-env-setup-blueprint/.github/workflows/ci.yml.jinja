@@ -55,6 +55,17 @@ jobs:
           node-version-file: package.json
       - name: Install npm tools
         run: npm ci
+      # Out of the image .devcontainer/Dockerfile names, where Dependabot bumps
+      # it - it can't update a version in a run step.
+      - name: Install hadolint
+        run: |
+          image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
+          test -n "$image"
+          container=$(docker create "$image")
+          mkdir -p "$RUNNER_TEMP/bin"
+          docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
+          docker rm "$container"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: ruff check
         run: uv run ruff check .
       - name: ruff format
@@ -75,6 +86,8 @@ jobs:
       # zizmor's online audits separately, on a schedule.
       - name: zizmor (offline)
         run: uv run zizmor --offline .
+      - name: hadolint
+        run: hadolint .devcontainer/Dockerfile
       - name: mypy
         run: uv run mypy
 {%- if server_databases %}

@@ -1,8 +1,10 @@
 """Render the package template and verify its cross-file contracts."""
 
+import csv
 import json
 import os
 import re
+import shutil
 import subprocess
 import tomllib
 from collections.abc import Callable
@@ -17,6 +19,7 @@ from future_package.databases.catalog import SPECS as DATABASE_SPECS
 from future_package.databases.catalog import (
     Database,
     database_type_choices,
+    example_databases,
     server_databases,
     server_spec,
 )
@@ -63,7 +66,11 @@ FEATURE_FILES = {
         "scripts/check_build",
         "src/sample_project/py.typed",
     ),
-    Feature.CLI: ("src/sample_project/cli.py", "tests/test_cli.py"),
+    Feature.CLI: (
+        "src/sample_project/__main__.py",
+        "src/sample_project/cli.py",
+        "tests/test_cli.py",
+    ),
     Feature.WEB_API: ("src/sample_project/app.py", "tests/test_app.py"),
 }
 
@@ -118,6 +125,9 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     assert project["project"]["name"] == "sample-project"
     assert project["project"]["description"] == 'A "quoted" description'
+    # Derived from git tags at build time - never the placeholder.
+    assert "version" not in project["project"]
+    assert project["project"]["dynamic"] == ["version"]
     assert project["project"]["scripts"] == {
         "sample-project": "custom_package.cli:main"
     }
@@ -232,9 +242,11 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert "build-system" not in project
     assert "scripts" not in project["project"]
     assert "release" not in project["dependency-groups"]
-    # No version stored: the project is never built, Git tags track releases.
-    assert "version" not in project["project"]
-    assert project["project"]["dynamic"] == ["version"]
+    # A static placeholder: the project is never built, Git tags track
+    # releases. Not dynamic - that makes uv run setuptools for the metadata,
+    # which leaves src/*.egg-info behind.
+    assert project["project"]["version"] == "0+placeholder.not.a.python.package"
+    assert "dynamic" not in project["project"]
     assert project["project"]["readme"] == "README.md"
     assert project["project"]["authors"] == [{"name": "sample-owner"}]
     assert project["project"]["urls"] == {
@@ -249,11 +261,12 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
     init = (tmp_path / "src/sample_project/__init__.py").read_text()
     assert "importlib.metadata" not in init
-    # Nothing installs an application, so its CLI runs as a module.
+    # Nothing installs an application, so its CLI runs as a module - the
+    # package itself, through __main__.py.
     readme = (tmp_path / "README.md").read_text()
-    assert "`uv run python -m sample_project.cli greet Ada`" in readme
+    assert "`uv run python -m sample_project greet Ada`" in readme
     cli = (tmp_path / "src/sample_project/cli.py").read_text()
-    assert "run it with `python -m sample_project.cli`" in cli
+    assert "run it with `python -m sample_project`" in cli
     for path in (tmp_path / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
     assert not (tmp_path / "_partials").exists()
@@ -453,6 +466,58 @@ def test_database_types_decide_the_setup(
     assert not list(tmp_path.rglob("*.jinja"))
 
 
+# include_examples is asked only when a chosen database has a starter
+# example: otherwise it stays unrecorded even when passed, and brings nothing.
+@pytest.mark.parametrize(
+    ("database_types", "include", "recorded"),
+    [
+        ([], "true", None),
+        (["sqlite"], "true", None),
+        (["duckdb"], "false", False),
+        (["duckdb"], "true", True),
+        (list(Database), "true", True),
+    ],
+)
+def test_include_examples_follows_the_databases(
+    tmp_path: Path, database_types: list[str], include: str, recorded: bool | None
+) -> None:
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(database_types)}",
+        f"include_examples={include}",
+    )
+    assert result.returncode == 0, result.stderr
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers.get("include_examples") is recorded
+    assert "use_examples" not in answers
+    assert "example_databases" not in answers
+    examples = tmp_path / "src/sample_project/examples"
+    assert examples.is_dir() is bool(recorded)
+    assert (tmp_path / "tests/examples").is_dir() is bool(recorded)
+    readme = (tmp_path / "README.md").read_text()
+    agents = (tmp_path / "AGENTS.md").read_text()
+    assert ("src/sample_project/examples/" in readme) is bool(recorded)
+    assert ("## Starter examples" in agents) is bool(recorded)
+    if not recorded:
+        return
+    # Starter code inside the package, one subpackage per database with an
+    # example - no empty folders for the others.
+    examples_found = sorted(p.name for p in examples.iterdir() if p.is_dir())
+    assert examples_found == list(example_databases(database_types))
+    assert {p.name for p in (examples / "duckdb").iterdir()} == {
+        "__init__.py",
+        "__main__.py",
+        "customers.json",
+        "orders.csv",
+    }
+    assert (tmp_path / "tests/examples/test_duckdb_example.py").is_file()
+    for path in examples.rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    assert json.loads((examples / "duckdb/customers.json").read_text())
+    with (examples / "duckdb/orders.csv").open(newline="") as file:
+        assert list(csv.DictReader(file))
+
+
 @pytest.mark.parametrize("lock", ["latest", "version", "digest"])
 def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
     result = render(
@@ -555,7 +620,7 @@ def test_pinned_images_render_for_each_lock(
         line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ")
     ]
     # The answer's own python image, never the other line's.
-    keys = ["uv", "node", python_version_spec(python_version).image]
+    keys = ["uv", "node", "hadolint", python_version_spec(python_version).image]
     images = PINS[Datasource.DOCKER]
     expected = {
         "latest": [
@@ -569,7 +634,7 @@ def test_pinned_images_render_for_each_lock(
         ],
     }[lock]
     # base and dev build on earlier stages.
-    assert sorted(pulled[:3]) == sorted(expected)
+    assert sorted(pulled[:4]) == sorted(expected)
 
 
 @pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
@@ -937,6 +1002,42 @@ def test_rendered_workflows_pass_zizmor(
     assert zizmor.returncode == 0, zizmor.stdout + zizmor.stderr
 
 
+@pytest.mark.parametrize("database_types", [[], list(Database)])
+@pytest.mark.parametrize("lock", ["latest", "version", "digest"])
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_rendered_dockerfile_passes_hadolint(
+    tmp_path: Path, project_type: str, lock: str, database_types: list[str]
+) -> None:
+    # The generated project's own lint gate, with its own .hadolint.yaml, for
+    # every stage an answer adds - the service image and database shells too.
+    result = render(
+        tmp_path,
+        f"project_type={project_type}",
+        f"docker_image_lock={lock}",
+        f"database_types={json.dumps(database_types)}",
+    )
+    assert result.returncode == 0, result.stderr
+    assert shutil.which("hadolint"), "hadolint not on PATH - see scripts/lib.sh"
+    hadolint = subprocess.run(
+        ["hadolint", ".devcontainer/Dockerfile"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert hadolint.returncode == 0, hadolint.stdout + hadolint.stderr
+    # Floating tags are waived only where the answer asked for them.
+    config = (tmp_path / ".hadolint.yaml").read_text()
+    assert ("DL3007" in config) is (lock == "latest")
+    # CI copies hadolint out of the image this stage names (ci.yml).
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    stage = f"\nFROM {docker_image('hadolint', lock)} AS hadolint\n"
+    assert stage in dockerfile
+    assert (
+        "\nCOPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint\n" in dockerfile
+    )
+
+
 @pytest.mark.online
 @pytest.mark.parametrize("package_set", ["essential", "all"])
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
@@ -1007,17 +1108,30 @@ def test_fixed_versions_lock_as_pinned(tmp_path: Path) -> None:
         assert npm_lock["packages"][f"node_modules/{name}"]["version"] == version
 
 
+# What a generated project runs before its tests: it installs from its own
+# lockfile, then lint and the strict type check. (codespell, prettier and
+# zizmor are left to the generated project's CI.)
+STATIC_GATES = (
+    ["uv", "sync", "--locked"],
+    ["uv", "run", "ruff", "check", "."],
+    ["uv", "run", "ruff", "format", "--check", "."],
+    ["uv", "run", "rumdl", "check", "."],
+    ["uv", "run", "tombi", "format", "--check", "."],
+    ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
+    ["uv", "run", "validate-pyproject", "pyproject.toml"],
+    ["uv", "run", "mypy"],
+)
+
+
 @pytest.mark.online
 @pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_generated_project_passes_its_own_gates(
     tmp_path: Path, project_type: str, python_version: str
 ) -> None:
-    # The end-to-end proof for a type: what it generates installs from its
-    # own lockfile and passes its own lint, type-check and 100%-coverage test
-    # gates - on the Python line each answer picks, which uv downloads if
-    # this devcontainer doesn't run it. (codespell, prettier and zizmor are
-    # left to the generated project's CI.)
+    # The end-to-end proof for a type: what it generates passes its own
+    # STATIC_GATES and 100%-coverage tests - on the Python line each answer
+    # picks, which uv downloads if this devcontainer doesn't run it.
     result = render(
         tmp_path,
         f"project_type={project_type}",
@@ -1033,20 +1147,15 @@ def test_generated_project_passes_its_own_gates(
         if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
     }
     for gate in (
-        ["uv", "sync", "--locked"],
-        ["uv", "run", "ruff", "check", "."],
-        ["uv", "run", "ruff", "format", "--check", "."],
-        ["uv", "run", "rumdl", "check", "."],
-        ["uv", "run", "tombi", "format", "--check", "."],
-        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
-        ["uv", "run", "validate-pyproject", "pyproject.toml"],
-        ["uv", "run", "mypy"],
+        *STATIC_GATES,
         ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
     ):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
         )
         assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+    # uv reads the metadata without leaving build debris in the working tree.
+    assert not list(tmp_path.glob("src/*.egg-info"))
 
 
 @pytest.mark.online
@@ -1056,7 +1165,10 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
     # run here: the servers' need the database services - the devcontainer's,
     # or CI's service containers - which this devcontainer doesn't run.
     result = render(
-        tmp_path, f"database_types={json.dumps(list(Database))}", tasks=True
+        tmp_path,
+        f"database_types={json.dumps(list(Database))}",
+        "include_examples=true",
+        tasks=True,
     )
     assert result.returncode == 0, result.stderr
     env = {
@@ -1065,14 +1177,7 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
     }
     for gate in (
-        ["uv", "sync", "--locked"],
-        ["uv", "run", "ruff", "check", "."],
-        ["uv", "run", "ruff", "format", "--check", "."],
-        ["uv", "run", "rumdl", "check", "."],
-        ["uv", "run", "tombi", "format", "--check", "."],
-        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
-        ["uv", "run", "validate-pyproject", "pyproject.toml"],
-        ["uv", "run", "mypy"],
+        *STATIC_GATES,
         [
             "uv",
             "run",
@@ -1081,8 +1186,43 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
             "no:cacheprovider",
             "tests/test_sqlite_db.py",
             "tests/test_duckdb_db.py",
+            "tests/examples/",
         ],
     ):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+@pytest.mark.online
+def test_examples_pass_every_gate(tmp_path: Path) -> None:
+    # Starter examples live in the package so that every standard applies to
+    # them - 100% coverage included. Their databases are embedded ones, so the
+    # whole suite runs here. Deleting them must leave every gate passing too.
+    with_example = [d for d, spec in DATABASE_SPECS.items() if spec.example]
+    assert all(DATABASE_SPECS[d].server is None for d in with_example)
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(with_example)}",
+        "include_examples=true",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
+    }
+    pytest_gate = ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"]
+    for gate in (*STATIC_GATES, pytest_gate):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+    shutil.rmtree(tmp_path / "src/sample_project/examples")
+    shutil.rmtree(tmp_path / "tests/examples")
+    for gate in (["uv", "run", "mypy"], pytest_gate):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
         )

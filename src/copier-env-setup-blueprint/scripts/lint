@@ -6,6 +6,7 @@
 . "$(dirname -- "$0")/lib.sh"
 
 require_npm_tools
+require_hadolint
 
 check uv run ruff check .
 check uv run ruff format --check .
@@ -16,6 +17,7 @@ check uv run tombi format --check --offline .
 check uv run tombi lint --error-on-warnings --offline .
 check uv run validate-pyproject pyproject.toml
 check uv run zizmor --offline .
+check hadolint .devcontainer/Dockerfile
 check uv run mypy
 
 summary

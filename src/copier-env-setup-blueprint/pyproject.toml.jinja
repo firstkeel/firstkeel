@@ -23,6 +23,13 @@
 # metadata for tools that read it.
 {%- endif %}
 name = "{{ repo_name }}"
+{%- if 'distributable' not in features %}
+# A placeholder; only here so tools and linters stop flagging the missing key, but
+# nothing is built or published from it. Track releases with Git tags such as `v0.1.0`
+# on projects with a publishing CI. Static because a dynamic version makes uv run
+# setuptools to read the metadata, which leaves `src/*.egg-info` behind.
+version = "0+placeholder.not.a.python.package"
+{%- endif %}
 description = {{ project_description | tojson }}
 readme = "README.md"
 {%- if 'distributable' in features %}
@@ -58,12 +65,8 @@ dependencies = [
 {%- if 'distributable' in features %}
 # Derived from git tags at build time (see [tool.hatch.version] below) -
 # nothing to hand-bump, nothing that can drift out of sync with a release.
-{%- else %}
-# Not stored here: nothing is built or published from it, so no tool computes
-# a version - `uv version` says so instead of reporting a made-up one. Track
-# releases with Git tags such as `v0.1.0` on commits that have passed CI.
-{%- endif %}
 dynamic = ["version"]
+{%- endif %}
 
 [project.urls]
 Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"

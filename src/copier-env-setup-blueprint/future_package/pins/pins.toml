@@ -78,6 +78,16 @@ floating = "slim"
 version = "26-slim"
 digest = "sha256:36793bcbb160a6a16cede1e62b93f84e26b78a972a8a4c0b879c1c12f22761ec"
 
+# hadolint, the Dockerfile linter in scripts/lint - the Dockerfile copies the
+# binary out of it, like uv's, and CI does the same with the image it names.
+# Releases only: no `-debian` / `-alpine` variants.
+[docker.hadolint]
+package = "hadolint/hadolint"
+track = 'v\d+\.\d+\.\d+'
+floating = "latest"
+version = "v2.15.1"
+digest = "sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d"
+
 # The DuckDB shell for the `duckdb` database_types answer - the Dockerfile
 # copies the CLI out of it, like uv's. Not a service: DuckDB is a file on the
 # master service, opened in-process. Releases only - the floating `latest`
@@ -230,7 +240,7 @@ qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
 ruff = { version = "0.17.2" }
 rumdl = { version = "0.3.0" }
-tombi = { version = "1.9.3" }
+tombi = { version = "1.9.5" }
 twine = { version = "7.0.0" }
 types-pyyaml = { version = "6.0.12.20260906" }
 uvicorn = { version = "0.54.0" }

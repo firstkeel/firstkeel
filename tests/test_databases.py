@@ -11,6 +11,7 @@ from future_package.databases.catalog import (
     chosen_databases,
     database_package_sets,
     database_type_choices,
+    example_databases,
     server_databases,
     server_spec,
 )
@@ -96,6 +97,31 @@ def test_chosen_databases_keep_the_catalog_order() -> None:
         Database.REDIS,
     )
     assert chosen_databases(list(reversed(Database))) == tuple(Database)
+
+
+def test_example_databases_keep_the_catalog_order() -> None:
+    assert example_databases([]) == ()
+    assert example_databases(["sqlite", "redis"]) == ()
+    assert example_databases(["redis", "duckdb", "sqlite"]) == (Database.DUCKDB,)
+
+
+def test_every_example_has_its_package_and_test() -> None:
+    # The spec's `example` flag and the template's folders must agree: the
+    # question is asked exactly for the databases that have files to render.
+    examples = (
+        TEMPLATE / "src/{{ package_name }}/{% if use_examples %}examples{% endif %}"
+    )
+    tests = TEMPLATE / "tests/{% if use_examples %}examples{% endif %}"
+    gated = {
+        database: f"{{% if '{database}' in database_types %}}" for database in Database
+    }
+    with_example = {database for database, spec in SPECS.items() if spec.example}
+    folders = {p.name for p in examples.iterdir() if p.is_dir()}
+    assert folders == {f"{gated[d]}{d}{{% endif %}}" for d in with_example}
+    test_files = {p.name for p in tests.iterdir()}
+    assert test_files == {
+        f"{gated[d]}test_{d}_example.py{{% endif %}}.jinja" for d in with_example
+    }
 
 
 def test_servers_keep_to_their_own_port_and_volume() -> None:

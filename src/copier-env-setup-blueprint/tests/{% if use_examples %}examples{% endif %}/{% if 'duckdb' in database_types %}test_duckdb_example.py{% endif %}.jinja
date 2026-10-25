@@ -1,0 +1,83 @@
+"""Tests for {{ package_name }}.examples.duckdb."""
+
+import runpy
+from collections.abc import Iterator
+from decimal import Decimal
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from {{ package_name }}.examples.duckdb import load, revenue_by_country
+
+SAMPLE_REVENUE = [
+    ("United States", 2, 3, Decimal("370.00")),
+    ("United Kingdom", 2, 4, Decimal("240.75")),
+    ("Finland", 1, 1, Decimal("99.99")),
+]
+
+
+@pytest.fixture
+def connection() -> Iterator[duckdb.DuckDBPyConnection]:
+    """An in-memory database holding the sample files - never DUCKDB_PATH."""
+    with duckdb.connect() as connection:
+        load(connection)
+        yield connection
+
+
+def column_types(connection: duckdb.DuckDBPyConnection, table: str) -> dict[str, str]:
+    relation = connection.table(table)
+    return dict(zip(relation.columns, map(str, relation.types), strict=True))
+
+
+def test_the_schema_is_inferred_from_the_files(
+    connection: duckdb.DuckDBPyConnection,
+) -> None:
+    assert column_types(connection, "customers") == {
+        "id": "BIGINT",
+        "name": "VARCHAR",
+        "address": "STRUCT(city VARCHAR, country VARCHAR)",  # nested JSON
+    }
+    assert column_types(connection, "orders") == {
+        "order_id": "BIGINT",
+        "customer_id": "BIGINT",
+        "ordered_at": "DATE",
+        "amount": "DECIMAL(10,2)",  # the one column typed by hand
+    }
+
+
+def test_revenue_by_country(connection: duckdb.DuckDBPyConnection) -> None:
+    assert revenue_by_country(connection).fetchall() == SAMPLE_REVENUE
+
+
+def test_reloading_replaces_the_tables(
+    connection: duckdb.DuckDBPyConnection, tmp_path: Path
+) -> None:
+    orders = tmp_path / "orders.csv"
+    orders.write_text("customer_id,amount\n5,0.10\n5,0.20\n")
+
+    load(connection, orders=orders)
+
+    # Exactly 0.30: a float sum would give 0.30000000000000004.
+    assert revenue_by_country(connection).fetchall() == [
+        ("Finland", 1, 2, Decimal("0.30")),
+    ]
+
+
+def test_running_the_module_fills_the_database_and_writes_parquet(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    database = tmp_path / "test.duckdb"
+    monkeypatch.setenv("DUCKDB_PATH", str(database))
+    monkeypatch.setenv("DATA_PATH", str(tmp_path))
+
+    runpy.run_module("{{ package_name }}.examples.duckdb", run_name="__main__")
+
+    assert "United States" in capsys.readouterr().out
+    with duckdb.connect(database) as connection:
+        # The tables outlived the run; the Parquet file reads back as written.
+        assert revenue_by_country(connection).fetchall() == SAMPLE_REVENUE
+        parquet = connection.read_parquet(str(tmp_path / "revenue_by_country.parquet"))
+        assert parquet.fetchall() == SAMPLE_REVENUE

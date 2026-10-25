@@ -1,0 +1,7 @@
+# hadolint's config - scripts/lint, the pre-commit hook and CI all run it from
+# the repository root, where it picks this file up.
+ignored:
+  # Pin versions in apt-get install. Debian's mirrors keep only the current
+  # version of each package, so a pinned one breaks the build as soon as a
+  # security fix supersedes it. The image digest pins the base instead.
+  - DL3008

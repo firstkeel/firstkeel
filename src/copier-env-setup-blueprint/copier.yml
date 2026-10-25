@@ -128,12 +128,13 @@ package_name:
     {% endif %}
 
 # Computed: how the `cli` feature's command runs - the console script a
-# distributable package installs, `python -m` for an application.
+# distributable package installs, `python -m` (src/<package>/__main__.py) for
+# an application.
 cli_command:
   type: str
   default: >-
     {{ repo_name if 'distributable' in features
-    else 'python -m ' ~ package_name ~ '.cli' }}
+    else 'python -m ' ~ package_name }}
   when: false
 
 # The choices are the versions in future_package/python/versions.toml, each
@@ -182,6 +183,30 @@ databases:
 server_databases:
   type: yaml
   default: "{{ select_server_databases(database_types) | list | tojson }}"
+  when: false
+
+# Computed: the chosen databases with a starter example.
+example_databases:
+  type: yaml
+  default: "{{ select_example_databases(database_types) | list | tojson }}"
+  when: false
+
+# Asked only when a chosen database has a starter example. Unasked, it stays
+# false and is not recorded - templates switch on use_examples instead.
+include_examples:
+  type: bool
+  help: >-
+    Include starter examples for the chosen databases
+    ({{ example_databases | join(', ') }})?
+  default: false
+  when: "{{ example_databases | length > 0 }}"
+
+# Computed: whether the project gets src/<package>/examples/<database>/ and
+# tests/examples/ for each database in example_databases - starter code inside
+# the package, so every standard applies to it, meant to be deleted when done.
+use_examples:
+  type: bool
+  default: "{{ example_databases | length > 0 and include_examples }}"
   when: false
 
 # package_set picks WHICH packages go into the manifests (on top of the

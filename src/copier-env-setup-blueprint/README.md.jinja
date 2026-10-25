@@ -48,7 +48,7 @@ Replace the starter greeting and validation examples and their tests as your
 | `uv run uvicorn --app-dir src {{ package_name }}.app:app --reload` | Serve the API on port 8000, reloading on changes |
 | `docker build -f .devcontainer/Dockerfile --target service -t {{ repo_name }} .` | Build the production image |
 {% endif -%}
-| `scripts/lint` | Check Python, typing, spelling, formatting and workflows |
+| `scripts/lint` | Check Python, typing, spelling, formatting, workflows and the Dockerfile |
 | `scripts/fix` | Apply automatic fixes |
 | `scripts/test` | Run tests except those marked `online`, with 100% coverage required |
 | `scripts/test --online` | Run the full suite, including tests marked `online` |
@@ -109,6 +109,11 @@ data volume is first created.
 {{ note }}
 {%- endfor %}
 {%- endif %}
+{%- if use_examples %}
+
+Basic database examples are in `src/{{ package_name }}/examples/<database>/`,
+tested in `tests/examples/`. Once you are done with them, delete both folders.
+{%- endif %}
 {%- endif %}
 
 {% if 'distributable' in features -%}
@@ -131,9 +136,11 @@ uploads the release to PyPI.
 {%- else -%}
 ## Repository setup
 
-`pyproject.toml` lists `version` as dynamic but nothing computes it - nothing
-is built or published from it. Track releases with Git tags such as `v0.1.0`
-on commits that have passed CI.
+The `version` in `pyproject.toml` is a placeholder, only there so tools and linters
+stop flagging the missing key, but nothing is built or published from it. Track
+releases with Git tags such as `v0.1.0` on projects with a publishing CI. Static
+because a dynamic version makes uv run setuptools to read the metadata, which
+leaves `src/*.egg-info` behind.
 {%- endif %}
 {%- if 'web-api' in features %}
 

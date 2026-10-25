@@ -1,0 +1,27 @@
+[
+  {
+    "id": 1,
+    "name": "Ada Lovelace",
+    "address": { "city": "London", "country": "United Kingdom" }
+  },
+  {
+    "id": 2,
+    "name": "Alan Turing",
+    "address": { "city": "Manchester", "country": "United Kingdom" }
+  },
+  {
+    "id": 3,
+    "name": "Grace Hopper",
+    "address": { "city": "New York", "country": "United States" }
+  },
+  {
+    "id": 4,
+    "name": "Margaret Hamilton",
+    "address": { "city": "Boston", "country": "United States" }
+  },
+  {
+    "id": 5,
+    "name": "Linus Torvalds",
+    "address": { "city": "Helsinki", "country": "Finland" }
+  }
+]

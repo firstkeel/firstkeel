@@ -56,6 +56,7 @@ def test_shipped_images_and_actions() -> None:
     assert set(SHIPPED[Datasource.DOCKER]) == {
         "uv",
         "node",
+        "hadolint",
         "duckdb",
         *PYTHON_IMAGES,
         "postgresql",
@@ -80,6 +81,9 @@ def test_tracked_images_take_releases_only() -> None:
     assert not images["uv"].fits("0.13.1-python3.14-trixie")
     assert images["duckdb"].fits("2.0.0")
     assert not images["duckdb"].fits("latest")
+    assert images["hadolint"].fits("v2.15.1")
+    assert not images["hadolint"].fits("v2.15.1-debian")
+    assert not images["hadolint"].fits("latest")
 
 
 def test_database_images_stay_on_their_major() -> None:
