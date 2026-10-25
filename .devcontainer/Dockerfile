@@ -9,6 +9,11 @@ FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158
 # (tests/test_node_version_consistency.py).
 FROM node:26-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node
 
+# hadolint, the Dockerfile linter in scripts/lint - same as uv, a named stage
+# so Dependabot bumps it. CI copies the binary out of the image this line
+# names too, so the two never drift. A static binary: no libraries needed.
+FROM hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d AS hadolint
+
 # The major and minor Python version must match requires-python in pyproject.toml
 # (tests/test_python_version_consistency.py). It moves by hand: Dependabot
 # only bumps the digest (see .github/dependabot.yml).
@@ -74,6 +79,8 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 
 # npm-based lint/format tools and coding-agent CLIs at the exact versions in
 # package-lock.json - to a fixed prefix rather than /workspace, which the

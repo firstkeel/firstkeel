@@ -1,7 +1,7 @@
 # Keeps every pinned version from silently aging - one entry per lock point:
 # GitHub Actions (pinned in the workflows), python packages (uv.lock), npm lint
 # tools{% if dev_coding_harnesses %} and coding-agent CLIs{% endif %} (package-lock.json), and the Docker images pulled in
-# .devcontainer/Dockerfile (python, uv, and node{% if "duckdb" in database_types %}, plus the duckdb
+# .devcontainer/Dockerfile (python, uv, node and hadolint{% if "duckdb" in database_types %}, plus the duckdb
 # shell{% endif %})
 {%- if server_databases %} and the database
 # services' images in .devcontainer/docker-compose.yml{% endif %}.

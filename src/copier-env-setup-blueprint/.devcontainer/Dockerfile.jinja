@@ -21,6 +21,11 @@ FROM {{ image("uv") }} AS uv
 # (tests/test_node_version_consistency.py).
 {%- endif %}
 FROM {{ image("node") }} AS node
+
+# hadolint, the Dockerfile linter in scripts/lint - same as uv, a named stage
+# so Dependabot bumps it. CI copies the binary out of the image this line
+# names too, so the two never drift. A static binary: no libraries needed.
+FROM {{ image("hadolint") }} AS hadolint
 {%- if "duckdb" in database_types %}
 
 # The DuckDB shell, copied into the dev stage below - same as uv, a named
@@ -89,7 +94,8 @@ RUN python -m compileall -q src/
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-USER app
+# By UID, not name: Kubernetes' runAsNonRoot can only verify a numeric user.
+USER 10001
 EXPOSE 8000
 CMD ["uvicorn", "{{ package_name }}.app:app", "--host", "0.0.0.0", "--port", "8000"]
 {% endif %}
@@ -134,6 +140,8 @@ COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
+COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 {%- if "duckdb" in database_types %}
 
 # The shell for the DuckDB database file - the duckdb package is the

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Blocks a commit unless the staged files pass the fast, file-by-file part of
-# scripts/lint: ruff, codespell, prettier, rumdl, tombi, validate-pyproject.
+# scripts/lint: ruff, codespell, prettier, rumdl, tombi, validate-pyproject,
+# hadolint.
 # The whole-project checks (mypy, zizmor) and the tests are left to the
 # pre-push hook and CI, so committing stays quick.
 #
@@ -12,6 +13,7 @@
 . "$(dirname -- "$0")/../scripts/lib.sh"
 
 require_npm_tools
+require_hadolint
 
 # `staged <pathspec> <cmd...>` runs cmd with the staged (added, copied,
 # modified or renamed) files matching pathspec appended, or not at all if
@@ -42,5 +44,6 @@ check staged '*.md' uv run rumdl check
 check staged '*.toml' uv run tombi format --check --offline
 check staged '*.toml' uv run tombi lint --error-on-warnings --offline
 check staged pyproject.toml uv run validate-pyproject
+check staged '*Dockerfile' hadolint
 
 summary

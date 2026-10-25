@@ -1,0 +1,12 @@
+# hadolint's config - scripts/lint, the pre-commit hook and CI all run it from
+# the repository root, where it picks this file up.
+ignored:
+  # Pin versions in apt-get install. Debian's mirrors keep only the current
+  # version of each package, so a pinned one breaks the build as soon as a
+  # security fix supersedes it.
+  - DL3008
+{%- if docker_image_lock == "latest" %}
+  # Using latest. The images float on purpose: docker_image_lock is `latest`
+  # in .copier-answers.yml.
+  - DL3007
+{%- endif %}

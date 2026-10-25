@@ -620,7 +620,7 @@ def test_pinned_images_render_for_each_lock(
         line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ")
     ]
     # The answer's own python image, never the other line's.
-    keys = ["uv", "node", python_version_spec(python_version).image]
+    keys = ["uv", "node", "hadolint", python_version_spec(python_version).image]
     images = PINS[Datasource.DOCKER]
     expected = {
         "latest": [
@@ -634,7 +634,7 @@ def test_pinned_images_render_for_each_lock(
         ],
     }[lock]
     # base and dev build on earlier stages.
-    assert sorted(pulled[:3]) == sorted(expected)
+    assert sorted(pulled[:4]) == sorted(expected)
 
 
 @pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
@@ -1000,6 +1000,42 @@ def test_rendered_workflows_pass_zizmor(
         check=False,
     )
     assert zizmor.returncode == 0, zizmor.stdout + zizmor.stderr
+
+
+@pytest.mark.parametrize("database_types", [[], list(Database)])
+@pytest.mark.parametrize("lock", ["latest", "version", "digest"])
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_rendered_dockerfile_passes_hadolint(
+    tmp_path: Path, project_type: str, lock: str, database_types: list[str]
+) -> None:
+    # The generated project's own lint gate, with its own .hadolint.yaml, for
+    # every stage an answer adds - the service image and database shells too.
+    result = render(
+        tmp_path,
+        f"project_type={project_type}",
+        f"docker_image_lock={lock}",
+        f"database_types={json.dumps(database_types)}",
+    )
+    assert result.returncode == 0, result.stderr
+    assert shutil.which("hadolint"), "hadolint not on PATH - see scripts/lib.sh"
+    hadolint = subprocess.run(
+        ["hadolint", ".devcontainer/Dockerfile"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert hadolint.returncode == 0, hadolint.stdout + hadolint.stderr
+    # Floating tags are waived only where the answer asked for them.
+    config = (tmp_path / ".hadolint.yaml").read_text()
+    assert ("DL3007" in config) is (lock == "latest")
+    # CI copies hadolint out of the image this stage names (ci.yml).
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    stage = f"\nFROM {docker_image('hadolint', lock)} AS hadolint\n"
+    assert stage in dockerfile
+    assert (
+        "\nCOPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint\n" in dockerfile
+    )
 
 
 @pytest.mark.online

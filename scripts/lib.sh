@@ -33,6 +33,17 @@ require_npm_tools() {
   fi
 }
 
+# hadolint has no npm or PyPI package: the devcontainer copies it out of its
+# Docker image (.devcontainer/Dockerfile), as CI does. Only lint and the
+# pre-commit hook need it.
+require_hadolint() {
+  if ! command -v hadolint >/dev/null 2>&1; then
+    echo "$script_name: hadolint not on PATH - copy it out of the image" \
+      ".devcontainer/Dockerfile names (the devcontainer bakes it in)." >&2
+    exit 1
+  fi
+}
+
 failures=""
 
 check() {

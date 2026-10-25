@@ -1,7 +1,7 @@
 # Keeps every pinned version from silently aging - one entry per lock point:
 # GitHub Actions (SHA-pinned in the workflows), python packages (uv.lock), npm
 # lint tools and coding-agent CLIs (package-lock.json), and the Docker images
-# pulled in .devcontainer/Dockerfile (python, uv, and node).
+# pulled in .devcontainer/Dockerfile (python, uv, node and hadolint).
 #
 # `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
 # major bumps stay individual PRs so breaking changes get reviewed alone.
