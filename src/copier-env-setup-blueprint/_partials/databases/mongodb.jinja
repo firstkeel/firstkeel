@@ -1,0 +1,37 @@
+{#- MongoDB - the mongodb service. Which macro renders what, and where:
+    future_package/databases/catalog.py. -#}
+{%- set server = server_spec("mongodb") %}
+
+{%- macro client_env(host, credential) -%}
+# Where src/{{ package_name }}/mongodb_db.py connects.
+MONGODB_HOST: {{ host }}
+MONGODB_PORT: {{ server.port }}
+MONGODB_USERNAME: {{ credential("MONGODB_USERNAME") }}
+MONGODB_PASSWORD: {{ credential("MONGODB_PASSWORD") }}
+{%- endmacro %}
+
+{%- macro server_env(credential) -%}
+MONGO_INITDB_ROOT_USERNAME: {{ credential("MONGODB_USERNAME") }}
+MONGO_INITDB_ROOT_PASSWORD: {{ credential("MONGODB_PASSWORD") }}
+{%- endmacro %}
+
+{%- macro compose_service() -%}
+# The root user is only created when the data volume is first created. The
+# healthcheck's `ping` needs no authentication.
+{%- endmacro %}
+
+{%- macro env_example() -%}
+# MongoDB - local development only. Read once, when its data volume is first
+# created.
+MONGODB_USERNAME="{{ package_name }}"
+MONGODB_PASSWORD="dev-only-password"
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| MongoDB | The `mongodb` service, from the official `mongo` image | `{{ package_name }}.mongodb_db.connect()` |
+{%- endmacro %}
+
+{%- macro upgrade_note() -%}
+# MongoDB: a new major needs the data's feature compatibility version
+# raised first.
+{%- endmacro %}

@@ -172,8 +172,13 @@ database_types:
   multiselect: true
   default: "[]"
 
-# Computed: the chosen databases that run as a service of their own, in the
-# catalog's order.
+# Computed: the chosen databases, and those of them that run as a service of
+# their own - in the catalog's order, whatever order they were picked in.
+databases:
+  type: yaml
+  default: "{{ select_databases(database_types) | list | tojson }}"
+  when: false
+
 server_databases:
   type: yaml
   default: "{{ select_server_databases(database_types) | list | tojson }}"

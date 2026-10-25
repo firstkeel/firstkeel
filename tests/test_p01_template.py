@@ -13,7 +13,13 @@ from typing import Any
 import pytest
 import yaml
 from future_package.copier_extension import CopierExtension
-from future_package.databases.catalog import Database, database_type_choices
+from future_package.databases.catalog import SPECS as DATABASE_SPECS
+from future_package.databases.catalog import (
+    Database,
+    database_type_choices,
+    server_databases,
+    server_spec,
+)
 from future_package.dependencies.catalog import Ecosystem, package_set_choices
 from future_package.dependencies.catalog import catalog as dependency_catalog
 from future_package.harnesses.catalog import SPECS, Harness
@@ -288,40 +294,83 @@ def test_other_types_get_no_service_image(tmp_path: Path) -> None:
     )
 
 
-# The files each database brings - and that a project without it must not get.
-DATABASE_FILES = {
-    Database.SQLITE: ("src/sample_project/sqlite_db.py", "tests/test_sqlite_db.py"),
-    Database.DUCKDB: ("src/sample_project/duckdb_db.py", "tests/test_duckdb_db.py"),
-    Database.POSTGRESQL: (
-        "src/sample_project/postgresql_db.py",
-        "tests/test_postgresql_db.py",
-    ),
-    Database.MONGODB: (
-        "src/sample_project/mongodb_db.py",
-        "tests/test_mongodb_db.py",
-    ),
-    Database.QDRANT: ("src/sample_project/qdrant_db.py", "tests/test_qdrant_db.py"),
-    Database.NEO4J: ("src/sample_project/neo4j_db.py", "tests/test_neo4j_db.py"),
-    Database.REDIS: ("src/sample_project/redis_db.py", "tests/test_redis_db.py"),
-}
 # Each database alone, all of them, and none - a valid answer of its own.
 DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
-# The databases that are a file on the master service, not a service of their
-# own.
-EMBEDDED = (Database.SQLITE, Database.DUCKDB)
-# The driver each database adds to [project.dependencies].
-DRIVERS = {
-    Database.DUCKDB: "duckdb",
-    Database.POSTGRESQL: "psycopg[binary]",
-    Database.MONGODB: "pymongo",
-    Database.QDRANT: "qdrant-client",
-    Database.NEO4J: "neo4j",
-    Database.REDIS: "redis",
-}
 
 
-def test_every_database_names_its_files() -> None:
-    assert set(DATABASE_FILES) == set(Database)
+def database_files(database: Database) -> tuple[str, str]:
+    """The files a database brings - and that a project without it must not get."""
+    return (f"src/sample_project/{database}_db.py", f"tests/test_{database}_db.py")
+
+
+def database_drivers(database: Database) -> set[str]:
+    """What a database adds to [project.dependencies], as package_sets.toml has it."""
+    sets = dependency_catalog().sets
+    return {
+        str(package)
+        for name in DATABASE_SPECS[database].package_sets
+        for package in sets[name].packages.get(Ecosystem.PYTHON, {}).get("runtime", ())
+    }
+
+
+def assert_env_example_offers_the_credentials(
+    tmp_path: Path, compose_text: str
+) -> None:
+    """Every credential compose asks .env for, .env.example offers - and no other."""
+    env_example = (tmp_path / ".devcontainer/.env.example").read_text()
+    offered = set(re.findall(r"^(\w+)=", env_example, re.MULTILINE))
+    required = {
+        name
+        for line in compose_text.splitlines()
+        if not line.lstrip().startswith("#")
+        for name in re.findall(r"\$\{(\w+):\?", line)
+    }
+    # What every project's .env holds, databases or not.
+    common = {"LOG_LEVEL", "LOG_FORMAT", "DATA_PATH_HOST", "DATA_PATH_DOCKER"}
+    assert offered - common - {"GH_TOKEN_SP"} == required - common
+
+
+def assert_ci_tests_against_the_servers(
+    tmp_path: Path, compose: dict[str, Any], servers: list[Database]
+) -> None:
+    """
+    Check that CI's tests talk to the same images, as service containers.
+
+    The images job reads them out of docker-compose.yml, which Dependabot
+    keeps current.
+    """
+    jobs = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())["jobs"]
+    test_job = jobs["test"]
+    assert list(test_job.get("services", {})) == servers
+    assert ("images" in jobs) is bool(servers)
+    assert test_job.get("needs") == (["images"] if servers else None)
+    if not servers:
+        assert "env" not in test_job
+        return
+    for server in servers:
+        spec = server_spec(server)
+        container = test_job["services"][server]
+        assert container["image"] == f"${{{{ needs.images.outputs.{server} }}}}"
+        assert container["ports"] == [f"{spec.port}:{spec.port}"]
+        assert f'--health-cmd "{spec.healthcheck}" ' in container["options"]
+        # The image is set up as in docker-compose.yml, credentials aside.
+        compose_env = compose["services"][server].get("environment", {})
+        assert set(container.get("env", {})) == set(compose_env)
+        output = jobs["images"]["outputs"][server]
+        assert output == f"${{{{ steps.read.outputs.{server} }}}}"
+    (read,) = (s for s in jobs["images"]["steps"] if s.get("id") == "read")
+    assert f"for service in {' '.join(servers)}; do" in read["run"]
+    assert ".devcontainer/docker-compose.yml" in read["run"]
+    # The tests connect as the master service does - to localhost instead of
+    # the service, on the same port.
+    environment = compose["services"]["master"]["environment"]
+    ci_env = test_job["env"]
+    assert set(ci_env) <= set(environment)
+    hosts = [key for key, value in ci_env.items() if value == "localhost"]
+    assert [environment[key] for key in hosts] == servers
+    for key, value in ci_env.items():
+        if isinstance(value, int):
+            assert environment[key] == value
 
 
 @pytest.mark.parametrize("database_types", DATABASE_ANSWERS)
@@ -330,56 +379,43 @@ def test_database_types_decide_the_setup(
 ) -> None:
     result = render(tmp_path, f"database_types={json.dumps(database_types)}")
     assert result.returncode == 0, result.stderr
-    for database, relative_paths in DATABASE_FILES.items():
-        for relative in relative_paths:
+    for database in Database:
+        for relative in database_files(database):
             assert (tmp_path / relative).is_file() is (database in database_types)
     for path in (tmp_path / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
-    servers = [d for d in database_types if d not in EMBEDDED]
+    servers = list(server_databases(database_types))
 
     # SQLite and DuckDB live on the master service; each server is a service of
     # its own, reachable on master's network only, which waits for it to be
     # healthy.
-    compose = yaml.safe_load(
-        (tmp_path / ".devcontainer/docker-compose.yml").read_text()
-    )
-    assert set(compose["services"]) == {"master", *servers}
+    compose_text = (tmp_path / ".devcontainer/docker-compose.yml").read_text()
+    compose = yaml.safe_load(compose_text)
+    assert list(compose["services"]) == ["master", *servers]
     master = compose["services"]["master"]
     environment = master["environment"]
-    assert set(master.get("depends_on", {})) == set(servers)
+    assert list(master.get("depends_on", {})) == servers
     for server in servers:
+        spec = server_spec(server)
         service = compose["services"][server]
         assert service["image"] == docker_image(server, "digest")
         assert "ports" not in service
         assert service["networks"] == master["networks"]
-        assert "healthcheck" in service
+        assert service["security_opt"] == master["security_opt"]
+        assert service["cap_drop"] == master["cap_drop"]
+        assert service["healthcheck"]["test"] == [
+            "CMD-SHELL",
+            spec.healthcheck.replace("$", "$$"),
+        ]
+        assert service["volumes"] == [f"sp-{server}-data:{spec.data_path}"]
         assert master["depends_on"][server] == {"condition": "service_healthy"}
         assert f"sp-{server}-data" in compose["volumes"]
+        # The master service reaches it by service name.
+        assert server.value in environment.values()
+        assert spec.port in environment.values()
     assert ("SQLITE_PATH" in environment) is (Database.SQLITE in database_types)
     assert ("DUCKDB_PATH" in environment) is (Database.DUCKDB in database_types)
-    assert environment.get("PGHOST") == (
-        "postgresql" if Database.POSTGRESQL in database_types else None
-    )
-    assert environment.get("MONGODB_HOST") == (
-        "mongodb" if Database.MONGODB in database_types else None
-    )
-    assert environment.get("QDRANT_HOST") == (
-        "qdrant" if Database.QDRANT in database_types else None
-    )
-    assert environment.get("NEO4J_HOST") == (
-        "neo4j" if Database.NEO4J in database_types else None
-    )
-    assert environment.get("REDIS_HOST") == (
-        "redis" if Database.REDIS in database_types else None
-    )
-    env_example = (tmp_path / ".devcontainer/.env.example").read_text()
-    assert ("\nPOSTGRES_PASSWORD=" in env_example) is (
-        Database.POSTGRESQL in database_types
-    )
-    assert ("\nMONGODB_PASSWORD=" in env_example) is (
-        Database.MONGODB in database_types
-    )
-    assert ("\nNEO4J_PASSWORD=" in env_example) is (Database.NEO4J in database_types)
+    assert_env_example_offers_the_credentials(tmp_path, compose_text)
     dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
     assert ("    sqlite3 \\\n" in dockerfile) is (Database.SQLITE in database_types)
     # The DuckDB shell comes out of its image, pinned like the other stages.
@@ -391,25 +427,11 @@ def test_database_types_decide_the_setup(
 
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     runtime = [r.split(">=")[0] for r in project["project"]["dependencies"]]
-    for database, driver in DRIVERS.items():
-        assert (driver in runtime) is (database in database_types), driver
+    for database in Database:
+        for driver in database_drivers(database):
+            assert (driver in runtime) is (database in database_types), driver
 
-    # CI's tests talk to the same images, as service containers - read out of
-    # docker-compose.yml by the images job, which Dependabot keeps current.
-    jobs = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())["jobs"]
-    test_job = jobs["test"]
-    assert set(test_job.get("services", {})) == set(servers)
-    assert ("images" in jobs) is bool(servers)
-    assert test_job.get("needs") == (["images"] if servers else None)
-    for server in servers:
-        image = test_job["services"][server]["image"]
-        assert image == f"${{{{ needs.images.outputs.{server} }}}}"
-        output = jobs["images"]["outputs"][server]
-        assert output == f"${{{{ steps.read.outputs.{server} }}}}"
-    if servers:
-        (read,) = (s for s in jobs["images"]["steps"] if s.get("id") == "read")
-        assert f"for service in {' '.join(servers)}; do" in read["run"]
-        assert ".devcontainer/docker-compose.yml" in read["run"]
+    assert_ci_tests_against_the_servers(tmp_path, compose, servers)
     dependabot = yaml.safe_load((tmp_path / ".github/dependabot.yml").read_text())
     updates = {update["package-ecosystem"]: update for update in dependabot["updates"]}
     assert ("docker-compose" in updates) is bool(servers)
@@ -418,10 +440,16 @@ def test_database_types_decide_the_setup(
         ignored = [
             rule["dependency-name"] for rule in updates["docker-compose"]["ignore"]
         ]
-        assert sorted(ignored) == sorted(docker_image_name(s) for s in servers)
+        assert ignored == [docker_image_name(s) for s in servers]
+
+    readme = (tmp_path / "README.md").read_text()
+    for database in Database:
+        row = f"`sample_project.{database}_db.connect()`"
+        assert (row in readme) is (database in database_types)
 
     answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
     assert answers["database_types"] == database_types
+    assert "databases" not in answers
     assert not list(tmp_path.rglob("*.jinja"))
 
 
@@ -436,13 +464,7 @@ def test_database_images_follow_the_lock(tmp_path: Path, lock: str) -> None:
     compose = yaml.safe_load(
         (tmp_path / ".devcontainer/docker-compose.yml").read_text()
     )
-    for server in (
-        Database.POSTGRESQL,
-        Database.MONGODB,
-        Database.QDRANT,
-        Database.NEO4J,
-        Database.REDIS,
-    ):
+    for server in server_databases(Database):
         pin = PINS[Datasource.DOCKER][server]
         assert pin.version is not None
         expected = {

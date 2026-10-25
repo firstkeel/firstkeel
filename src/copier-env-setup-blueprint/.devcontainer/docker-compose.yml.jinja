@@ -1,3 +1,12 @@
+{#- How a database's blocks (_partials/databases/) spell a .devcontainer/.env
+    credential: the master service takes the value compose resolved, the
+    database's own service fails fast without it. -#}
+{%- macro env_value(name) -%}
+{{ "${" ~ name ~ "}" }}
+{%- endmacro -%}
+{%- macro required_env_value(name) -%}
+{{ "${" ~ name ~ ":?set it in .devcontainer/.env, see .env.example}" }}
+{%- endmacro -%}
 x-development-build: &development_build
   context: ..
   dockerfile: .devcontainer/Dockerfile
@@ -52,51 +61,10 @@ services:
       # `gh auth login`. Git authenticates separately, through the Dev
       # Containers credential helper.
       GH_TOKEN: ${GH_TOKEN_{{ repo_name | acronym }}:-}
-      {%- if "sqlite" in database_types %}
-      # The SQLite database file (src/{{ package_name }}/sqlite_db.py) - in the
-      # data folder, so it survives rebuilds and stays out of git.
-      SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
-      {%- endif %}
-      {%- if "duckdb" in database_types %}
-      # The DuckDB database file (src/{{ package_name }}/duckdb_db.py) - in the
-      # data folder, so it survives rebuilds and stays out of git.
-      DUCKDB_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.duckdb
-      {%- endif %}
-      {%- if "postgresql" in database_types %}
-      # libpq's own variables, so psycopg and psql connect to the postgresql
-      # service below with no arguments (src/{{ package_name }}/postgresql_db.py).
-      PGHOST: postgresql
-      PGPORT: 5432
-      PGUSER: ${POSTGRES_USER}
-      PGPASSWORD: ${POSTGRES_PASSWORD}
-      PGDATABASE: ${POSTGRES_DB}
-      {%- endif %}
-      {%- if "mongodb" in database_types %}
-      # The mongodb service below (src/{{ package_name }}/mongodb_db.py).
-      MONGODB_HOST: mongodb
-      MONGODB_PORT: 27017
-      MONGODB_USERNAME: ${MONGODB_USERNAME}
-      MONGODB_PASSWORD: ${MONGODB_PASSWORD}
-      {%- endif %}
-      {%- if "qdrant" in database_types %}
-      # The qdrant service below (src/{{ package_name }}/qdrant_db.py) - its
-      # REST port.
-      QDRANT_HOST: qdrant
-      QDRANT_PORT: 6333
-      {%- endif %}
-      {%- if "neo4j" in database_types %}
-      # The neo4j service below (src/{{ package_name }}/neo4j_db.py) - its Bolt
-      # port. The image only lets the password be set: the user is neo4j.
-      NEO4J_HOST: neo4j
-      NEO4J_PORT: 7687
-      NEO4J_USERNAME: neo4j
-      NEO4J_PASSWORD: ${NEO4J_PASSWORD}
-      {%- endif %}
-      {%- if "redis" in database_types %}
-      # The redis service below (src/{{ package_name }}/redis_db.py).
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-      {%- endif %}
+      {%- for database in databases %}
+      {%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
+      {{ db.client_env(database, env_value) | indent(6) }}
+      {%- endfor %}
     {%- if server_databases %}
     # Start once the databases accept connections - see their healthchecks.
     depends_on:
@@ -112,24 +80,26 @@ services:
       - NET_RAW
     networks: *main_network
     command: sleep infinity
-{%- if "postgresql" in database_types %}
+{%- for database in server_databases %}
+{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
+{%- set server = server_spec(database) %}
 
   # No published ports: only the project network reaches it, by service name.
-  # The credentials only take effect when the data volume is first created.
-  postgresql:
-    image: {{ docker_image("postgresql", docker_image_lock) }}
+  {{ database }}:
+    image: {{ docker_image(database, docker_image_lock) }}
+    {%- if db.compose_service is defined %}
+    {{ db.compose_service() | indent(4) }}
+    {%- endif %}
+    {%- if db.server_env is defined %}
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:?set it in .devcontainer/.env, see .env.example}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .devcontainer/.env, see .env.example}
-      POSTGRES_DB: ${POSTGRES_DB:?set it in .devcontainer/.env, see .env.example}
+      {{ db.server_env(required_env_value) | indent(6) }}
+    {%- endif %}
     volumes:
-      # The parent of PGDATA, as the image (18+) expects: the data lives in a
-      # subdirectory per major version, which keeps pg_upgrade possible.
-      - {{ repo_name | acronym | lower }}-postgresql-data:/var/lib/postgresql
+      - {{ repo_name | acronym | lower }}-{{ database }}-data:{{ server.data_path }}
     healthcheck:
       test:
         - CMD-SHELL
-        - pg_isready --username "$${POSTGRES_USER}" --dbname "$${POSTGRES_DB}"
+        - "{{ server.healthcheck | replace('$', '$$') }}"
       interval: 5s
       timeout: 5s
       retries: 5
@@ -139,124 +109,7 @@ services:
     cap_drop:
       - NET_RAW
     networks: *main_network
-{%- endif %}
-{%- if "mongodb" in database_types %}
-
-  # No published ports: only the project network reaches it, by service name.
-  # The root user is only created when the data volume is first created.
-  mongodb:
-    image: {{ docker_image("mongodb", docker_image_lock) }}
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGODB_USERNAME:?set it in .devcontainer/.env, see .env.example}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_PASSWORD:?set it in .devcontainer/.env, see .env.example}
-    volumes:
-      - {{ repo_name | acronym | lower }}-mongodb-data:/data/db
-    healthcheck:
-      # `ping` needs no authentication.
-      test:
-        - CMD
-        - mongosh
-        - --quiet
-        - --eval
-        - "db.runCommand({ ping: 1 }).ok"
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - NET_RAW
-    networks: *main_network
-{%- endif %}
-{%- if "qdrant" in database_types %}
-
-  # No published ports: only the project network reaches it, by service name -
-  # all that guards it, since it runs without an API key (Qdrant's default).
-  qdrant:
-    image: {{ docker_image("qdrant", docker_image_lock) }}
-    environment:
-      # No anonymous usage statistics from a development database.
-      QDRANT__TELEMETRY_DISABLED: "true"
-    volumes:
-      - {{ repo_name | acronym | lower }}-qdrant-data:/qdrant/storage
-    healthcheck:
-      # The image has neither curl nor wget: bash's /dev/tcp checks that the
-      # REST port accepts connections.
-      test:
-        - CMD
-        - bash
-        - -c
-        - ":> /dev/tcp/127.0.0.1/6333"
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - NET_RAW
-    networks: *main_network
-{%- endif %}
-{%- if "neo4j" in database_types %}
-
-  # Community Edition. No published ports: only the project network reaches
-  # it, by service name. The password is only set when the data volume is
-  # first created.
-  neo4j:
-    image: {{ docker_image("neo4j", docker_image_lock) }}
-    environment:
-      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set it in .devcontainer/.env, see .env.example}
-      # dbms.usage_report.enabled - no usage data from a development database.
-      NEO4J_dbms_usage__report_enabled: "false"
-    volumes:
-      - {{ repo_name | acronym | lower }}-neo4j-data:/data
-    healthcheck:
-      # The HTTP port answers once the server has started. The image has wget,
-      # not curl.
-      test:
-        - CMD
-        - wget
-        - --quiet
-        - --output-document=/dev/null
-        - http://127.0.0.1:7474
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - NET_RAW
-    networks: *main_network
-{%- endif %}
-{%- if "redis" in database_types %}
-
-  # No published ports: only the project network reaches it, by service name -
-  # all that guards it, since it runs without a password (the image's default).
-  redis:
-    image: {{ docker_image("redis", docker_image_lock) }}
-    # Redis holds its data in memory. The append-only file writes every change
-    # to the volume within a second - not just the default snapshots, the
-    # latest of which can be an hour old.
-    command: [redis-server, --appendonly, "yes"]
-    volumes:
-      - {{ repo_name | acronym | lower }}-redis-data:/data
-    healthcheck:
-      # PONG only once the data has loaded - before that, PING gets an error.
-      test:
-        - CMD-SHELL
-        - redis-cli ping | grep --quiet PONG
-      interval: 5s
-      timeout: 5s
-      retries: 5
-      start_period: 60s
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - NET_RAW
-    networks: *main_network
-{%- endif %}
+{%- endfor %}
 
 networks:
   <<: *main_network

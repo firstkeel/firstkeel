@@ -70,15 +70,13 @@ updates:
       docker-compose-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # A data volume belongs to its major: a new major has to upgrade the
-      # data first (pg_upgrade, MongoDB's feature compatibility version), so
-      # the major moves by hand. Minors come in as usual - Qdrant only
-      # migrates from the previous minor, so a bump that skips one needs the
-      # minor in between started on the data first. Neo4j's year counts as
-      # its major: a new year may start a series that needs a checkpoint
-      # release first. Redis loads any earlier release's data, but can't go
-      # back, and a major may change defaults.
+      # A data volume belongs to its major: a new major may have to upgrade the
+      # data first, so the major moves by hand. Minors come in as usual.
 {%- for database in server_databases %}
+{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
+{%- if db.upgrade_note is defined %}
+      {{ db.upgrade_note() | indent(6) }}
+{%- endif %}
       - dependency-name: {{ docker_image_name(database) }}
         update-types: [version-update:semver-major]
 {%- endfor %}

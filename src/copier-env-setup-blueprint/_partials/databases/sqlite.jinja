@@ -1,0 +1,12 @@
+{#- SQLite - a file on the master service. Which macro renders what, and
+    where: future_package/databases/catalog.py. -#}
+
+{%- macro client_env(host, credential) -%}
+# The SQLite database file (src/{{ package_name }}/sqlite_db.py) - in the
+# data folder, so it survives rebuilds and stays out of git.
+SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()`, or `sqlite3 "$SQLITE_PATH"` |
+{%- endmacro %}

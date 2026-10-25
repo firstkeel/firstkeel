@@ -8,24 +8,32 @@ import yaml
 from future_package.databases.catalog import (
     SPECS,
     Database,
+    chosen_databases,
     database_package_sets,
     database_type_choices,
     server_databases,
+    server_spec,
 )
 from future_package.dependencies import catalog as dependency_catalog
 from future_package.pins.catalog import Datasource, load_pins
 from future_package.project_types import catalog as project_catalog
+from jinja2 import Environment, FileSystemLoader
+from jinja2.runtime import Macro
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
 # The answers that run as their own docker-compose service, from the
 # [docker] pin of the same key in pins.toml.
-SERVERS = (
-    Database.POSTGRESQL,
-    Database.MONGODB,
-    Database.QDRANT,
-    Database.NEO4J,
-    Database.REDIS,
-)
+SERVERS = tuple(database for database, spec in SPECS.items() if spec.server)
+# The macros a database's partial (_partials/databases/) may define - see
+# future_package/databases/catalog.py - and which of them it must.
+EVERY_DATABASE = {"client_env", "readme_row"}
+SERVER_ONLY = {
+    "server_env",
+    "compose_service",
+    "env_example",
+    "readme_note",
+    "upgrade_note",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -61,7 +69,6 @@ def test_every_database_names_its_package_sets() -> None:
 
 
 def test_every_server_has_an_image() -> None:
-    assert tuple(database for database, spec in SPECS.items() if spec.server) == SERVERS
     images = load_pins()[Datasource.DOCKER]
     assert images["postgresql"].package == "postgres"
     assert images["mongodb"].package == "mongo"
@@ -82,6 +89,57 @@ def test_server_databases_keep_the_catalog_order() -> None:
     assert server_databases(list(reversed(Database))) == SERVERS
 
 
+def test_chosen_databases_keep_the_catalog_order() -> None:
+    assert chosen_databases([]) == ()
+    assert chosen_databases(["redis", "sqlite", "redis"]) == (
+        Database.SQLITE,
+        Database.REDIS,
+    )
+    assert chosen_databases(list(reversed(Database))) == tuple(Database)
+
+
+def test_servers_keep_to_their_own_port_and_volume() -> None:
+    ports = [server_spec(server).port for server in SERVERS]
+    # CI publishes every port on the same runner: none may clash.
+    assert len(set(ports)) == len(ports)
+    for server in SERVERS:
+        spec = server_spec(server)
+        assert spec.data_path.startswith("/")
+        # Both docker-compose.yml and ci.yml put it in double quotes.
+        assert '"' not in spec.healthcheck
+        assert "\\" not in spec.healthcheck
+
+
+def test_server_spec_is_only_for_servers() -> None:
+    with pytest.raises(ValueError, match="'sqlite' is no server"):
+        server_spec("sqlite")
+    with pytest.raises(ValueError, match="unknown database_types answer 'nope'"):
+        server_spec("nope")
+
+
+def partial_macros(database: Database) -> set[str]:
+    environment = Environment(loader=FileSystemLoader(TEMPLATE), autoescape=False)
+    environment.globals["server_spec"] = server_spec
+    module = environment.get_template(f"_partials/databases/{database}.jinja").module
+    return {name for name, value in vars(module).items() if isinstance(value, Macro)}
+
+
+def test_every_database_has_a_partial() -> None:
+    partials = {path.stem for path in (TEMPLATE / "_partials/databases").iterdir()}
+    assert partials == set(Database)
+
+
+@pytest.mark.parametrize("database", list(Database))
+def test_partials_define_the_macros_the_templates_render(database: Database) -> None:
+    macros = partial_macros(database)
+    assert macros >= EVERY_DATABASE
+    if database in SERVERS:
+        assert macros <= EVERY_DATABASE | SERVER_ONLY
+    else:
+        # The templates only render these for a service of its own.
+        assert macros == EVERY_DATABASE
+
+
 def test_package_sets_follow_the_answers() -> None:
     assert database_package_sets([]) == ()
     assert database_package_sets(["sqlite"]) == ()
@@ -91,7 +149,9 @@ def test_package_sets_follow_the_answers() -> None:
     ) == ("mongodb", "qdrant", "duckdb", "redis", "neo4j", "postgresql")
 
 
-@pytest.mark.parametrize("lookup", [database_package_sets, server_databases])
+@pytest.mark.parametrize(
+    "lookup", [database_package_sets, chosen_databases, server_databases]
+)
 def test_unknown_database_is_rejected(
     lookup: Callable[[Iterable[str]], tuple[str, ...]],
 ) -> None:

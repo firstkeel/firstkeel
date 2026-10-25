@@ -2,6 +2,12 @@
 {#- The jobs a feature adds append themselves where they are defined, so
     ci-success needs each of them without a second list to keep in step. -#}
 {%- set gated_jobs = [] -%}
+{#- How a database's blocks (_partials/databases/) spell a .devcontainer/.env
+    credential: throwaway values, at least 8 characters for a password (as
+    Neo4j wants). -#}
+{%- macro ci_credential(name) -%}
+{{ "ci-password" if name.endswith("_PASSWORD") else "ci" }}
+{%- endmacro -%}
 # The lint and test gates of scripts/lint and scripts/test. Separate steps on
 # purpose - per-step names, logs and timings in the Actions UI - so keep the
 # lists in sync.
@@ -118,105 +124,31 @@ jobs:
     # images job), with throwaway CI credentials. zizmor can't trace those
     # outputs back to pinned images, so its unpinned-images audit is waived.
     services:
-{%- if "postgresql" in database_types %}
-      postgresql:
-        image: {% raw %}${{ needs.images.outputs.postgresql }}{% endraw %} # zizmor: ignore[unpinned-images]
+{%- for database in server_databases %}
+{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
+{%- set server = server_spec(database) %}
+      {{ database }}:
+        image: {% raw %}${{ needs.images.outputs.{% endraw %}{{ database }}{% raw %} }}{% endraw %} # zizmor: ignore[unpinned-images]
+{%- if db.server_env is defined %}
         env:
-          POSTGRES_USER: ci
-          POSTGRES_PASSWORD: ci
-          POSTGRES_DB: ci
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
+          {{ db.server_env(ci_credential) | indent(10) }}
 {%- endif %}
-{%- if "mongodb" in database_types %}
-      mongodb:
-        image: {% raw %}${{ needs.images.outputs.mongodb }}{% endraw %} # zizmor: ignore[unpinned-images]
-        env:
-          MONGO_INITDB_ROOT_USERNAME: ci
-          MONGO_INITDB_ROOT_PASSWORD: ci
         ports:
-          - 27017:27017
+          - {{ server.port }}:{{ server.port }}
         options: >-
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-{%- endif %}
-{%- if "qdrant" in database_types %}
-      qdrant:
-        image: {% raw %}${{ needs.images.outputs.qdrant }}{% endraw %} # zizmor: ignore[unpinned-images]
-        env:
-          QDRANT__TELEMETRY_DISABLED: "true"
-        ports:
-          - 6333:6333
-        options: >-
-          --health-cmd "bash -c ':> /dev/tcp/127.0.0.1/6333'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-{%- endif %}
-{%- if "neo4j" in database_types %}
-      neo4j:
-        image: {% raw %}${{ needs.images.outputs.neo4j }}{% endraw %} # zizmor: ignore[unpinned-images]
-        env:
-          # Neo4j wants at least 8 characters.
-          NEO4J_AUTH: neo4j/ci-password
-          NEO4J_dbms_usage__report_enabled: "false"
-        ports:
-          - 7687:7687
-        options: >-
-          --health-cmd "wget --quiet --output-document=/dev/null http://127.0.0.1:7474"
+          --health-cmd "{{ server.healthcheck }}"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
           --health-start-period 60s
-{%- endif %}
-{%- if "redis" in database_types %}
-      redis:
-        image: {% raw %}${{ needs.images.outputs.redis }}{% endraw %} # zizmor: ignore[unpinned-images]
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping | grep --quiet PONG"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-{%- endif %}
+{%- endfor %}
     # Where the tests connect - what docker-compose.yml sets on the master
     # service, pointed at the service containers' published ports.
     env:
-{%- if "postgresql" in database_types %}
-      PGHOST: localhost
-      PGPORT: 5432
-      PGUSER: ci
-      PGPASSWORD: ci
-      PGDATABASE: ci
-{%- endif %}
-{%- if "mongodb" in database_types %}
-      MONGODB_HOST: localhost
-      MONGODB_PORT: 27017
-      MONGODB_USERNAME: ci
-      MONGODB_PASSWORD: ci
-{%- endif %}
-{%- if "qdrant" in database_types %}
-      QDRANT_HOST: localhost
-      QDRANT_PORT: 6333
-{%- endif %}
-{%- if "neo4j" in database_types %}
-      NEO4J_HOST: localhost
-      NEO4J_PORT: 7687
-      NEO4J_USERNAME: neo4j
-      NEO4J_PASSWORD: ci-password
-{%- endif %}
-{%- if "redis" in database_types %}
-      REDIS_HOST: localhost
-      REDIS_PORT: 6379
-{%- endif %}
+{%- for database in server_databases %}
+{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
+      {{ db.client_env("localhost", ci_credential) | indent(6) }}
+{%- endfor %}
 {%- endif %}
     steps:
       - uses: {{ action("checkout") }}

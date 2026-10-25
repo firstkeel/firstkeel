@@ -1,0 +1,32 @@
+{#- Redis - the redis service. Which macro renders what, and where:
+    future_package/databases/catalog.py. -#}
+{%- set server = server_spec("redis") %}
+
+{%- macro client_env(host, credential) -%}
+# Where src/{{ package_name }}/redis_db.py connects.
+REDIS_HOST: {{ host }}
+REDIS_PORT: {{ server.port }}
+{%- endmacro %}
+
+{%- macro compose_service() -%}
+# The network is all that guards it: it runs without a password (the image's
+# default). Redis holds its data in memory. The append-only file writes
+# every change to the volume within a second - not just the default
+# snapshots, the latest of which can be an hour old. The healthcheck only
+# gets PONG once the data has loaded.
+command: [redis-server, --appendonly, "yes"]
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| Redis | The `redis` service, from the official `redis` image | `{{ package_name }}.redis_db.connect()` |
+{%- endmacro %}
+
+{%- macro readme_note() -%}
+Redis runs without a password, its default - the network is all that guards
+it.
+{%- endmacro %}
+
+{%- macro upgrade_note() -%}
+# Redis: loads any earlier release's data, but can't go back, and a major
+# may change defaults.
+{%- endmacro %}
