@@ -1,8 +1,10 @@
 """Render the package template and verify its cross-file contracts."""
 
+import csv
 import json
 import os
 import re
+import shutil
 import subprocess
 import tomllib
 from collections.abc import Callable
@@ -17,6 +19,7 @@ from future_package.databases.catalog import SPECS as DATABASE_SPECS
 from future_package.databases.catalog import (
     Database,
     database_type_choices,
+    example_databases,
     server_databases,
     server_spec,
 )
@@ -461,6 +464,58 @@ def test_database_types_decide_the_setup(
     assert answers["database_types"] == database_types
     assert "databases" not in answers
     assert not list(tmp_path.rglob("*.jinja"))
+
+
+# include_examples is asked only when a chosen database has a starter
+# example: otherwise it stays unrecorded even when passed, and brings nothing.
+@pytest.mark.parametrize(
+    ("database_types", "include", "recorded"),
+    [
+        ([], "true", None),
+        (["sqlite"], "true", None),
+        (["duckdb"], "false", False),
+        (["duckdb"], "true", True),
+        (list(Database), "true", True),
+    ],
+)
+def test_include_examples_follows_the_databases(
+    tmp_path: Path, database_types: list[str], include: str, recorded: bool | None
+) -> None:
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(database_types)}",
+        f"include_examples={include}",
+    )
+    assert result.returncode == 0, result.stderr
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers.get("include_examples") is recorded
+    assert "use_examples" not in answers
+    assert "example_databases" not in answers
+    examples = tmp_path / "src/sample_project/examples"
+    assert examples.is_dir() is bool(recorded)
+    assert (tmp_path / "tests/examples").is_dir() is bool(recorded)
+    readme = (tmp_path / "README.md").read_text()
+    agents = (tmp_path / "AGENTS.md").read_text()
+    assert ("src/sample_project/examples/" in readme) is bool(recorded)
+    assert ("## Starter examples" in agents) is bool(recorded)
+    if not recorded:
+        return
+    # Starter code inside the package, one subpackage per database with an
+    # example - no empty folders for the others.
+    examples_found = sorted(p.name for p in examples.iterdir() if p.is_dir())
+    assert examples_found == list(example_databases(database_types))
+    assert {p.name for p in (examples / "duckdb").iterdir()} == {
+        "__init__.py",
+        "customers.csv",
+        "example.py",
+        "orders.json",
+    }
+    assert (tmp_path / "tests/examples/test_duckdb_example.py").is_file()
+    for path in examples.rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    with (examples / "duckdb/customers.csv").open(newline="") as file:
+        assert list(csv.DictReader(file))
+    assert json.loads((examples / "duckdb/orders.json").read_text())
 
 
 @pytest.mark.parametrize("lock", ["latest", "version", "digest"])
@@ -1017,17 +1072,30 @@ def test_fixed_versions_lock_as_pinned(tmp_path: Path) -> None:
         assert npm_lock["packages"][f"node_modules/{name}"]["version"] == version
 
 
+# What a generated project runs before its tests: it installs from its own
+# lockfile, then lint and the strict type check. (codespell, prettier and
+# zizmor are left to the generated project's CI.)
+STATIC_GATES = (
+    ["uv", "sync", "--locked"],
+    ["uv", "run", "ruff", "check", "."],
+    ["uv", "run", "ruff", "format", "--check", "."],
+    ["uv", "run", "rumdl", "check", "."],
+    ["uv", "run", "tombi", "format", "--check", "."],
+    ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
+    ["uv", "run", "validate-pyproject", "pyproject.toml"],
+    ["uv", "run", "mypy"],
+)
+
+
 @pytest.mark.online
 @pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_generated_project_passes_its_own_gates(
     tmp_path: Path, project_type: str, python_version: str
 ) -> None:
-    # The end-to-end proof for a type: what it generates installs from its
-    # own lockfile and passes its own lint, type-check and 100%-coverage test
-    # gates - on the Python line each answer picks, which uv downloads if
-    # this devcontainer doesn't run it. (codespell, prettier and zizmor are
-    # left to the generated project's CI.)
+    # The end-to-end proof for a type: what it generates passes its own
+    # STATIC_GATES and 100%-coverage tests - on the Python line each answer
+    # picks, which uv downloads if this devcontainer doesn't run it.
     result = render(
         tmp_path,
         f"project_type={project_type}",
@@ -1043,14 +1111,7 @@ def test_generated_project_passes_its_own_gates(
         if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
     }
     for gate in (
-        ["uv", "sync", "--locked"],
-        ["uv", "run", "ruff", "check", "."],
-        ["uv", "run", "ruff", "format", "--check", "."],
-        ["uv", "run", "rumdl", "check", "."],
-        ["uv", "run", "tombi", "format", "--check", "."],
-        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
-        ["uv", "run", "validate-pyproject", "pyproject.toml"],
-        ["uv", "run", "mypy"],
+        *STATIC_GATES,
         ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"],
     ):
         run = subprocess.run(
@@ -1068,7 +1129,10 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
     # run here: the servers' need the database services - the devcontainer's,
     # or CI's service containers - which this devcontainer doesn't run.
     result = render(
-        tmp_path, f"database_types={json.dumps(list(Database))}", tasks=True
+        tmp_path,
+        f"database_types={json.dumps(list(Database))}",
+        "include_examples=true",
+        tasks=True,
     )
     assert result.returncode == 0, result.stderr
     env = {
@@ -1077,14 +1141,7 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
         if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
     }
     for gate in (
-        ["uv", "sync", "--locked"],
-        ["uv", "run", "ruff", "check", "."],
-        ["uv", "run", "ruff", "format", "--check", "."],
-        ["uv", "run", "rumdl", "check", "."],
-        ["uv", "run", "tombi", "format", "--check", "."],
-        ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
-        ["uv", "run", "validate-pyproject", "pyproject.toml"],
-        ["uv", "run", "mypy"],
+        *STATIC_GATES,
         [
             "uv",
             "run",
@@ -1093,8 +1150,43 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
             "no:cacheprovider",
             "tests/test_sqlite_db.py",
             "tests/test_duckdb_db.py",
+            "tests/examples/",
         ],
     ):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+@pytest.mark.online
+def test_examples_pass_every_gate(tmp_path: Path) -> None:
+    # Starter examples live in the package so that every standard applies to
+    # them - 100% coverage included. Their databases are embedded ones, so the
+    # whole suite runs here. Deleting them must leave every gate passing too.
+    with_example = [d for d, spec in DATABASE_SPECS.items() if spec.example]
+    assert all(DATABASE_SPECS[d].server is None for d in with_example)
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(with_example)}",
+        "include_examples=true",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
+    }
+    pytest_gate = ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"]
+    for gate in (*STATIC_GATES, pytest_gate):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+    shutil.rmtree(tmp_path / "src/sample_project/examples")
+    shutil.rmtree(tmp_path / "tests/examples")
+    for gate in (["uv", "run", "mypy"], pytest_gate):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
         )

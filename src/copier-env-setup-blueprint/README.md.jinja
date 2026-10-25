@@ -109,6 +109,11 @@ data volume is first created.
 {{ note }}
 {%- endfor %}
 {%- endif %}
+{%- if use_examples %}
+
+Basic database examples are in `src/{{ package_name }}/examples/<database>/`,
+tested in `tests/examples/`. Once you are done with them, delete both folders.
+{%- endif %}
 {%- endif %}
 
 {% if 'distributable' in features -%}

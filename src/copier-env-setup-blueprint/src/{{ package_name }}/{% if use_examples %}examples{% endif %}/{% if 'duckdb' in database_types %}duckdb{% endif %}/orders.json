@@ -1,0 +1,17 @@
+[
+  {
+    "id": 101,
+    "customer_id": 1,
+    "ordered_at": "2024-04-02T10:15:00Z",
+    "items": [
+      { "sku": "BOOK-001", "quantity": 1, "unit_price": 19.99 },
+      { "sku": "PEN-010", "quantity": 3, "unit_price": 1.5 }
+    ]
+  },
+  {
+    "id": 102,
+    "customer_id": 3,
+    "ordered_at": "2024-04-05T16:40:00Z",
+    "items": [{ "sku": "LAMP-200", "quantity": 1, "unit_price": 34.0 }]
+  }
+]

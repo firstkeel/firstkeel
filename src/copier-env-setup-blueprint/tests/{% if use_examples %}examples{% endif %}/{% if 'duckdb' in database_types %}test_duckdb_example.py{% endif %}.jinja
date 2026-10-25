@@ -1,0 +1,48 @@
+"""Tests for {{ package_name }}.examples.duckdb.example."""
+
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.duckdb_db import connect
+from {{ package_name }}.examples.duckdb.example import (
+    load_sample_data,
+    main,
+    spend_per_customer,
+)
+
+SPEND = [("Grace Hopper", 34.0), ("Ada Lovelace", 24.49)]
+
+
+@pytest.fixture(autouse=True)
+def database_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point DUCKDB_PATH at a fresh file - never the developer's database."""
+    path = tmp_path / "test.duckdb"
+    monkeypatch.setenv("DUCKDB_PATH", str(path))
+    return path
+
+
+def test_load_sample_data_creates_the_tables() -> None:
+    with connect() as connection:
+        load_sample_data(connection)
+        customers = connection.execute("SELECT count(*) FROM customers").fetchone()
+        orders = connection.execute("SELECT count(*) FROM orders").fetchone()
+
+    assert customers == (3,)
+    assert orders == (2,)
+
+
+def test_load_sample_data_can_run_again() -> None:
+    with connect() as connection:
+        load_sample_data(connection)
+        load_sample_data(connection)
+
+        assert spend_per_customer(connection) == SPEND
+
+
+def test_main_keeps_the_tables_in_the_database(database_file: Path) -> None:
+    assert main() == SPEND
+
+    with connect() as connection:
+        assert spend_per_customer(connection) == SPEND
+    assert database_file.is_file()

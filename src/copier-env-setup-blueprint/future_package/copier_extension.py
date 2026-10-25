@@ -9,6 +9,7 @@ from future_package import (
 from future_package.databases.catalog import (
     chosen_databases,
     database_type_choices,
+    example_databases,
     server_databases,
     server_spec,
 )
@@ -61,6 +62,7 @@ class CopierExtension(Extension):
         environment.globals["database_type_choices"] = database_type_choices
         environment.globals["select_databases"] = chosen_databases
         environment.globals["select_server_databases"] = server_databases
+        environment.globals["select_example_databases"] = example_databases
         environment.globals["server_spec"] = server_spec
         environment.globals["dev_coding_harness_choices"] = dev_coding_harness_choices
         environment.globals["harness_specs"] = harness_specs

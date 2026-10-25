@@ -1,9 +1,10 @@
 # The databases a generated project can use - the `database_types` answer,
 # and the one place it is turned into what it means. Everything downstream
 # works off the result:
-#   copier.yml   offers database_type_choices() and computes `databases` and
-#                `server_databases` from chosen_databases() and
-#                server_databases() - both in Database's order.
+#   copier.yml   offers database_type_choices() and computes `databases`,
+#                `server_databases` and `example_databases` from
+#                chosen_databases(), server_databases() and
+#                example_databases() - all in Database's order.
 #   templates    loop over them for every block - a database's own text comes
 #                from its partial, _partials/databases/<name>.jinja, the rest
 #                (the hardening, healthcheck timings, volume names) is written
@@ -38,6 +39,13 @@
 #      `'<name>' in database_types` in their file names.
 #   An embedded one that needs a CLI in the image also gets it in the
 #   Dockerfile, as SQLite and DuckDB do.
+#
+# Adding a database's starter example (the `include_examples` answer):
+#   1. Set `example=True` on its spec below.
+#   2. Add src/<package>/examples/<name>/ - code and any sample data it reads -
+#      and tests/examples/test_<name>_example.py, gated on
+#      `'<name>' in database_types` in their names, inside the `use_examples`
+#      folders. tests/test_databases.py fails if the two disagree.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -80,6 +88,8 @@ class DatabaseSpec:
     # and as a CI service container. None (the default) for a file on the
     # master service.
     server: ServerSpec | None = field(default=None, kw_only=True)
+    # Whether it has a starter example under src/<package>/examples/.
+    example: bool = field(default=False, kw_only=True)
 
 
 SPECS: Mapping[Database, DatabaseSpec] = {
@@ -88,7 +98,7 @@ SPECS: Mapping[Database, DatabaseSpec] = {
         "SQLite (Embedded Relational Database)", package_sets=()
     ),
     Database.DUCKDB: DatabaseSpec(
-        "DuckDB (Analytical OLAP Database)", package_sets=("duckdb",)
+        "DuckDB (Analytical OLAP Database)", package_sets=("duckdb",), example=True
     ),
     Database.POSTGRESQL: DatabaseSpec(
         "PostgreSQL (Relational OLTP Database)",
@@ -199,6 +209,23 @@ def server_databases(database_types: Iterable[str]) -> tuple[Database, ...]:
         database
         for database in chosen_databases(database_types)
         if SPECS[database].server is not None
+    )
+
+
+def example_databases(database_types: Iterable[str]) -> tuple[Database, ...]:
+    """
+    Pick the chosen databases that have a starter example.
+
+    Returns:
+        tuple[Database, ...]: Those databases, in Database's order.
+
+    Raises:
+        ValueError: If one of them is no such database.
+    """
+    return tuple(
+        database
+        for database in chosen_databases(database_types)
+        if SPECS[database].example
     )
 
 
