@@ -14,7 +14,7 @@ check uv run codespell .
 check prettier --check .
 check uv run rumdl check .
 check uv run tombi format --check --offline .
-check uv run tombi lint --error-on-warnings --offline .
+check uv run tombi lint --error-on-warnings .
 check uv run validate-pyproject pyproject.toml
 check uv run zizmor --offline .
 check hadolint .devcontainer/Dockerfile

@@ -1229,8 +1229,22 @@ def test_examples_pass_every_gate(tmp_path: Path) -> None:
         assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
 
 
+@pytest.mark.parametrize(
+    "gate",
+    [
+        ["tombi", "format", "--check", "--offline", "."],
+        # Online: with --offline, every schema missing from tombi's cache is a
+        # warning, so the result would depend on what earlier runs fetched.
+        pytest.param(
+            ["tombi", "lint", "--error-on-warnings", "."], marks=pytest.mark.online
+        ),
+    ],
+    ids=["format", "lint"],
+)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
-def test_long_names_keep_toml_formatted(tmp_path: Path, project_type: str) -> None:
+def test_long_names_keep_toml_formatted(
+    tmp_path: Path, project_type: str, gate: list[str]
+) -> None:
     # The other renders use the short sample names, so a line that only
     # outgrows tombi's line-width with a longer answer would slip past them.
     # GitHub's longest owner and repository names: 39 and 100 characters.
@@ -1241,14 +1255,10 @@ def test_long_names_keep_toml_formatted(tmp_path: Path, project_type: str) -> No
         f"repo_name={'r' * 100}",
     )
     assert result.returncode == 0, result.stderr
-    for gate in (
-        ["tombi", "format", "--check", "--offline", "."],
-        ["tombi", "lint", "--error-on-warnings", "--offline", "."],
-    ):
-        run = subprocess.run(
-            gate, cwd=tmp_path, capture_output=True, text=True, check=False
-        )
-        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+    run = subprocess.run(
+        gate, cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
 
 
 def test_tool_config_is_shared_between_project_types(tmp_path: Path) -> None:
