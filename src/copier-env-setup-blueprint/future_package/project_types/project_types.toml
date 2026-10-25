@@ -15,6 +15,8 @@
 #                    scripts/check_build and CI's build job
 #     cli            a command-line entry point: src/<package>/cli.py - a
 #                    console script when distributable, `python -m` otherwise
+#                    - and src/<package>/__main__.py, so `python -m <package>`
+#                    runs it either way
 #     web-api        a FastAPI app: src/<package>/app.py, the forwarded port,
 #                    the Dockerfile's production `service` stage and CI's
 #                    image job

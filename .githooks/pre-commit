@@ -33,7 +33,11 @@ echo "pre-commit: checking the staged files (fix: scripts/fix, bypass: --no-veri
 check staged '*.py' uv run ruff check --force-exclude
 check staged '*.py' uv run ruff format --check --force-exclude
 check staged '*' uv run codespell
-check staged '*' prettier --check --ignore-unknown
+# Not the template paths with a quoted Jinja string (`{% if 'cli' in ... %}`):
+# prettier can't name them - its glob escaping misses the quotes, so it
+# reports them ignored and fails. scripts/lint's `prettier --check .` walks
+# the tree instead, so it and CI still check them.
+check staged ":!*'*" prettier --check --ignore-unknown
 check staged '*.md' uv run rumdl check
 check staged '*.toml' uv run tombi format --check --offline
 check staged '*.toml' uv run tombi lint --error-on-warnings --offline

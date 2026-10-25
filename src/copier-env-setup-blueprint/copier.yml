@@ -128,12 +128,13 @@ package_name:
     {% endif %}
 
 # Computed: how the `cli` feature's command runs - the console script a
-# distributable package installs, `python -m` for an application.
+# distributable package installs, `python -m` (src/<package>/__main__.py) for
+# an application.
 cli_command:
   type: str
   default: >-
     {{ repo_name if 'distributable' in features
-    else 'python -m ' ~ package_name ~ '.cli' }}
+    else 'python -m ' ~ package_name }}
   when: false
 
 # The choices are the versions in future_package/python/versions.toml, each

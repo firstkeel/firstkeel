@@ -63,7 +63,11 @@ FEATURE_FILES = {
         "scripts/check_build",
         "src/sample_project/py.typed",
     ),
-    Feature.CLI: ("src/sample_project/cli.py", "tests/test_cli.py"),
+    Feature.CLI: (
+        "src/sample_project/__main__.py",
+        "src/sample_project/cli.py",
+        "tests/test_cli.py",
+    ),
     Feature.WEB_API: ("src/sample_project/app.py", "tests/test_app.py"),
 }
 
@@ -118,6 +122,9 @@ def test_rendered_package_contracts(tmp_path: Path, harnesses: list[str]) -> Non
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
     assert project["project"]["name"] == "sample-project"
     assert project["project"]["description"] == 'A "quoted" description'
+    # Derived from git tags at build time - never the placeholder.
+    assert "version" not in project["project"]
+    assert project["project"]["dynamic"] == ["version"]
     assert project["project"]["scripts"] == {
         "sample-project": "custom_package.cli:main"
     }
@@ -232,9 +239,11 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert "build-system" not in project
     assert "scripts" not in project["project"]
     assert "release" not in project["dependency-groups"]
-    # No version stored: the project is never built, Git tags track releases.
-    assert "version" not in project["project"]
-    assert project["project"]["dynamic"] == ["version"]
+    # A static placeholder: the project is never built, Git tags track
+    # releases. Not dynamic - that makes uv run setuptools for the metadata,
+    # which leaves src/*.egg-info behind.
+    assert project["project"]["version"] == "0+placeholder.not.a.python.package"
+    assert "dynamic" not in project["project"]
     assert project["project"]["readme"] == "README.md"
     assert project["project"]["authors"] == [{"name": "sample-owner"}]
     assert project["project"]["urls"] == {
@@ -249,11 +258,12 @@ def test_rendered_application_contracts(tmp_path: Path) -> None:
     assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
     init = (tmp_path / "src/sample_project/__init__.py").read_text()
     assert "importlib.metadata" not in init
-    # Nothing installs an application, so its CLI runs as a module.
+    # Nothing installs an application, so its CLI runs as a module - the
+    # package itself, through __main__.py.
     readme = (tmp_path / "README.md").read_text()
-    assert "`uv run python -m sample_project.cli greet Ada`" in readme
+    assert "`uv run python -m sample_project greet Ada`" in readme
     cli = (tmp_path / "src/sample_project/cli.py").read_text()
-    assert "run it with `python -m sample_project.cli`" in cli
+    assert "run it with `python -m sample_project`" in cli
     for path in (tmp_path / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
     assert not (tmp_path / "_partials").exists()
@@ -1047,6 +1057,8 @@ def test_generated_project_passes_its_own_gates(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
         )
         assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+    # uv reads the metadata without leaving build debris in the working tree.
+    assert not list(tmp_path.glob("src/*.egg-info"))
 
 
 @pytest.mark.online
