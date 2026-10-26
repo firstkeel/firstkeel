@@ -55,6 +55,8 @@ services:
       PYTHONDONTWRITEBYTECODE: 1
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-text}
+      # Empty when .env leaves it unset - scripts/test then uses its default.
+      MAX_TEST_WORKERS: ${MAX_TEST_WORKERS:-}
       DATA_PATH: ${DATA_PATH_DOCKER}
       # gh's token: its own login lives in /root/.config, which no volume
       # persists, so it wouldn't survive a rebuild. Empty falls back to

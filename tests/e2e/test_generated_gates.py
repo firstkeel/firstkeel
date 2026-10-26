@@ -28,7 +28,8 @@ STATIC_GATES = (
     ["uv", "run", "validate-pyproject", "pyproject.toml"],
     ["uv", "run", "mypy"],
 )
-PYTEST_GATE = ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"]
+# What the project's CI runs - in parallel, its default number of workers.
+PYTEST_GATE = ["scripts/test", "--online"]
 
 
 def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:

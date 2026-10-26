@@ -2,6 +2,7 @@
 
 import json
 import os
+import subprocess
 import tomllib
 from datetime import UTC, datetime
 
@@ -239,6 +240,53 @@ def test_tool_config_is_shared_between_project_types(rendered: Rendered) -> None
         tool.pop("hatch", None)  # a distributable package's build config
         tools.append(tool)
     assert all(tool == tools[0] for tool in tools)
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_tests_run_in_parallel(rendered: Rendered, project_type: str) -> None:
+    # scripts/test runs the suite on pytest-xdist, which every type installs,
+    # with at most MAX_TEST_WORKERS workers - CI runs scripts/test itself, so
+    # the one default and its check live there.
+    project_dir = rendered(f"project_type={project_type}")
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    xdist = f"pytest-xdist>={PINNED_VERSIONS['python']['pytest-xdist']}"
+    assert xdist in project["dependency-groups"]["dev"]
+    script = (project_dir / "scripts/test").read_text()
+    runs = [line for line in script.splitlines() if "uv run pytest" in line]
+    assert len(runs) == 2
+    parallel = 'uv run pytest --cov -n auto --maxprocesses="$workers"'
+    assert all(parallel in run for run in runs), runs
+    ci = (project_dir / ".github/workflows/ci.yml").read_text()
+    steps = yaml.safe_load(ci)["jobs"]["test"]["steps"]
+    (pytest_step,) = (step for step in steps if step.get("name") == "pytest")
+    assert pytest_step["run"] == "scripts/test --online"
+    assert pytest_step["env"] == {"MAX_TEST_WORKERS": "${{ vars.MAX_TEST_WORKERS }}"}
+    # The devcontainer passes .env's value on - empty when it's unset.
+    compose = (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    environment = yaml.safe_load(compose)["services"]["master"]["environment"]
+    assert environment["MAX_TEST_WORKERS"] == "${MAX_TEST_WORKERS:-}"
+    env_example = (project_dir / ".devcontainer/.env.example").read_text()
+    assert '\n# MAX_TEST_WORKERS="8"\n' in env_example
+
+
+@pytest.mark.parametrize("workers", ["abc", "0", "04", "-1", "2.5"])
+def test_invalid_max_test_workers_fail_loudly(rendered: Rendered, workers: str) -> None:
+    # Checked before pytest starts, so the error names the setting and its
+    # fix rather than an option pytest-xdist rejects.
+    project_dir = rendered()
+    result = subprocess.run(
+        ["scripts/test"],
+        cwd=project_dir,
+        env={**os.environ, "MAX_TEST_WORKERS": workers},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert result.stderr == (
+        "test: MAX_TEST_WORKERS must be a whole number from 1 up, "
+        f"not '{workers}' - fix it, or unset it for the default of 4.\n"
+    )
 
 
 def test_default_import_name_follows_repository(rendered: Rendered) -> None:

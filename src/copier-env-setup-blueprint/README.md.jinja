@@ -58,7 +58,7 @@ Replace the starter greeting and validation examples and their tests as your
 {% endif -%}
 | `scripts/lint` | Check Python, typing, spelling, formatting, workflows and the Dockerfile |
 | `scripts/fix` | Apply automatic fixes |
-| `scripts/test` | Run tests except those marked `online`, with 100% coverage required |
+| `scripts/test` | Run tests except those marked `online`, in parallel (at most `MAX_TEST_WORKERS` workers), with 100% coverage required |
 | `scripts/test --online` | Run the full suite, including tests marked `online` |
 | `scripts/audit` | Audit dependencies and workflows with network access |
 {%- if 'distributable' in features %}
