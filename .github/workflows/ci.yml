@@ -59,8 +59,11 @@ jobs:
         run: uv run ruff check .
       - name: ruff format
         run: uv run ruff format --check .
-      - name: codespell
-        run: uv run codespell .
+      - name: typos
+        run: uv run typos .
+      # typos skips any file named pyproject.toml - see scripts/lib.sh.
+      - name: typos (pyproject.toml)
+        run: uv run typos - < pyproject.toml
       - name: prettier
         run: npx prettier --check .
       - name: rumdl

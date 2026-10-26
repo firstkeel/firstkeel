@@ -37,7 +37,6 @@ dev = [
   { include-group = "lint" },
 ]
 lint = [
-  "codespell>=2.4.3",
   "djlint>=1.43.1",
   # packaging lets validate-pyproject (below) check versions, requirements and
   # license expressions
@@ -49,17 +48,13 @@ lint = [
   "rumdl>=0.3.0",
   # tombi formats and lints the TOML files
   "tombi>=1.9.0",
+  "typos>=1.51.1",
   # validate-pyproject checks pyproject.toml against the packaging standards
   # (PEP 621 and friends)
   "validate-pyproject>=0.27",
   # zizmor lints the GitHub Actions, Dependabot and pre-commit configs for security footguns
   "zizmor>=1.31.1",
 ]
-
-[tool.codespell]
-# Run as plain `codespell .`. It doesn't read .gitignore, so caches, lockfiles
-# (hashes trip it) and hands-on render output (**_template_output) go here.
-skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data,./src/*_template_output"
 
 [tool.coverage.run]
 # The package name, not a path, so it resolves from any cwd. Measured by the
@@ -193,3 +188,11 @@ toml-version = "v1.0.0"
 
 [tool.tombi.format.rules]
 line-width = 88  # same as ruff
+
+[tool.typos.files]
+# typos skips what .gitignore lists - inside a git repository only, so
+# scripts/lint refuses to run outside one - plus lockfiles and any file named
+# pyproject.toml (built in; scripts/lint feeds this one in on stdin). Hidden
+# files are checked too (.github, .devcontainer, ...), all but git's own.
+extend-exclude = [".git"]
+ignore-hidden = false

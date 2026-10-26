@@ -130,9 +130,6 @@ def test_web_automation_decides_the_setup(
         {crawlee_requirement} if crawlee_requirement else set()
     )
     assert ("playwright" in runtime) is playwright
-    skip = project["tool"]["codespell"]["skip"].split(",")
-    assert ("./storage" in skip) is crawlee
-    assert ("./.playwright-cli" in skip) is agents
     package = json.loads((project_dir / "package.json").read_text())
     assert "@playwright/cli" not in package["devDependencies"]
     # The agents' manifest, when a harness renders one.

@@ -92,16 +92,6 @@ requires = [
 build-backend = "hatchling.build"
 {%- endif %}
 
-[tool.codespell]
-{%- if web_automation %}
-# Run as plain `codespell .`. It doesn't read .gitignore, so caches, lockfiles
-# (hashes trip it) and what crawls and agents' browsers write are listed here.
-{%- else %}
-# Run as plain `codespell .`. It doesn't read .gitignore, so caches and
-# lockfiles (hashes trip it) are listed here.
-{%- endif %}
-skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json{{ ',./.devcontainer/agents/package-lock.json' if dev_coding_harnesses }},./shared_folder/data{{ ',./storage' if 'crawlee' in web_automation }}{{ ',./.playwright-cli' if use_agent_browser }}"
-
 [tool.coverage.run]
 # The package name, not a path, so it resolves from any cwd.
 source = [
@@ -243,3 +233,11 @@ toml-version = "v1.0.0"
 
 [tool.tombi.format.rules]
 line-width = 88  # same as ruff
+
+[tool.typos.files]
+# typos skips what .gitignore lists - inside a git repository only, so
+# scripts/lint refuses to run outside one - plus lockfiles and any file named
+# pyproject.toml (built in; scripts/lint feeds this one in on stdin). Hidden
+# files are checked too (.github, .devcontainer, ...), all but git's own.
+extend-exclude = [".git"]
+ignore-hidden = false
