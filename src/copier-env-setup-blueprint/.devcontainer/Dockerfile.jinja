@@ -182,10 +182,10 @@ COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 COPY --from=duckdb /duckdb /usr/local/bin/duckdb
 {%- endif %}
 
-# npm-based lint/format tools and coding-agent CLIs at the exact versions in
-# package-lock.json - to a fixed prefix rather than /workspace, which the
-# devcontainer hides behind a bind mount. .npmrc along with them, so its
-# strict-allow-scripts applies here too.
+# npm-based lint/format tools at the exact versions in package-lock.json - to
+# a fixed prefix rather than /workspace, which the devcontainer hides behind a
+# bind mount. .npmrc along with them, so its strict-allow-scripts applies
+# here too.
 COPY package.json package-lock.json .npmrc /opt/npm-tools/
 # npm's cache is a BuildKit cache mount too, like uv's above.
 RUN --mount=type=cache,target=/root/.npm \
@@ -193,13 +193,25 @@ RUN --mount=type=cache,target=/root/.npm \
 ENV PATH="/opt/npm-tools/node_modules/.bin:${PATH}"
 # Let Node-based config files resolve packages from the baked-in prefix.
 ENV NODE_PATH=/opt/npm-tools/node_modules
+{%- if dev_coding_harnesses %}
+
+# The coding-agent CLIs, from a manifest of their own (.devcontainer/agents/)
+# that only this image installs - CI's `npm ci` of the lint tools never runs
+# their install scripts. A prefix of their own too, with that directory's
+# .npmrc.
+COPY .devcontainer/agents/package.json .devcontainer/agents/package-lock.json \
+     .devcontainer/agents/.npmrc /opt/agent-tools/
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --prefix /opt/agent-tools --no-audit --no-fund
+ENV PATH="/opt/agent-tools/node_modules/.bin:${PATH}"
+{%- endif %}
 {%- if use_agent_browser %}
 
 # The coding agents' browser: @playwright/cli brings its own Playwright build,
 # so it gets the headless shell that build names - next to the Python one,
 # with the same system libraries. .playwright/cli.config.json picks it over
-# Google Chrome. NO_UPDATE_NOTIFIER: package-lock.json moves its version,
-# not a prompt to install the newest one globally.
+# Google Chrome. NO_UPDATE_NOTIFIER: .devcontainer/agents/package-lock.json
+# moves its version, not a prompt to install the newest one globally.
 ENV NO_UPDATE_NOTIFIER=1
 RUN playwright-cli install-browser --only-shell chromium
 {%- endif %}

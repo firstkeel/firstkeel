@@ -26,6 +26,10 @@ _tasks:
     done
   - uv lock
   - npm install --package-lock-only --no-audit --no-fund
+  # The coding-agent CLIs' own manifest, when there is a harness to have one.
+  - >-
+    [ ! -e .devcontainer/agents/package.json ] ||
+    npm install --prefix .devcontainer/agents --package-lock-only --no-audit --no-fund
 
 project_name:
   type: str
@@ -163,7 +167,7 @@ dev_coding_harnesses:
   default: "[claude_code, openai_codex]"
 
 # The choices are the databases in future_package/databases/catalog.py; none
-# is a valid answer. SQLite and DuckDB are files on the master service, the
+# is a valid answer. SQLite and DuckDB are files on the workspace service, the
 # servers run as services of their own in docker-compose.yml.
 database_types:
   type: str
@@ -289,7 +293,7 @@ github_action_lock:
   type: str
   help: >-
     How should the GitHub workflows lock the actions they use
-    (checkout, setup-python, ...)?
+    (checkout, setup-uv, ...)?
   choices:
     "Lock version and SHA - exact commit (actions/checkout@<sha> # v7.0.1)": sha
     "Lock version - pin the release tag (actions/checkout@v7.0.1)": version

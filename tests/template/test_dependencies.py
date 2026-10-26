@@ -33,8 +33,10 @@ def test_package_set_selects_the_packages(
 
 def test_fixed_pins_the_pinned_versions(rendered: Rendered) -> None:
     # No network: the versions come from the snapshot shipped with the template.
-    # Every harness and web tool too, so every npm pin is rendered.
+    # Every harness and web tool too, so every npm pin is rendered - and a
+    # package, so the build system's are.
     project_dir = rendered(
+        "project_type=python-package",
         "package_set=all",
         "version_constraint=fixed",
         f"dev_coding_harnesses={json.dumps(list(Harness))}",
@@ -43,8 +45,14 @@ def test_fixed_pins_the_pinned_versions(rendered: Rendered) -> None:
     pyproject = (project_dir / "pyproject.toml").read_text()
     project = tomllib.loads(pyproject)
     package = json.loads((project_dir / "package.json").read_text())
-    for requirement in python_requirements(project):
+    agents = json.loads((project_dir / ".devcontainer/agents/package.json").read_text())
+    build = project["build-system"]["requires"]
+    for requirement in [*python_requirements(project), *build]:
         name, version = requirement.split("==")
         assert PINNED_VERSIONS["python"][name.split("[")[0]] == version, requirement
-    assert package["devDependencies"] == PINNED_VERSIONS["npm"]
+    # The lint tools and the agent CLIs between them render every npm pin.
+    assert {
+        **package["devDependencies"],
+        **agents["devDependencies"],
+    } == PINNED_VERSIONS["npm"]
     assert "these pin exact versions." in pyproject

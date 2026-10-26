@@ -1,6 +1,6 @@
 #!/bin/sh
 # Blocks a commit unless the staged files pass the fast, file-by-file part of
-# scripts/lint: ruff, codespell, prettier, rumdl, tombi, validate-pyproject,
+# scripts/lint: ruff, typos, prettier, rumdl, tombi, validate-pyproject,
 # hadolint.
 # The whole-project checks (mypy, zizmor) and the tests are left to the
 # pre-push hook and CI, so committing stays quick.
@@ -18,7 +18,7 @@ require_hadolint
 # `staged <pathspec> <cmd...>` runs cmd with the staged (added, copied,
 # modified or renamed) files matching pathspec appended, or not at all if
 # none match. NUL-separated, as template paths contain spaces. The ./ prefix
-# lets codespell's ./-anchored skip list match the named files.
+# keeps a path that starts with a dash from reading as an option.
 staged() {
   pathspec="$1"
   shift
@@ -34,12 +34,15 @@ echo "pre-commit: checking the staged files (fix: scripts/fix, bypass: --no-veri
 # --force-exclude: ruff skips its configured excludes even for named files.
 check staged '*.py' uv run ruff check --force-exclude
 check staged '*.py' uv run ruff format --check --force-exclude
-check staged '*' uv run codespell
+check staged '*' uv run typos
 check staged '*' prettier --check --ignore-unknown
 check staged '*.md' uv run rumdl check
 check staged '*.toml' uv run tombi format --check --offline
 check staged '*.toml' uv run tombi lint --error-on-warnings
 check staged pyproject.toml uv run validate-pyproject
+# typos skips pyproject.toml when walking or named (see scripts/lib.sh).
+git diff --cached --quiet --diff-filter=ACMR -- pyproject.toml ||
+  check typos_pyproject
 check staged '*Dockerfile' hadolint
 
 summary

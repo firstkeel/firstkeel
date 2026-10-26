@@ -41,6 +41,37 @@ def test_rendered_workflows_pass_zizmor(
 
 
 @pytest.mark.parametrize(("database_types", "web_automation"), OPTIONAL_ANSWERS)
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_rendered_project_passes_typos(
+    rendered: Rendered,
+    project_type: str,
+    database_types: list[str],
+    web_automation: list[str],
+) -> None:
+    # The generated project's own spelling gate, with its own [tool.typos],
+    # over what the answers render - Jinja-filled text the template's source
+    # check never sees. pyproject.toml goes in on stdin, as scripts/lint feeds
+    # it: typos skips any file of that name. No git repository here, so
+    # .gitignore goes unread - harmless, a render has no caches to skip.
+    project_dir = rendered(
+        f"project_type={project_type}",
+        f"database_types={json.dumps(database_types)}",
+        f"web_automation={json.dumps(web_automation)}",
+    )
+    pyproject = (project_dir / "pyproject.toml").read_text()
+    for args, stdin in (([], None), (["-"], pyproject)):
+        typos = subprocess.run(
+            ["typos", "--format", "brief", *args],
+            cwd=project_dir,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert typos.returncode == 0, typos.stdout + typos.stderr
+
+
+@pytest.mark.parametrize(("database_types", "web_automation"), OPTIONAL_ANSWERS)
 @pytest.mark.parametrize("lock", IMAGE_LOCKS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_rendered_dockerfile_passes_hadolint(

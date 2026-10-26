@@ -16,8 +16,9 @@ from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render
 pytestmark = pytest.mark.online
 
 # What a generated project runs before its tests: it installs from its own
-# lockfile, then lint and the strict type check. (codespell, prettier and
-# zizmor are left to the generated project's CI.)
+# lockfile, then lint and the strict type check. (prettier is left to the
+# generated project's CI; typos and zizmor run on the renders in
+# tests/template/test_linters.py.)
 STATIC_GATES = (
     ["uv", "sync", "--locked"],
     ["uv", "run", "ruff", "check", "."],

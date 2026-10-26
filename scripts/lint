@@ -7,10 +7,12 @@
 
 require_npm_tools
 require_hadolint
+require_git_work_tree
 
 check uv run ruff check .
 check uv run ruff format --check .
-check uv run codespell .
+check uv run typos .
+check typos_pyproject
 check prettier --check .
 check uv run rumdl check .
 check uv run tombi format --check --offline .

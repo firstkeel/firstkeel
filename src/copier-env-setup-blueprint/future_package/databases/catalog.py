@@ -15,7 +15,7 @@
 #
 # A database's partial defines these macros, all imported `with context`:
 #   client_env(host, credential)   Every database. Where and as whom its
-#                driver connects: the master service's environment, and for a
+#                driver connects: the workspace service's environment, and for a
 #                server CI's test job too - `host` is where the server is
 #                reached, `credential(name)` spells a .devcontainer/.env
 #                variable the way that file needs it.
@@ -86,7 +86,7 @@ class DatabaseSpec:
     package_sets: tuple[str, ...]
     # How it runs as its own service - in .devcontainer/docker-compose.yml
     # and as a CI service container. None (the default) for a file on the
-    # master service.
+    # workspace service.
     server: ServerSpec | None = field(default=None, kw_only=True)
     # Whether it has a starter example under src/<package>/examples/.
     example: bool = field(default=False, kw_only=True)

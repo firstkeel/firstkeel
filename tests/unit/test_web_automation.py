@@ -201,9 +201,10 @@ def test_project_dependencies_add_the_tools(
     assert names(with_tools, "python", "runtime") - names(
         plain, "python", "runtime"
     ) == (runtime)
-    assert names(with_tools, "npm", "dev") - names(plain, "npm", "dev") == npm
+    assert names(with_tools, "npm", "agents") - names(plain, "npm", "agents") == npm
+    assert with_tools["npm"]["dev"] == plain["npm"]["dev"]
     # The tools are runtime packages only - no Python tooling comes with them.
-    for group in ("lint", "release", "dev"):
+    for group in ("build", "lint", "release", "dev"):
         assert with_tools["python"][group] == plain["python"][group]
 
 

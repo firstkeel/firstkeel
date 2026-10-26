@@ -55,6 +55,14 @@ def test_tasks_generate_matching_lockfiles(
     assert npm_lock["name"] == npm_lock["packages"][""]["name"] == package["name"]
     assert npm_lock["packages"][""]["devDependencies"] == package["devDependencies"]
     assert ("node_modules/is-odd" in npm_lock["packages"]) is (package_set == "all")
+    # The default harnesses' CLIs lock in a manifest of their own - never in
+    # the lint tools' lockfile, which CI installs.
+    agents_dir = tmp_path / ".devcontainer/agents"
+    agents = json.loads((agents_dir / "package.json").read_text())
+    agents_lock = json.loads((agents_dir / "package-lock.json").read_text())
+    assert agents_lock["packages"][""]["devDependencies"] == agents["devDependencies"]
+    assert "node_modules/@anthropic-ai/claude-code" in agents_lock["packages"]
+    assert "node_modules/@anthropic-ai/claude-code" not in npm_lock["packages"]
 
 
 def test_fixed_versions_lock_as_pinned(tmp_path: Path) -> None:
@@ -75,7 +83,8 @@ def test_fixed_versions_lock_as_pinned(tmp_path: Path) -> None:
     for requirement in python_requirements(project):
         name, version = requirement.split("==")
         assert locked[name.split("[")[0]] == version, requirement
-    package = json.loads((tmp_path / "package.json").read_text())
-    npm_lock = json.loads((tmp_path / "package-lock.json").read_text())
-    for name, version in package["devDependencies"].items():
-        assert npm_lock["packages"][f"node_modules/{name}"]["version"] == version
+    for manifest_dir in (tmp_path, tmp_path / ".devcontainer/agents"):
+        package = json.loads((manifest_dir / "package.json").read_text())
+        npm_lock = json.loads((manifest_dir / "package-lock.json").read_text())
+        for name, version in package["devDependencies"].items():
+            assert npm_lock["packages"][f"node_modules/{name}"]["version"] == version

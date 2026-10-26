@@ -1,5 +1,5 @@
 {#- How a database's blocks (_partials/databases/) spell a .devcontainer/.env
-    credential: the master service takes the value compose resolved, the
+    credential: the workspace service takes the value compose resolved, the
     database's own service fails fast without it. -#}
 {%- macro env_value(name) -%}
 {{ "${" ~ name ~ "}" }}
@@ -15,7 +15,7 @@ x-main-network: &main_network
   {{ repo_name | acronym | lower }}-network:
 
 services:
-  master:
+  workspace:
     build:
       # Build from the repo root so the lockfiles are available, and stop at
       # the dev stage.
@@ -63,6 +63,9 @@ services:
       # `gh auth login`. Git authenticates separately, through the Dev
       # Containers credential helper.
       GH_TOKEN: ${GH_TOKEN_{{ repo_name | acronym }}:-}
+      # coverage.py's data file (`scripts/test`) - at the container root, so it
+      # doesn't land in /workspace and sync back to the host.
+      COVERAGE_FILE: /.coverage
       {%- for database in databases %}
       {%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
       {{ db.client_env(database, env_value) | indent(6) }}

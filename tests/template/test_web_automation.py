@@ -58,12 +58,12 @@ def test_web_automation_decides_the_setup(
         "DATA_PATH_DOCKER",
         "GH_TOKEN_SP",
     }
-    # Both run on the master service - no service of their own.
+    # Both run on the workspace service - no service of their own.
     compose = yaml.safe_load(
         (project_dir / ".devcontainer/docker-compose.yml").read_text()
     )
-    assert list(compose["services"]) == ["master"]
-    environment = compose["services"]["master"]["environment"]
+    assert list(compose["services"]) == ["workspace"]
+    environment = compose["services"]["workspace"]["environment"]
     assert environment.get("CRAWLEE_STORAGE_DIR") == (
         "${DATA_PATH_DOCKER}/crawlee" if crawlee else None
     )
@@ -130,11 +130,15 @@ def test_web_automation_decides_the_setup(
         {crawlee_requirement} if crawlee_requirement else set()
     )
     assert ("playwright" in runtime) is playwright
-    skip = project["tool"]["codespell"]["skip"].split(",")
-    assert ("./storage" in skip) is crawlee
-    assert ("./.playwright-cli" in skip) is agents
     package = json.loads((project_dir / "package.json").read_text())
-    assert ("@playwright/cli" in package["devDependencies"]) is agents
+    assert "@playwright/cli" not in package["devDependencies"]
+    # The agents' manifest, when a harness renders one.
+    agents_clis = {
+        name
+        for manifest in (project_dir / ".devcontainer/agents").glob("package.json")
+        for name in json.loads(manifest.read_text())["devDependencies"]
+    }
+    assert ("@playwright/cli" in agents_clis) is agents
     gitignore = (project_dir / ".gitignore").read_text().splitlines()
     assert ("storage/" in gitignore) is crawlee
     assert (".playwright-cli/" in gitignore) is agents

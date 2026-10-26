@@ -1,8 +1,8 @@
 {%- from "_partials/github_actions.yml.jinja" import action with context -%}
 # Re-runs the network security audits weekly: advisories are published on
 # their own clock, so a repo with no pushes would otherwise never learn of a
-# known vulnerability in a pinned dependency. Same audits as scripts/audit -
-# keep the lists in sync.
+# known vulnerability in a pinned dependency. Runs scripts/audit itself, so
+# it audits exactly what a local run does.
 #
 # GitHub disables scheduled workflows in public repos after 60 days without
 # activity; if that happens, re-enable it in the Actions tab.
@@ -37,9 +37,7 @@ jobs:
         with:
           # don't leave the workflow token in .git/config for later steps
           persist-credentials: false
-      - uses: {{ action("setup-python") }}
-        with:
-          python-version-file: pyproject.toml
+      # No setup-python: uv installs the Python requires-python asks for.
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true
@@ -47,21 +45,13 @@ jobs:
       - name: Install audit tools
         run: uv sync --locked --only-group lint
       # engines.node in package.json pins the npm doing the auditing. No
-      # `npm ci`: npm audit reads package-lock.json, node_modules not needed.
+      # `npm ci`: npm audit reads the lockfiles, node_modules not needed.
       - uses: {{ action("setup-node") }}
         with:
           node-version-file: package.json
-      - name: npm audit
-        run: npm audit --audit-level=high
-      # Same uv export flattening as scripts/audit.
-      - name: pip-audit
-        run: |
-          uv export --format requirements-txt --all-groups --no-emit-project \
-            --output-file "$RUNNER_TEMP/requirements.txt"
-          uv run pip-audit --disable-pip -r "$RUNNER_TEMP/requirements.txt"
       # zizmor's online audits go beyond the offline run in scripts/lint.
       # GH_TOKEN only enables those extra audits - read-only is plenty.
-      - name: zizmor
-        run: uv run zizmor .
+      - name: scripts/audit
+        run: scripts/audit
         env:
           GH_TOKEN: {% raw %}${{ secrets.GITHUB_TOKEN }}{% endraw %}

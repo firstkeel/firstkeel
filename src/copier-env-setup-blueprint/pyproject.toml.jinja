@@ -85,19 +85,12 @@ Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"
 {%- if 'distributable' in features %}
 
 [build-system]
-requires = ["hatch-vcs", "hatchling"]
+# Not in uv.lock: every build fetches the backend afresh, within these.
+requires = [
+{{ requirement_lines("build") -}}
+]
 build-backend = "hatchling.build"
 {%- endif %}
-
-[tool.codespell]
-{%- if web_automation %}
-# Run as plain `codespell .`. It doesn't read .gitignore, so caches, lockfiles
-# (hashes trip it) and what crawls and agents' browsers write are listed here.
-{%- else %}
-# Run as plain `codespell .`. It doesn't read .gitignore, so caches and
-# lockfiles (hashes trip it) are listed here.
-{%- endif %}
-skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data{{ ',./storage' if 'crawlee' in web_automation }}{{ ',./.playwright-cli' if use_agent_browser }}"
 
 [tool.coverage.run]
 # The package name, not a path, so it resolves from any cwd.
@@ -108,6 +101,10 @@ branch = true
 
 [tool.coverage.report]
 show_missing = true
+# A module's `if __name__ == "__main__":` block runs only under `python -m`;
+# the tests call the main() it runs directly. __main__.py files have no such
+# guard (they only ever run as `python -m`), so they stay measured.
+exclude_also = ['if __name__ == "__main__":']
 # Every function has a test; lower the percentage here if that ever changes.
 fail_under = 100
 {%- if 'distributable' in features %}
@@ -142,14 +139,9 @@ include = [
 files = ["src", "tests"]
 mypy_path = "src"  # so `{{ package_name }}.*` imports resolve without PYTHONPATH (CI)
 strict = true
+# The tests are held to strict too: a typed test catches a fixture or helper
+# used wrong before it runs.
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
-
-[[tool.mypy.overrides]]
-# be more lenient on tests so that test code stays cheap to write
-module = "tests.*"
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_calls = false
 
 [tool.pytest]
 # A warning fails the test that raised it. Silence a known, harmless one with
@@ -241,3 +233,11 @@ toml-version = "v1.0.0"
 
 [tool.tombi.format.rules]
 line-width = 88  # same as ruff
+
+[tool.typos.files]
+# typos skips what .gitignore lists - inside a git repository only, so
+# scripts/lint refuses to run outside one - plus lockfiles and any file named
+# pyproject.toml (built in; scripts/lint feeds this one in on stdin). Hidden
+# files are checked too (.github, .devcontainer, ...), all but git's own.
+extend-exclude = [".git"]
+ignore-hidden = false

@@ -68,6 +68,10 @@ Replace the starter greeting and validation examples and their tests as your
 
 Don't forget to run `uv lock` and/or `npm install --package-lock-only` after modifying
 dependency configuration files to keep the lockfiles up to date.
+{%- if dev_coding_harnesses %} The coding-agent
+CLIs have a manifest of their own, which only the devcontainer image installs:
+`npm install --prefix .devcontainer/agents --package-lock-only` locks it.
+{%- endif %}
 
 The devcontainer runs as root, on purpose: the bind-mounted workspace, the
 named volumes and the tools baked into the image need no user mapping or

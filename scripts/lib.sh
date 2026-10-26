@@ -44,6 +44,24 @@ require_hadolint() {
   fi
 }
 
+# typos honours .gitignore only inside a git repository: outside one it would
+# check .venv, node_modules and every cache. Only lint needs it - the git
+# hooks always run inside one.
+require_git_work_tree() {
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "$script_name: not in a git repository - typos reads .gitignore" \
+      "only inside one. Run 'git init' first." >&2
+    exit 1
+  fi
+}
+
+# typos never checks a file named pyproject.toml, even one named outright: it
+# takes it for a config file of its own. On stdin it is checked like any
+# other file - a finding shows as `-:line:column`.
+typos_pyproject() {
+  uv run typos - <pyproject.toml
+}
+
 failures=""
 
 check() {

@@ -1,26 +1,7 @@
-{
-  "name": "{{ repo_name }}-tools",
-  "private": true,
-  "description": "Locked versions of the npm-based dev tools: lint/format tools{{ " and the coding-agent CLIs" if dev_coding_harnesses }} (no build step, no runtime deps). Exact versions are pinned in package-lock.json, kept current by Dependabot. Install with `npm ci`; the devcontainer images bake them in.",
-  "license": "{{ "UNLICENSED" if license_type == "proprietary" else license_expression }}",
-  "engines": {
-    "node": "{{ docker_image_major("node") }}.x"
-  },
-  "overrides": {},
-  "devDependencies": {
-{%- set npm = dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses, web_automation).npm %}
-{%- for requirement in npm.dev %}
-    "{{ requirement.name }}": "{{ requirement.version }}"{{ "," if not loop.last }}
-{%- endfor %}
-  }
-{#- The packages package_sets.toml's [allow_scripts] approves, among those
-    this project gets. #}
-{%- set allowed_scripts = npm.dev | selectattr("allow_scripts") | list %}
-{%- if allowed_scripts %},
-  "allowScripts": {
-{%- for requirement in allowed_scripts %}
-    "{{ requirement.name }}": true{{ "," if not loop.last }}
-{%- endfor %}
-  }
-{%- endif %}
-}
+{%- from "_partials/package_json.jinja" import package_json with context -%}
+{{ package_json(
+    repo_name ~ "-tools",
+    "Locked versions of the npm-based dev tools: lint/format tools (no build step, no runtime deps). Exact versions are pinned in package-lock.json, kept current by Dependabot. Install with `npm ci`; the devcontainer image bakes them in."
+    ~ (" The coding-agent CLIs have a manifest of their own, .devcontainer/agents/package.json." if dev_coding_harnesses else ""),
+    "dev",
+) }}

@@ -44,13 +44,48 @@ require_hadolint() {
   fi
 }
 
+# typos honours .gitignore only inside a git repository: outside one it would
+# check .venv, node_modules and every cache. Only lint needs it - the git
+# hooks always run inside one.
+require_git_work_tree() {
+  if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    echo "$script_name: not in a git repository - typos reads .gitignore" \
+      "only inside one. Run 'git init' first." >&2
+    exit 1
+  fi
+}
+
+# typos never checks a file named pyproject.toml, even one named outright: it
+# takes it for a config file of its own. On stdin it is checked like any
+# other file - a finding shows as `-:line:column`.
+typos_pyproject() {
+  uv run typos - <pyproject.toml
+}
+
 failures=""
 
+# On GitHub Actions each command folds into a log group of its own and a
+# failure is annotated on the run - per-command logs without repeating the
+# commands as workflow steps, so CI runs these scripts as they are.
 check() {
   echo ""
-  echo "+ $*"
-  "$@" || failures="$failures
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::group::$*"
+  else
+    echo "+ $*"
+  fi
+  "$@"
+  check_status=$?
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::endgroup::"
+    if [ "$check_status" -ne 0 ]; then
+      echo "::error title=$script_name::$* failed (exit $check_status)"
+    fi
+  fi
+  if [ "$check_status" -ne 0 ]; then
+    failures="$failures
   $*"
+  fi
 }
 
 summary() {

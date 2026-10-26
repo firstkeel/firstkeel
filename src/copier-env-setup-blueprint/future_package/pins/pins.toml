@@ -90,7 +90,7 @@ digest = "sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12
 
 # The DuckDB shell for the `duckdb` database_types answer - the Dockerfile
 # copies the CLI out of it, like uv's. Not a service: DuckDB is a file on the
-# master service, opened in-process. Releases only - the floating `latest`
+# workspace service, opened in-process. Releases only - the floating `latest`
 # has no number to compare.
 [docker.duckdb]
 package = "duckdb/duckdb"
@@ -180,12 +180,6 @@ track = 'v\d+\.\d+\.\d+'
 version = "v7.0.1"
 digest = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 
-[github-tags.setup-python]
-package = "actions/setup-python"
-track = 'v\d+\.\d+\.\d+'
-version = "v7.1.0"
-digest = "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"
-
 [github-tags.setup-node]
 package = "actions/setup-node"
 track = 'v\d+\.\d+\.\d+'
@@ -220,10 +214,11 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 # Kept in step with ../dependencies/package_sets.toml by the refresh, sorted.
 # Notes about a package belong there, next to the sets that use it.
 [pypi]
-codespell = { version = "2.4.3" }
 crawlee = { version = "1.11.0" }
 duckdb = { version = "2.0.0" }
 fastapi = { version = "0.162.0" }
+hatch-vcs = { version = "0.5.0" }
+hatchling = { version = "1.32.4" }
 httpx2 = { version = "2.16.0" }
 hypothesis = { version = "6.170.11" }
 mypy = { version = "2.4.0" }
@@ -246,6 +241,7 @@ rumdl = { version = "0.3.0" }
 tombi = { version = "1.9.6" }
 twine = { version = "7.0.0" }
 types-pyyaml = { version = "6.0.12.20260906" }
+typos = { version = "1.51.1" }
 uvicorn = { version = "0.54.0" }
 validate-pyproject = { version = "0.27" }
 zizmor = { version = "1.31.1" }
