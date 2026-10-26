@@ -31,7 +31,7 @@
 #   3. If it needs something no feature provides, add the feature to Feature
 #      in catalog.py, then gate its files on it - in file names
 #      (`{% if 'x' in features %}name{% endif %}.jinja`) and inside templates.
-# tests/test_p01_template.py renders, locks and runs the gates of every type
+# tests/template/ and tests/e2e/ render, lock and run the gates of every type
 # listed here.
 
 [types.python-project]

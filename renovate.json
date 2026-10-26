@@ -3,7 +3,7 @@
   "description": [
     "Moves the copier template's pins - src/copier-env-setup-blueprint/future_package/pins/pins.toml - the same way scripts/update_cached_versions does: every pin to the newest version its `track` allows, digests included.",
     "Only that file: Dependabot (.github/dependabot.yml) keeps this repository's own manifests, so the two never open competing PRs.",
-    "The matchStrings read pins.toml's documented layout. tests/test_renovate.py runs them over the file, so a pin Renovate can't see fails the tests."
+    "The matchStrings read pins.toml's documented layout. tests/repo/test_renovate.py runs them over the file, so a pin Renovate can't see fails the tests."
   ],
   "extends": ["config:recommended"],
   "enabledManagers": ["custom.regex"],

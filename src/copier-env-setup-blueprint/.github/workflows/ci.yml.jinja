@@ -8,9 +8,9 @@
 {%- macro ci_credential(name) -%}
 {{ "ci-password" if name.endswith("_PASSWORD") else "ci" }}
 {%- endmacro -%}
-# The lint and test gates of scripts/lint and scripts/test. Separate steps on
-# purpose - per-step names, logs and timings in the Actions UI - so keep the
-# lists in sync.
+# The lint gates of scripts/lint, as separate steps on purpose - per-step
+# names, logs and timings in the Actions UI - so keep the lists in sync. The
+# test job runs scripts/test itself.
 name: CI
 
 on:
@@ -186,8 +186,13 @@ jobs:
       - name: Install Chromium
         run: uv run playwright install --with-deps --only-shell chromium
 {%- endif %}
+      # scripts/test itself, so the run matches the local one - in parallel,
+      # at most MAX_TEST_WORKERS workers: a repository variable, or
+      # scripts/test's default when it's unset.
       - name: pytest
-        run: uv run pytest --cov
+        env:
+          MAX_TEST_WORKERS: {% raw %}${{ vars.MAX_TEST_WORKERS }}{% endraw %}
+        run: scripts/test --online
 {%- if 'distributable' in features %}
 
   # Proves the built sdist and wheel work, not just the editable install the

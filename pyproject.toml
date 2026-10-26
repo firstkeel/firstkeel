@@ -29,6 +29,9 @@ dev = [
   "playwright>=1.64.1",
   "pytest>=9.1.1",
   "pytest-cov>=7.1.0",
+  # pytest-xdist spreads the tests over every core (`-n auto` in scripts/test
+  # and CI): each template test renders a project with copier, ~1s apiece
+  "pytest-xdist>=3.8.0",
   "pyyaml>=6.0.3",
   "types-pyyaml>=6.0.12",
   { include-group = "lint" },
@@ -60,7 +63,7 @@ skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cac
 
 [tool.coverage.run]
 # The package name, not a path, so it resolves from any cwd. Measured by the
-# unit tests - the copier runs in test_p01_template.py are subprocesses.
+# unit tests - the copier runs in tests/template/ and tests/e2e/ are subprocesses.
 source = ["future_package"]
 branch = true
 

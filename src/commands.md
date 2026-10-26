@@ -64,8 +64,16 @@ The scaffold is adapted from
 Its local PyPI simulation is replaced by `scripts/check_build`, which installs
 and exercises a wheel without requiring another Compose service.
 
-Run the template's rendering regression tests with:
+The tests are grouped by what they need, each folder split by feature:
+
+- `tests/unit/` - the template's Python code (`future_package`), in milliseconds
+- `tests/template/` - renders the template and checks the files, offline
+- `tests/e2e/` - runs the tasks and the generated project's own gates, online
+- `tests/repo/` - keeps this repository's own config consistent
+
+`scripts/test` runs them all on every core, `--online` included the e2e ones.
+Run one folder or file directly while working on it:
 
 ```sh
-pytest tests/test_p01_template.py
+uv run pytest tests/template/test_databases.py
 ```

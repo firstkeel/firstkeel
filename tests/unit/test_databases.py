@@ -1,7 +1,6 @@
 """Unit tests for the databases catalog - the `database_types` answers."""
 
 from collections.abc import Callable, Iterable, Iterator
-from pathlib import Path
 
 import pytest
 import yaml
@@ -21,7 +20,8 @@ from future_package.project_types import catalog as project_catalog
 from jinja2 import Environment, FileSystemLoader
 from jinja2.runtime import Macro
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
+from tests.paths import TEMPLATE
+
 # The answers that run as their own docker-compose service, from the
 # [docker] pin of the same key in pins.toml.
 SERVERS = tuple(database for database, spec in SPECS.items() if spec.server)
@@ -116,7 +116,7 @@ def test_every_example_has_its_package_and_test() -> None:
         database: f"{{% if '{database}' in database_types %}}" for database in Database
     }
     with_example = {database for database, spec in SPECS.items() if spec.example}
-    # The web tools' examples share the folders (tests/test_web_automation.py).
+    # The web tools' examples share the folders (tests/unit/test_web_automation.py).
     folders = {
         p.name for p in examples.iterdir() if p.is_dir() and "database_types" in p.name
     }

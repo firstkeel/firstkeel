@@ -27,7 +27,8 @@ from future_package.web_automation.catalog import (
 from jinja2 import Environment, FileSystemLoader
 from jinja2.runtime import Macro
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
+from tests.paths import TEMPLATE
+
 # The macros a tool's partial (_partials/web_automation/) may define - see
 # future_package/web_automation/catalog.py - and which of them it must.
 EVERY_TOOL = {"readme_row"}
@@ -92,7 +93,7 @@ def test_example_web_tools_keep_the_catalog_order() -> None:
 def test_every_example_has_its_package_and_test() -> None:
     # The spec's `example` flag and the template's folders must agree: the
     # question is asked exactly for the tools that have files to render. The
-    # databases' examples share the folders (tests/test_databases.py).
+    # databases' examples share the folders (tests/unit/test_databases.py).
     examples = (
         TEMPLATE / "src/{{ package_name }}/{% if use_examples %}examples{% endif %}"
     )

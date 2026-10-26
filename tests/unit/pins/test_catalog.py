@@ -3,14 +3,14 @@
 import re
 import textwrap
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from future_package.pins import catalog
 from future_package.pins.catalog import Datasource, Pin, PinsError
 from future_package.python.catalog import load_python_versions
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
+from tests.paths import TEMPLATE
+
 DIGEST = "sha256:" + "ab" * 32
 SHA = "ab" * 20
 # One python image per python_version answer - read, never hard-coded, so

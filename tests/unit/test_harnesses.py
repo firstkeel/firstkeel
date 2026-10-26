@@ -1,7 +1,6 @@
 """Unit tests for the harnesses catalog - the `dev_coding_harnesses` answers."""
 
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 import yaml
@@ -15,7 +14,7 @@ from future_package.harnesses.catalog import (
 )
 from future_package.project_types import catalog as project_catalog
 
-TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
+from tests.paths import TEMPLATE
 
 
 @pytest.fixture(autouse=True)

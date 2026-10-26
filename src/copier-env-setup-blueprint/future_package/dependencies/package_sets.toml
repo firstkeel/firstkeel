@@ -46,6 +46,7 @@ python.dev = [
   "mypy",
   "pytest",
   "pytest-cov",
+  "pytest-xdist",
   "pyyaml",
   "types-pyyaml",
 ]

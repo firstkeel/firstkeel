@@ -6,7 +6,7 @@ FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158
 
 # Same Debian release (trixie) as the Python image, so the copied binary finds
 # matching shared libraries. The major must match engines.node in package.json
-# (tests/test_node_version_consistency.py).
+# (tests/repo/test_node_version_consistency.py).
 FROM node:26-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node
 
 # hadolint, the Dockerfile linter in scripts/lint - same as uv, a named stage
@@ -15,7 +15,7 @@ FROM node:26-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd
 FROM hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d AS hadolint
 
 # The major and minor Python version must match requires-python in pyproject.toml
-# (tests/test_python_version_consistency.py). It moves by hand: Dependabot
+# (tests/repo/test_python_version_consistency.py). It moves by hand: Dependabot
 # only bumps the digest (see .github/dependabot.yml).
 FROM python:3.14-slim@sha256:fbecd461fc72d21b2143c6eaba25143738079154a6d0ea3da3aec724f50eed4a AS base
 

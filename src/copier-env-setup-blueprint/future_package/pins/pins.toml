@@ -49,7 +49,7 @@
 #                        in that order, under [pypi] / [npm].
 #   `track` patterns in 'single quotes', so they need no escaping.
 # The refresh refuses to write anything but exactly the pins it means to, and
-# tests/test_renovate.py fails on a pin Renovate's regexes would miss.
+# tests/repo/test_renovate.py fails on a pin Renovate's regexes would miss.
 #
 # Adding a pin: a package - name it in package_sets.toml, then run
 # scripts/update_cached_versions, which adds it under [pypi] / [npm] (and drops
@@ -237,6 +237,7 @@ pyjokes = { version = "0.8.3" }
 pymongo = { version = "4.19.0" }
 pytest = { version = "9.1.1" }
 pytest-cov = { version = "7.1.0" }
+pytest-xdist = { version = "3.8.0" }
 pyyaml = { version = "6.0.3" }
 qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
