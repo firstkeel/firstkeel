@@ -169,8 +169,6 @@ testpaths = ["tests"]
 
 [tool.ruff]
 extend-exclude = [".claude/"]
-# no target-version: ruff infers it from requires-python - one source of truth
-line-length = 88  # same as black
 
 [tool.ruff.lint]
 extend-select = [
@@ -224,7 +222,7 @@ convention = "google"
 [tool.rumdl]
 # run as plain `rumdl check .` (skips everything .gitignore skips)
 include = ["**/*.md"]
-line-length = 88  # same as ruff
+line-length = 88
 
 [tool.rumdl.MD013]
 # only prose wraps - long URLs in code and table rows can't
@@ -236,20 +234,15 @@ tables = false
 ".github/pull_request_template.md" = ["MD041"]
 
 [tool.tombi]
-# run as plain `tombi format .` / `tombi lint .` (skips everything .gitignore
-# skips). Lint stays online: it fetches only the schemas its cache lacks, and
-# --offline would turn each of those into a warning - a failure under
-# --error-on-warnings
+# run as plain `tombi format .` / `tombi lint .` Lint stays online: it fetches
+# only the schemas its cache lacks, and --offline would turn each of those into
+# a warning - a failure under --error-on-warnings
 toml-version = "v1.0.0"
 
 [tool.tombi.format.rules]
-line-width = 88  # same as ruff
+line-width = 88
 
 [tool.typos.files]
-# typos skips what .gitignore lists - inside a git repository only, so
-# scripts/lint refuses to run outside one - plus lockfiles and any file named
-# pyproject.toml (built in; scripts/lint feeds this one in on stdin). Hidden
-# files are checked too (.github, .devcontainer, ...), all but git's own.
 extend-exclude = [".git"]
 ignore-hidden = false
 {%- if 'distributable' in features %}

@@ -97,6 +97,10 @@ disallow_incomplete_defs = false
 disallow_untyped_calls = false
 
 [tool.pytest]
+# importlib (pytest's advice for new projects): test files are imported
+# without putting their folders on sys.path, so two in different folders
+# can share a name.
+addopts = ["--import-mode=importlib"]
 # A warning fails the test that raised it. Silence a known, harmless one with
 # an "ignore:<message>:<category>" entry after "error".
 filterwarnings = ["error"]
