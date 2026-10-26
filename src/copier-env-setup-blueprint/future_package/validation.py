@@ -39,6 +39,31 @@ def slug_or_none(value: object) -> str | None:
     return str(value) if is_slug(value) else None
 
 
+# Deliberately loose - one `@`, a dotted domain, no whitespace. Full address
+# grammar is beyond a regex; this only catches answers that are no email.
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+EMAIL_HELP = "must be an email address, like `name@example.com`."
+
+
+def is_email(value: object) -> bool:
+    """Whether a value looks like an email address. Never raises, whatever it is handed."""
+    return isinstance(value, str) and bool(_EMAIL.search(value))
+
+
+def email_or_none(value: object) -> str | None:
+    """
+    Pass a value through only if it looks like an email address.
+
+    The email counterpart of `slug_or_none`: a suggested default must pass the
+    question's own validator.
+
+    Returns:
+        str | None: The value if it looks like an email address, otherwise None.
+    """
+    return str(value) if is_email(value) else None
+
+
 def parse_answer[E: StrEnum](kind: type[E], value: str, question: str) -> E:
     """
     Turn a questionnaire answer into the enum member it names.

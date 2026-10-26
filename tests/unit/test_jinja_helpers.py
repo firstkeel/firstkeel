@@ -16,15 +16,24 @@ from jinja2 import Environment
 
 def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(copier_extension, "get_default_username", lambda: "octocat")
+    monkeypatch.setattr(
+        copier_extension, "get_default_email", lambda: "octocat@example.com"
+    )
     env = Environment(extensions=[copier_extension.CopierExtension])
     assert env.filters["slugify"] is slug.slugify
     assert env.filters["acronym"] is slug.acronym
     default_git_user = env.globals["default_git_user"]
     assert callable(default_git_user)
     assert default_git_user() == "octocat"
+    default_git_email = env.globals["default_git_email"]
+    assert callable(default_git_email)
+    assert default_git_email() == "octocat@example.com"
     assert env.globals["current_year"] is dates.current_year
     assert env.globals["is_slug"] is validation.is_slug
     assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
+    assert env.globals["is_email"] is validation.is_email
+    assert env.globals["email_or_none"] is validation.email_or_none
+    assert env.globals["EMAIL_HELP"] == validation.EMAIL_HELP
     assert env.globals["dependencies"] is project_types.project_dependencies
     assert env.globals["package_set_choices"] is catalog.package_set_choices
     assert (
@@ -43,12 +52,15 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.from_string("{{ 'My Project' | slugify }}").render() == "my-project"
 
 
-def test_extension_defers_the_username_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
-    # It shells out to `gh` and git - building the environment must not.
+@pytest.mark.parametrize("helper", ["get_default_username", "get_default_email"])
+def test_extension_defers_the_git_lookups(
+    monkeypatch: pytest.MonkeyPatch, helper: str
+) -> None:
+    # They shell out to `gh` and git - building the environment must not.
     def lookup() -> str:
         raise AssertionError("looked up while building the environment")
 
-    monkeypatch.setattr(copier_extension, "get_default_username", lookup)
+    monkeypatch.setattr(copier_extension, helper, lookup)
     Environment(extensions=[copier_extension.CopierExtension])
 
 
@@ -105,6 +117,27 @@ def test_is_package_name(value: object, expected: bool) -> None:
 def test_slug_or_none(value: object, expected: str | None) -> None:
     assert validation.is_slug(value) is (expected is not None)
     assert validation.slug_or_none(value) == expected
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("me@example.com", "me@example.com"),
+        (
+            "1234+octocat@users.noreply.github.com",
+            "1234+octocat@users.noreply.github.com",
+        ),
+        ("me@localhost", None),
+        ("me@@example.com", None),
+        ("me @example.com", None),
+        ("example.com", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_email_or_none(value: object, expected: str | None) -> None:
+    assert validation.is_email(value) is (expected is not None)
+    assert validation.email_or_none(value) == expected
 
 
 def test_pat_url_for_ai_agents() -> None:

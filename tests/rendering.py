@@ -46,6 +46,8 @@ def render(
         "-d",
         "target_name=sample-owner",
         "-d",
+        "target_email=owner@example.com",
+        "-d",
         "repo_name=sample-project",
     ]
     for answer in answers:

@@ -71,3 +71,16 @@ def get_default_username() -> str | None:
         if username:
             return username
     return None
+
+
+@cache
+def get_default_email() -> str | None:
+    """
+    Get the local Git commit email.
+
+    Cached, so copier rendering the default more than once looks it up once.
+
+    Returns:
+        str | None: The `user.email` Git setting, or None if it is not set.
+    """
+    return _capture("git", "config", "user.email")

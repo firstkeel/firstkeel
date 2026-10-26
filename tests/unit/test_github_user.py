@@ -13,8 +13,9 @@ NAME = ("git", "config", "user.name")
 
 @pytest.fixture(autouse=True)
 def clear_username_cache() -> None:
-    # get_default_username is cached per process; each test fakes other commands.
+    # The lookups are cached per process; each test fakes other commands.
     user.get_default_username.cache_clear()
+    user.get_default_email.cache_clear()
 
 
 def test_capture_strips_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -86,3 +87,29 @@ def test_default_username_is_looked_up_once(monkeypatch: pytest.MonkeyPatch) -> 
     assert user.get_default_username() == "octocat"
     assert user.get_default_username() == "octocat"
     assert calls == [GH]
+
+
+@pytest.mark.parametrize(
+    ("outputs", "expected"),
+    [({EMAIL: "me@example.com"}, "me@example.com"), ({}, None)],
+)
+def test_default_email(
+    monkeypatch: pytest.MonkeyPatch,
+    outputs: dict[tuple[str, ...], str],
+    expected: str | None,
+) -> None:
+    monkeypatch.setattr(user, "_capture", lambda *command: outputs.get(command))
+    assert user.get_default_email() == expected
+
+
+def test_default_email_is_looked_up_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, ...]] = []
+
+    def capture(*command: str) -> str | None:
+        calls.append(command)
+        return "me@example.com"
+
+    monkeypatch.setattr(user, "_capture", capture)
+    assert user.get_default_email() == "me@example.com"
+    assert user.get_default_email() == "me@example.com"
+    assert calls == [EMAIL]
