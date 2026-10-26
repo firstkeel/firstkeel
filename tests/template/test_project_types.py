@@ -61,6 +61,12 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     # Derived from git tags at build time - never the placeholder.
     assert "version" not in project["project"]
     assert project["project"]["dynamic"] == ["version"]
+    # A new commit or tag rebuilds the editable install, so the installed
+    # version follows git instead of the one uv cached.
+    assert project["tool"]["uv"]["cache-keys"] == [
+        {"file": "pyproject.toml"},
+        {"git": {"commit": True, "tags": True}},
+    ]
     assert project["project"]["scripts"] == {
         "sample-project": "custom_package.cli:main"
     }
@@ -224,6 +230,7 @@ def test_rendered_application_contracts(rendered: Rendered) -> None:
     assert project["project"]["requires-python"] == f"=={line}.*"
     assert "classifiers" not in project["project"]
     assert "hatch" not in project["tool"]
+    assert "uv" not in project["tool"]
     ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
     init = (project_dir / "src/sample_project/__init__.py").read_text()
@@ -278,7 +285,10 @@ def test_tool_config_is_shared_between_project_types(rendered: Rendered) -> None
     for project_type in PROJECT_TYPES:
         project_dir = rendered(f"project_type={project_type}")
         tool = tomllib.loads((project_dir / "pyproject.toml").read_text())["tool"]
-        tool.pop("hatch", None)  # a distributable package's build config
+        # A distributable package's build config, and the cache keys that
+        # keep its hatch-vcs version current under uv.
+        tool.pop("hatch", None)
+        tool.pop("uv", None)
         tools.append(tool)
     assert all(tool == tools[0] for tool in tools)
 

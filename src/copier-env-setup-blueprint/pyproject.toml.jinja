@@ -241,3 +241,13 @@ line-width = 88  # same as ruff
 # files are checked too (.github, .devcontainer, ...), all but git's own.
 extend-exclude = [".git"]
 ignore-hidden = false
+{%- if 'distributable' in features %}
+
+[tool.uv]
+# uv rebuilds the editable install only when a cache key changes. The version
+# comes from git (hatch-vcs), so a new commit or tag must count as one.
+cache-keys = [
+  { file = "pyproject.toml" },
+  { git = { commit = true, tags = true } },
+]
+{%- endif %}
