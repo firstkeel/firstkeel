@@ -1,5 +1,5 @@
 #!/bin/sh
-# The security audits that need network access - the ones audit.yml runs
+# The security audits that need network access - audit.yml runs this script
 # weekly in CI. zizmor's online audits need GH_TOKEN; without one it falls
 # back to offline mode with a warning.
 . "$(dirname -- "$0")/lib.sh"
@@ -20,6 +20,9 @@ pip_audit_locked() {
 
 check pip_audit_locked
 check npm audit --audit-level=high
+{%- if dev_coding_harnesses %}
+check npm audit --audit-level=high --prefix .devcontainer/agents
+{%- endif %}
 check uv run zizmor .
 
 summary

@@ -8,9 +8,12 @@
 {%- macro ci_credential(name) -%}
 {{ "ci-password" if name.endswith("_PASSWORD") else "ci" }}
 {%- endmacro -%}
-# The lint gates of scripts/lint, as separate steps on purpose - per-step
-# names, logs and timings in the Actions UI - so keep the lists in sync. The
-# test job runs scripts/test itself.
+# The lint and test jobs run scripts/lint and scripts/test themselves, so CI
+# checks exactly what a local run does - scripts/lib.sh folds each command
+# into a log group of its own and annotates the ones that fail.
+#
+# No setup-python: setup-uv's uv installs the Python requires-python in
+# pyproject.toml asks for (or the test matrix's line), as it does locally.
 name: CI
 
 on:
@@ -40,9 +43,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: {{ action("setup-python") }}
-        with:
-          python-version-file: pyproject.toml
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true
@@ -66,30 +66,10 @@ jobs:
           docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
           docker rm "$container"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: ruff check
-        run: uv run ruff check .
-      - name: ruff format
-        run: uv run ruff format --check .
-      - name: codespell
-        run: uv run codespell .
-      - name: prettier
-        run: npx prettier --check .
-      - name: rumdl
-        run: uv run rumdl check .
-      - name: tombi format
-        run: uv run tombi format --check .
-      - name: tombi lint
-        run: uv run tombi lint --error-on-warnings .
-      - name: validate-pyproject
-        run: uv run validate-pyproject pyproject.toml
-      # Offline here (no GH_TOKEN, no network in this job) - audit.yml runs
-      # zizmor's online audits separately, on a schedule.
-      - name: zizmor (offline)
-        run: uv run zizmor --offline .
-      - name: hadolint
-        run: hadolint .devcontainer/Dockerfile
-      - name: mypy
-        run: uv run mypy
+      # Every check, even after one fails, then a summary of the failures.
+      # zizmor runs offline there; audit.yml runs its online audits weekly.
+      - name: scripts/lint
+        run: scripts/lint
 {%- if server_databases %}
 
   # Reads CI's service images out of .devcontainer/docker-compose.yml, where
@@ -155,7 +135,7 @@ jobs:
           --health-retries 12
           --health-start-period 60s
 {%- endfor %}
-    # Where the tests connect - what docker-compose.yml sets on the master
+    # Where the tests connect - what docker-compose.yml sets on the workspace
     # service, pointed at the service containers' published ports.
     env:
 {%- for database in server_databases %}
@@ -168,16 +148,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: {{ action("setup-python") }}
-        with:
-{%- if 'distributable' in features %}
-          python-version: {% raw %}${{ matrix.python-version }}{% endraw %}
-{%- else %}
-          python-version-file: pyproject.toml
-{%- endif %}
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true
+{%- if 'distributable' in features %}
+          python-version: {% raw %}${{ matrix.python-version }}{% endraw %}
+{%- endif %}
       - name: Install dependencies
         run: uv sync --locked
 {%- if 'playwright' in web_automation %}
@@ -207,9 +183,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: {{ action("setup-python") }}
-        with:
-          python-version-file: pyproject.toml
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true

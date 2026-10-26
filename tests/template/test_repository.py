@@ -138,9 +138,17 @@ def test_paid_github_features_follow_the_visibility(
     assert zizmor in project["dependency-groups"]["lint"]
     assert "zizmor --offline ." in (project_dir / "scripts/lint").read_text()
     assert "zizmor ." in (project_dir / "scripts/audit").read_text()
-    for workflow in ("ci.yml", "audit.yml"):
-        text = (project_dir / ".github/workflows" / workflow).read_text()
-        assert "uv run zizmor" in text, workflow
+    # The workflows run the scripts themselves - no list of checks to keep
+    # in step with them.
+    workflows = project_dir / ".github/workflows"
+    ci = yaml.safe_load((workflows / "ci.yml").read_text())
+    lint_runs = [step.get("run") for step in ci["jobs"]["lint"]["steps"]]
+    assert "scripts/lint" in lint_runs
+    audit = yaml.safe_load((workflows / "audit.yml").read_text())
+    audit_runs = [step.get("run") for step in audit["jobs"]["audit"]["steps"]]
+    assert "scripts/audit" in audit_runs
+    for workflow in (ci, audit):
+        assert "uv run zizmor" not in yaml.safe_dump(workflow)
     if included:
         return
     for path in project_dir.rglob("*"):

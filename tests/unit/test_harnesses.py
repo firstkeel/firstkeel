@@ -94,8 +94,10 @@ def test_project_dependencies_add_the_clis(
     with_harnesses = project_catalog.project_dependencies(
         "python-project", "essential", "minimum", (), dev_coding_harnesses
     )
-    names = {r.name for r in with_harnesses["npm"]["dev"]}
-    plain_names = {r.name for r in plain["npm"]["dev"]}
-    assert names - plain_names == clis
-    # CLIs are npm dev tools only - the Python manifest stays as it was.
+    names = {r.name for r in with_harnesses["npm"]["agents"]}
+    assert not plain["npm"]["agents"]
+    assert names == clis
+    # CLIs go to the agents' manifest only - the lint tools' manifest, which
+    # CI installs, and the Python one stay as they were.
+    assert with_harnesses["npm"]["dev"] == plain["npm"]["dev"]
     assert with_harnesses["python"] == plain["python"]

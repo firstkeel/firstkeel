@@ -37,6 +37,6 @@ def database_version() -> str:
         return str(cursor.execute("SHOW server_version").fetchone())
 
 
-if __name__ == "__main__":  # pragma: no cover
+if __name__ == "__main__":
     configure_logging()
     logger.info("Database version: %s", database_version())

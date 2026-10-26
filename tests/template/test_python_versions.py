@@ -39,19 +39,22 @@ def test_python_version_reaches_every_file(
     else:
         assert project["requires-python"] == f"=={spec.line}.*"
         assert "classifiers" not in project
-    ci = (project_dir / ".github/workflows/ci.yml").read_text()
+    # No setup-python anywhere: uv installs the Python requires-python asks
+    # for - or, in a package's test matrix, the entry's line.
+    workflows = project_dir / ".github/workflows"
+    for workflow in workflows.glob("*.yml"):
+        assert "actions/setup-python" not in workflow.read_text(), workflow.name
+    ci = (workflows / "ci.yml").read_text()
     test_job = yaml.safe_load(ci)["jobs"]["test"]
-    setup_python = next(
-        step["with"]
-        for step in test_job["steps"]
-        if "setup-python" in step.get("uses", "")
+    setup_uv = next(
+        step["with"] for step in test_job["steps"] if "setup-uv" in step.get("uses", "")
     )
     if distributable:
         assert test_job["strategy"]["matrix"]["python-version"] == lines
-        assert setup_python == {"python-version": "${{ matrix.python-version }}"}
+        assert setup_uv["python-version"] == "${{ matrix.python-version }}"
     else:
         assert "strategy" not in test_job
-        assert setup_python == {"python-version-file": "pyproject.toml"}
+        assert "python-version" not in setup_uv
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     # The default docker_image_lock: version tag and digest.
     base = docker_image(spec.image, "digest")

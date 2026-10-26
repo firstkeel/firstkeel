@@ -16,8 +16,13 @@
 #   extends  - sets whose packages this one includes too (optional).
 #   <ecosystem>.<group> - the packages it adds there:
 #     python.runtime                  [project.dependencies]
+#     python.build                    [build-system] requires
 #     python.lint / .release / .dev   [dependency-groups]
 #     npm.dev                         package.json devDependencies
+#     npm.agents                      .devcontainer/agents/package.json
+#                                     devDependencies - the coding-agent
+#                                     CLIs, which only the devcontainer
+#                                     image installs
 #   Python packages may carry extras: "pydantic[email]". A package two sets
 #   both pull in keeps the union of their extras.
 #
@@ -60,8 +65,12 @@ npm.dev = ["is-odd"]
 
 # --- building blocks: no label, pulled in by project types --------------------
 
-# What a distributable package (the `distributable` feature) needs to release.
+# What a distributable package (the `distributable` feature) needs to build
+# and release. The build backend isn't in uv.lock - every build fetches it
+# afresh - so its floor keeps out a release too old for the metadata the
+# template writes (PEP 639's `license-files`).
 [sets.packaging]
+python.build = ["hatch-vcs", "hatchling"]
 python.release = ["twine"]
 
 # The web stack of the `web-api` feature. httpx2 is what FastAPI's TestClient
@@ -108,21 +117,21 @@ python.runtime = ["crawlee[playwright]"]
 # which drives a browser from the shell. It brings its own Playwright build,
 # so its Chromium is installed separately (.devcontainer/Dockerfile).
 [sets.playwright_cli]
-npm.dev = ["@playwright/cli"]
+npm.agents = ["@playwright/cli"]
 
 # The CLIs of the `dev_coding_harnesses` answers (see
 # ../harnesses/catalog.py) - the vendors' official npm packages.
 [sets.claude_code]
-npm.dev = ["@anthropic-ai/claude-code"]
+npm.agents = ["@anthropic-ai/claude-code"]
 
 [sets.openai_codex]
-npm.dev = ["@openai/codex"]
+npm.agents = ["@openai/codex"]
 
 [sets.opencode]
-npm.dev = ["@opencode/cli"]
+npm.agents = ["@opencode/cli"]
 
 # Packages whose install scripts the manifest approves - npm only, where
-# package.json's allowScripts lists them (.npmrc's strict-allow-scripts makes
+# the package.json that lists them names them under allowScripts (.npmrc's strict-allow-scripts makes
 # npm fail on install scripts it doesn't name). Per package, not per set:
 # wherever a set pulls one in, its scripts are allowed. Each must be named by
 # a set.

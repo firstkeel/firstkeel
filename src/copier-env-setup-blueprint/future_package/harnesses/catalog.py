@@ -7,12 +7,14 @@
 #                in docker-compose.yml - each only if it has one.
 #   manifests    get the CLIs through project_dependencies(), which merges
 #                harness_package_sets() into the other package sets - so
-#                package.json pins them, the dev stage's `npm ci` bakes them
-#                in, and Dependabot bumps them like any other npm tool.
+#                .devcontainer/agents/package.json pins them (package_sets.toml's
+#                npm.agents group), the dev stage's `npm ci` bakes them in, and
+#                Dependabot bumps them like any other npm tool. CI never
+#                installs them.
 #
 # Adding a harness:
 #   1. Add it to Harness and SPECS below.
-#   2. Add its CLI's building-block set to package_sets.toml, then run
+#   2. Add its CLI's building-block set to package_sets.toml (npm.agents), then run
 #      scripts/update_cached_versions. If the package has an install script,
 #      add it to package_sets.toml's [allow_scripts] too.
 

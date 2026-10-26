@@ -1,0 +1,32 @@
+{#- package_json(name, description, group) renders an npm tools manifest:
+    the npm `group` of the package sets (package_sets.toml) as its
+    devDependencies, and the packages of it whose install scripts
+    [allow_scripts] approves as its allowScripts. package.json is the "dev"
+    group, .devcontainer/agents/package.json the "agents" one. Import it
+    `with context`, so it sees the answers. -#}
+{%- macro package_json(name, description, group) -%}
+{
+  "name": "{{ name }}",
+  "private": true,
+  "description": "{{ description }}",
+  "license": "{{ "UNLICENSED" if license_type == "proprietary" else license_expression }}",
+  "engines": {
+    "node": "{{ docker_image_major("node") }}.x"
+  },
+  "overrides": {},
+  "devDependencies": {
+{%- set requirements = dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses, web_automation).npm[group] %}
+{%- for requirement in requirements %}
+    "{{ requirement.name }}": "{{ requirement.version }}"{{ "," if not loop.last }}
+{%- endfor %}
+  }
+{%- set allowed_scripts = requirements | selectattr("allow_scripts") | list %}
+{%- if allowed_scripts %},
+  "allowScripts": {
+{%- for requirement in allowed_scripts %}
+    "{{ requirement.name }}": true{{ "," if not loop.last }}
+{%- endfor %}
+  }
+{%- endif %}
+}
+{%- endmacro -%}

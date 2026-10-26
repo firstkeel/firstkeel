@@ -15,7 +15,7 @@
 #
 # A tool's partial defines these macros, all imported `with context`:
 #   readme_row()      Every tool. Its README table row.
-#   client_env()      The master service's environment, if it needs any.
+#   client_env()      The workspace service's environment, if it needs any.
 # tests/unit/test_web_automation.py fails on a partial that misses one it needs.
 #
 # Adding a tool:

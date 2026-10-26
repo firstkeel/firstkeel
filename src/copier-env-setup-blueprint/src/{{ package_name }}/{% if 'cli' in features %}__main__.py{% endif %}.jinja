@@ -8,5 +8,4 @@ import sys
 
 from {{ package_name }}.cli import main
 
-if __name__ == "__main__":  # pragma: no branch - only imported by accident
-    sys.exit(main())
+sys.exit(main())

@@ -65,18 +65,37 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
         "sample-project": "custom_package.cli:main"
     }
     assert project["tool"]["coverage"]["run"]["source"] == ["custom_package"]
+    # `python -m` guards are excluded once here, not by a pragma per module.
+    assert project["tool"]["coverage"]["report"]["exclude_also"] == [
+        'if __name__ == "__main__":'
+    ]
+    # tests/ has no __init__.py, so a `tests.*` override would match nothing:
+    # the tests are as strict as the code.
+    assert "overrides" not in project["tool"]["mypy"]
     package = json.loads((project_dir / "package.json").read_text())
     assert package["name"] == "sample-project-tools"
-    # The harness CLIs are pinned npm tools, never curl-installed.
+    # The harness CLIs are pinned npm tools, never curl-installed - in a
+    # manifest of their own, so CI's `npm ci` of the lint tools skips them.
     clis = {
         "claude_code": "@anthropic-ai/claude-code",
         "openai_codex": "@openai/codex",
         "opencode": "@opencode/cli",
     }
     wanted = {clis[harness] for harness in harnesses}
-    assert set(package["devDependencies"]) & set(clis.values()) == wanted
-    allowed = dependency_catalog().allow_scripts[Ecosystem.NPM]
-    assert set(package.get("allowScripts", {})) == wanted & allowed
+    assert not set(package["devDependencies"]) & set(clis.values())
+    assert "allowScripts" not in package
+    agents_dir = project_dir / ".devcontainer/agents"
+    assert agents_dir.is_dir() is bool(harnesses)
+    if harnesses:
+        agents = json.loads((agents_dir / "package.json").read_text())
+        assert agents["name"] == "sample-project-agents"
+        assert agents["engines"] == package["engines"]
+        assert set(agents["devDependencies"]) == wanted
+        allowed = dependency_catalog().allow_scripts[Ecosystem.NPM]
+        assert set(agents.get("allowScripts", {})) == wanted & allowed
+        # npm reads the .npmrc next to the manifest it installs.
+        npmrc = (agents_dir / ".npmrc").read_text().splitlines()
+        assert "strict-allow-scripts=true" in npmrc
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert "install.sh" not in dockerfile
     assert "opencode.ai" not in dockerfile
@@ -89,7 +108,7 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
         for volume, path in SPECS[Harness(harness)].volumes.items()
     }
     assert set(compose.get("volumes", {})) == set(harness_volumes)
-    mounts = compose["services"]["master"]["volumes"]
+    mounts = compose["services"]["workspace"]["volumes"]
     assert {f"{v}:{p}" for v, p in harness_volumes.items()} <= set(mounts)
     # A harness without volumes gets no mounts - nor their heading or mention.
     assert ("# persistent virtual drive mappings" in compose_text) is bool(
@@ -122,6 +141,28 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     assert any(step.get("run") == "scripts/check_build" for step in build_steps)
     check_build = (project_dir / "scripts/check_build").read_text()
     assert '\n  sample-project greet "build-test"\n' in check_build
+    # --no-project ignores requires-python - the interpreter is named.
+    assert '--python "$python"' in check_build
+    # The build backend isn't in uv.lock, so it gets pinned floors instead.
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    assert project["build-system"]["requires"] == [
+        f"{name}>={PINNED_VERSIONS['python'][name]}"
+        for name in ("hatch-vcs", "hatchling")
+    ]
+    assert "build" not in project["dependency-groups"]
+    # A release publishes only a commit on main that CI passed: verify reads
+    # that first, and only the publish job after it can mint a credential.
+    publish = yaml.safe_load(
+        (project_dir / ".github/workflows/publish.yml").read_text()
+    )
+    assert publish["permissions"] == {"contents": "read"}
+    verify, publish_job = publish["jobs"]["verify"], publish["jobs"]["publish"]
+    assert verify["permissions"] == {"contents": "read", "checks": "read"}
+    verify_runs = " ".join(step.get("run", "") for step in verify["steps"])
+    assert 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' in verify_runs
+    assert "check_name=ci-success" in verify_runs
+    assert publish_job["needs"] == ["verify"]
+    assert publish_job["permissions"]["id-token"] == "write"
     codeowners = (project_dir / ".github/CODEOWNERS").read_text()
     assert codeowners.endswith("* @sample-owner\n")
     assert os.access(project_dir / "scripts/check_build", os.X_OK)
@@ -263,7 +304,7 @@ def test_tests_run_in_parallel(rendered: Rendered, project_type: str) -> None:
     assert pytest_step["env"] == {"MAX_TEST_WORKERS": "${{ vars.MAX_TEST_WORKERS }}"}
     # The devcontainer passes .env's value on - empty when it's unset.
     compose = (project_dir / ".devcontainer/docker-compose.yml").read_text()
-    environment = yaml.safe_load(compose)["services"]["master"]["environment"]
+    environment = yaml.safe_load(compose)["services"]["workspace"]["environment"]
     assert environment["MAX_TEST_WORKERS"] == "${MAX_TEST_WORKERS:-}"
     env_example = (project_dir / ".devcontainer/.env.example").read_text()
     assert '\n# MAX_TEST_WORKERS="8"\n' in env_example

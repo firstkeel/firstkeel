@@ -90,9 +90,9 @@ def assert_ci_tests_against_the_servers(
     (read,) = (s for s in jobs["images"]["steps"] if s.get("id") == "read")
     assert f"for service in {' '.join(servers)}; do" in read["run"]
     assert ".devcontainer/docker-compose.yml" in read["run"]
-    # The tests connect as the master service does - to localhost instead of
+    # The tests connect as the workspace service does - to localhost instead of
     # the service, on the same port.
-    environment = compose["services"]["master"]["environment"]
+    environment = compose["services"]["workspace"]["environment"]
     ci_env = test_job["env"]
     assert set(ci_env) <= set(environment)
     hosts = [key for key, value in ci_env.items() if value == "localhost"]
@@ -114,31 +114,31 @@ def test_database_types_decide_the_setup(
         compile(path.read_text(), str(path), "exec")
     servers = list(server_databases(database_types))
 
-    # SQLite and DuckDB live on the master service; each server is a service of
-    # its own, reachable on master's network only, which waits for it to be
-    # healthy.
+    # SQLite and DuckDB live on the workspace service; each server is a
+    # service of its own, reachable on the workspace service's network only,
+    # which waits for it to be healthy.
     compose_text = (project_dir / ".devcontainer/docker-compose.yml").read_text()
     compose = yaml.safe_load(compose_text)
-    assert list(compose["services"]) == ["master", *servers]
-    master = compose["services"]["master"]
-    environment = master["environment"]
-    assert list(master.get("depends_on", {})) == servers
+    assert list(compose["services"]) == ["workspace", *servers]
+    workspace = compose["services"]["workspace"]
+    environment = workspace["environment"]
+    assert list(workspace.get("depends_on", {})) == servers
     for server in servers:
         spec = server_spec(server)
         service = compose["services"][server]
         assert service["image"] == docker_image(server, "digest")
         assert "ports" not in service
-        assert service["networks"] == master["networks"]
-        assert service["security_opt"] == master["security_opt"]
-        assert service["cap_drop"] == master["cap_drop"]
+        assert service["networks"] == workspace["networks"]
+        assert service["security_opt"] == workspace["security_opt"]
+        assert service["cap_drop"] == workspace["cap_drop"]
         assert service["healthcheck"]["test"] == [
             "CMD-SHELL",
             spec.healthcheck.replace("$", "$$"),
         ]
         assert service["volumes"] == [f"sp-{server}-data:{spec.data_path}"]
-        assert master["depends_on"][server] == {"condition": "service_healthy"}
+        assert workspace["depends_on"][server] == {"condition": "service_healthy"}
         assert f"sp-{server}-data" in compose["volumes"]
-        # The master service reaches it by service name.
+        # The workspace service reaches it by service name.
         assert server.value in environment.values()
         assert spec.port in environment.values()
     assert ("SQLITE_PATH" in environment) is (Database.SQLITE in database_types)

@@ -1,6 +1,7 @@
 # Keeps every pinned version from silently aging - one entry per lock point:
 # GitHub Actions (pinned in the workflows), python packages (uv.lock), npm lint
-# tools{% if dev_coding_harnesses %} and coding-agent CLIs{% endif %} (package-lock.json), and the Docker images pulled in
+# tools (package-lock.json){% if dev_coding_harnesses %}, the coding-agent CLIs
+# (.devcontainer/agents/package-lock.json){% endif %} and the Docker images pulled in
 # .devcontainer/Dockerfile (python, uv, node and hadolint{% if "duckdb" in database_types %}, plus the duckdb
 # shell{% endif %})
 {%- if server_databases %} and the database
@@ -9,7 +10,7 @@
 # Chromium has no entry of its own: the Dockerfile and CI install the build
 # the playwright package in uv.lock names, so its bump brings the browser.
 {%- if use_agent_browser %} The
-# agents' browser follows @playwright/cli in package-lock.json the same way.
+# agents' browser follows @playwright/cli in .devcontainer/agents/ the same way.
 {%- endif %}
 {%- endif %}
 #
@@ -47,6 +48,17 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+{%- if dev_coding_harnesses %}
+  - package-ecosystem: npm
+    directory: /.devcontainer/agents
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      agents-minor-and-patch:
+        update-types: [minor, patch]
+{%- endif %}
   - package-ecosystem: docker
     directory: /.devcontainer
     schedule:

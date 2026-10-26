@@ -122,12 +122,13 @@ def test_sets_extend_and_merge(tmp_path: Path) -> None:
     full = loaded.packages(["full"])
     assert full[Ecosystem.PYTHON] == {
         "runtime": [Package("fastapi"), Package("pydantic", ("dotenv", "email"))],
+        "build": [],
         "lint": [],
         "release": [],
         "dev": [Package("pytest")],
     }
-    assert full[Ecosystem.NPM] == {"dev": [Package("prettier")]}
-    assert loaded.packages(["base"])[Ecosystem.NPM] == {"dev": []}
+    assert full[Ecosystem.NPM] == {"dev": [Package("prettier")], "agents": []}
+    assert loaded.packages(["base"])[Ecosystem.NPM] == {"dev": [], "agents": []}
     assert loaded.names() == {
         Ecosystem.PYTHON: {"pydantic", "pytest", "fastapi"},
         Ecosystem.NPM: {"prettier"},
@@ -328,8 +329,9 @@ def test_allow_scripts_marks_only_the_named_packages(tmp_path: Path) -> None:
 
 def test_shipped_install_scripts_reach_the_requirements() -> None:
     deps = catalog.dependencies(("essential", "claude_code", "opencode"), "minimum")
-    allowed = {r.name for r in deps["npm"]["dev"] if r.allow_scripts}
+    allowed = {r.name for r in deps["npm"]["agents"] if r.allow_scripts}
     assert allowed == {"@anthropic-ai/claude-code", "@opencode/cli"}
+    assert not any(r.allow_scripts for r in deps["npm"]["dev"])
     assert not any(r.allow_scripts for group in deps["python"].values() for r in group)
 
 

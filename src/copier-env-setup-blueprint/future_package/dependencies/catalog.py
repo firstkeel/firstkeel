@@ -49,11 +49,14 @@ class VersionConstraint(StrEnum):
 
 
 # The groups the manifest templates render, per ecosystem. pyproject.toml:
-# "runtime" is [project.dependencies], the rest are [dependency-groups].
-# package.json: "dev" is devDependencies.
+# "runtime" is [project.dependencies], "build" is [build-system] requires,
+# the rest are [dependency-groups]. npm: "dev" is package.json's
+# devDependencies, "agents" .devcontainer/agents/package.json's - the
+# coding-agent CLIs, a manifest of their own so CI's `npm ci` never installs
+# them.
 GROUPS: Mapping[Ecosystem, tuple[str, ...]] = {
-    Ecosystem.PYTHON: ("runtime", "lint", "release", "dev"),
-    Ecosystem.NPM: ("dev",),
+    Ecosystem.PYTHON: ("runtime", "build", "lint", "release", "dev"),
+    Ecosystem.NPM: ("dev", "agents"),
 }
 
 # The ecosystems whose manifest approves install scripts per package -

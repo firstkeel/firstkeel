@@ -1,5 +1,5 @@
 {#- How a database's blocks (_partials/databases/) spell a .devcontainer/.env
-    credential: the master service takes the value compose resolved, the
+    credential: the workspace service takes the value compose resolved, the
     database's own service fails fast without it. -#}
 {%- macro env_value(name) -%}
 {{ "${" ~ name ~ "}" }}
@@ -15,7 +15,7 @@ x-main-network: &main_network
   {{ repo_name | acronym | lower }}-network:
 
 services:
-  master:
+  workspace:
     build:
       # Build from the repo root so the lockfiles are available, and stop at
       # the dev stage.

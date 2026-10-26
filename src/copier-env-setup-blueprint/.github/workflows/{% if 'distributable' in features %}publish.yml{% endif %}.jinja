@@ -1,7 +1,8 @@
 {%- from "_partials/github_actions.yml.jinja" import action with context -%}
 # Publishes a GitHub Release to PyPI via Trusted Publishing (OIDC) - no API
-# token to store. hatch-vcs derives the version from the release's tag. Runs
-# in the `production` environment, so an OIDC token is only minted for a run
+# token to store. hatch-vcs derives the version from the release's tag. The
+# publish job runs in the `production` environment, so an OIDC token is only
+# minted for a run
 {%- if use_paid_github_features %}
 # that environment's protection rules (Settings -> Environments) allow.
 {%- else %}
@@ -14,13 +15,12 @@
 #   workflow: publish.yml, environment: production
 # Renaming this file or the environment needs the same change on PyPI.
 #
-# No lint/test gate here: release only commits ci.yml passed on
-{%- if use_paid_github_features %}
-# (branch protection on main enforces that).
-{%- else %}
-# (a green ci-success).
-{%- endif %}
-# The sdist and wheel are built fresh, from exactly the tagged commit.
+# A release can tag any commit, on any branch, and nothing about the tag says
+# CI passed on it - so the verify job checks the tagged commit itself before
+# the publish job can mint a credential: it must be on main, with ci.yml's
+# ci-success green on it. No lint/test run here: that is CI's verdict, read
+# rather than repeated. The sdist and wheel are built fresh, from exactly the
+# tagged commit.
 name: Publish
 
 on:
@@ -33,27 +33,58 @@ concurrency:
 
 permissions:
   contents: read
-  # Exchanged for a short-lived PyPI upload credential via Trusted
-  # Publishing, and used to sign the PEP 740 attestations - see the publish
-  # step below.
-  id-token: write
 
 jobs:
-  publish:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: production
-      url: https://pypi.org/project/{{ repo_name }}/
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the ci-success check run on the tagged commit.
+      checks: read
     steps:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: {{ action("setup-python") }}
+      - name: Check the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME tags $GITHUB_SHA, which is not on main - publish a new release whose tag is a commit on main."
+            exit 1
+          fi
+      # On the commit itself - the run of ci.yml its push to main started.
+      - name: Check ci-success passed on the tagged commit
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=ci-success" \
+            --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::ci-success has not passed on $GITHUB_SHA - wait for CI's run on main to finish green (or fix what fails), then re-run this workflow."
+            exit 1
+          fi
+
+  publish:
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://pypi.org/project/{{ repo_name }}/
+    permissions:
+      contents: read
+      # Exchanged for a short-lived PyPI upload credential via Trusted
+      # Publishing, and used to sign the PEP 740 attestations - see the publish
+      # step below. This job's only: verify never holds it.
+      id-token: write
+    steps:
+      - uses: {{ action("checkout") }}
         with:
-          python-version-file: pyproject.toml
-      # No cache: this run publishes with id-token: write, so a cache poisoned
+          persist-credentials: false
+          fetch-depth: 0
+      # No setup-python: uv installs the Python requires-python asks for. No
+      # cache: this run publishes with id-token: write, so a cache poisoned
       # by a lower-privileged run must not reach it (zizmor flags it).
       - uses: {{ action("setup-uv") }}
         with:

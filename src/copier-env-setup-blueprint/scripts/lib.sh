@@ -46,11 +46,28 @@ require_hadolint() {
 
 failures=""
 
+# On GitHub Actions each command folds into a log group of its own and a
+# failure is annotated on the run - per-command logs without repeating the
+# commands as workflow steps, so CI runs these scripts as they are.
 check() {
   echo ""
-  echo "+ $*"
-  "$@" || failures="$failures
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::group::$*"
+  else
+    echo "+ $*"
+  fi
+  "$@"
+  check_status=$?
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::endgroup::"
+    if [ "$check_status" -ne 0 ]; then
+      echo "::error title=$script_name::$* failed (exit $check_status)"
+    fi
+  fi
+  if [ "$check_status" -ne 0 ]; then
+    failures="$failures
   $*"
+  fi
 }
 
 summary() {

@@ -67,7 +67,6 @@ def test_shipped_images_and_actions() -> None:
     }
     assert set(SHIPPED[Datasource.GITHUB_TAGS]) == {
         "checkout",
-        "setup-python",
         "setup-node",
         "setup-uv",
         "codeql",
@@ -122,11 +121,12 @@ def test_database_images_stay_on_their_major() -> None:
 
 
 def test_held_images_match_the_templates() -> None:
-    # The node major moves by hand, and package.json's engines.node follows
-    # it rather than naming its own. The python lines are versions.toml's -
-    # test_python_versions.py keeps those together.
+    # The node major moves by hand, and both npm manifests' engines.node
+    # (the partial they render from) follows it rather than naming its own.
+    # The python lines are versions.toml's - test_python_versions.py keeps
+    # those together.
     images = SHIPPED[Datasource.DOCKER]
-    package_json = (TEMPLATE / "package.json.jinja").read_text()
+    package_json = (TEMPLATE / "_partials/package_json.jinja").read_text()
     assert '"node": "{{ docker_image_major("node") }}.x"' in package_json
     assert images["node"].held
     assert all(images[key].held for key in PYTHON_IMAGES)
