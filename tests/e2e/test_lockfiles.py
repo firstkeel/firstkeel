@@ -47,7 +47,8 @@ def test_tasks_generate_matching_lockfiles(
     distributable = Feature.DISTRIBUTABLE in features
     source = {"editable": "."} if distributable else {"virtual": "."}
     assert locked["sample-project"]["source"] == source
-    assert ("twine" in locked) is distributable
+    # validate-pyproject[all]: the classifier list is locked, not downloaded.
+    assert "trove-classifiers" in locked
     assert ("fastapi" in locked) is (Feature.WEB_API in features)
     assert ("pyjokes" in locked) is (package_set == "all")
     package = json.loads((tmp_path / "package.json").read_text())

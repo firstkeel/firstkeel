@@ -46,7 +46,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "{{ target_name }}" }]
 {%- if 'distributable' in features %}
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 2 - Pre-Alpha",
 {%- if license_type == "proprietary" %}
   "Private :: Do Not Upload",  # PyPI rejects any upload carrying it
 {%- endif %}
@@ -69,6 +69,11 @@ dynamic = ["version"]
 {%- endif %}
 
 [project.urls]
+{%- if 'distributable' in features %}
+# publish.yml publishes each GitHub Release, so its notes are the changelog.
+Changelog = "https://github.com/{{ target_name }}/{{ repo_name }}/releases"
+{%- endif %}
+Issues = "https://github.com/{{ target_name }}/{{ repo_name }}/issues"
 Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"
 
 {% if 'cli' in features and 'distributable' in features -%}
@@ -137,13 +142,16 @@ include = [
 # Run as plain `mypy`. No python_version: mypy uses the running interpreter,
 # whose line requires-python pins - one source of truth.
 files = ["src", "tests"]
-mypy_path = "src"  # so `{{ package_name }}.*` imports resolve without PYTHONPATH (CI)
 strict = true
 # The tests are held to strict too: a typed test catches a fixture or helper
 # used wrong before it runs.
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
 [tool.pytest]
+# importlib (pytest's advice for new projects): test files are imported
+# without putting their folders on sys.path, so two in different folders
+# can share a name.
+addopts = ["--import-mode=importlib"]
 # A warning fails the test that raised it. Silence a known, harmless one with
 # an "ignore:<message>:<category>" entry after "error".
 filterwarnings = ["error"]
@@ -151,8 +159,11 @@ markers = [
   # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
   "online: needs outbound internet access (add it to tests that call a real network service)",
 ]
-# so tests can import `{{ package_name }}.*` without PYTHONPATH (CI)
+{%- if 'distributable' not in features %}
+# uv never installs a virtual project, so tests import `{{ package_name }}.*`
+# from src/ only through this - CI has no PYTHONPATH.
 pythonpath = ["src"]
+{%- endif %}
 strict = true
 testpaths = ["tests"]
 

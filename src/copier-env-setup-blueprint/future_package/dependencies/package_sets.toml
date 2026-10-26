@@ -37,13 +37,12 @@
 label = "Essential - the toolchain the project needs"
 python.runtime = ["pydantic[email]"]
 python.lint = [
-  "packaging",
   "pip-audit",
   "ruff",
   "rumdl",
   "tombi",
   "typos",
-  "validate-pyproject",
+  "validate-pyproject[all]",
   "zizmor",
 ]
 python.dev = [
@@ -65,13 +64,13 @@ npm.dev = ["is-odd"]
 
 # --- building blocks: no label, pulled in by project types --------------------
 
-# What a distributable package (the `distributable` feature) needs to build
-# and release. The build backend isn't in uv.lock - every build fetches it
-# afresh - so its floor keeps out a release too old for the metadata the
-# template writes (PEP 639's `license-files`).
+# What a distributable package (the `distributable` feature) needs to build.
+# The build backend isn't in uv.lock - every build fetches it afresh - so its
+# floor keeps out a release too old for the metadata the template writes
+# (PEP 639's `license-files`). No release tools: publish.yml uploads with
+# PyPA's action, and `uv publish` covers a manual upload.
 [sets.packaging]
 python.build = ["hatch-vcs", "hatchling"]
-python.release = ["twine"]
 
 # The web stack of the `web-api` feature. httpx2 is what FastAPI's TestClient
 # (Starlette's) sends its requests with - plain httpx still works there, but
@@ -143,14 +142,12 @@ npm = ["@anthropic-ai/claude-code", "@opencode/cli"]
 # the package's entry in pyproject.toml; npm notes only document it here,
 # since JSON has no comments.
 [notes.python]
-packaging = "packaging lets validate-pyproject check versions, requirements and license expressions"
 pip-audit = "pip-audit checks the locked python packages against known-CVE databases"
 rumdl = "rumdl lints the Markdown files"
 tombi = "tombi formats and lints the TOML files"
 typos = "typos spell-checks the files git doesn't ignore"
-validate-pyproject = "validate-pyproject checks pyproject.toml against the packaging standards (PEP 621 and friends)"
+validate-pyproject = "validate-pyproject checks pyproject.toml against the packaging standards; [all] locks the classifier list, so it runs offline"
 zizmor = "zizmor lints the GitHub Actions, Dependabot and pre-commit configs for security footguns"
-twine = "twine supports manual uploads to a package index."
 uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
 psycopg = "psycopg[binary] bundles libpq, so no system PostgreSQL libraries are needed"
 crawlee = "crawlee crawls sites: request queue, retries, robots.txt and autoscaled concurrency"

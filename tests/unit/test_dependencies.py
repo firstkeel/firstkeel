@@ -341,7 +341,7 @@ def test_several_sets_are_resolved_together() -> None:
     runtime = names(deps["python"]["runtime"])
     assert runtime == ["fastapi", "pydantic[email]", "uvicorn[standard]"]
     assert "httpx2" in names(deps["python"]["dev"])
-    assert "twine" not in names(deps["python"]["release"])
+    assert not deps["python"]["build"]
 
 
 def test_unknown_answers_are_rejected() -> None:

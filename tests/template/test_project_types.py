@@ -156,6 +156,20 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
         for name in ("hatch-vcs", "hatchling")
     ]
     assert "build" not in project["dependency-groups"]
+    # No release tools: publish.yml and `uv publish` upload - an empty group
+    # isn't rendered.
+    assert "release" not in project["dependency-groups"]
+    # Every project starts at 0.0.0.
+    assert "Development Status :: 2 - Pre-Alpha" in project["project"]["classifiers"]
+    assert project["project"]["urls"] == {
+        "Changelog": "https://github.com/sample-owner/sample-project/releases",
+        "Issues": "https://github.com/sample-owner/sample-project/issues",
+        "Repository": "https://github.com/sample-owner/sample-project",
+    }
+    # The editable install makes the package importable - no path settings.
+    assert "pythonpath" not in project["tool"]["pytest"]
+    assert "mypy_path" not in project["tool"]["mypy"]
+    assert project["tool"]["pytest"]["addopts"] == ["--import-mode=importlib"]
     # A release publishes only a commit on main that CI passed: verify reads
     # that first, and only the publish job after it can mint a credential.
     publish = yaml.safe_load(
@@ -223,8 +237,14 @@ def test_rendered_application_contracts(rendered: Rendered) -> None:
     assert project["project"]["readme"] == "README.md"
     assert project["project"]["authors"] == [{"name": "sample-owner"}]
     assert project["project"]["urls"] == {
-        "Repository": "https://github.com/sample-owner/sample-project"
+        "Issues": "https://github.com/sample-owner/sample-project/issues",
+        "Repository": "https://github.com/sample-owner/sample-project",
     }
+    # uv never installs a virtual project: pytest reaches src/ only through
+    # pythonpath. mypy finds it from `files` either way.
+    assert project["tool"]["pytest"]["pythonpath"] == ["src"]
+    assert "mypy_path" not in project["tool"]["mypy"]
+    assert project["tool"]["pytest"]["addopts"] == ["--import-mode=importlib"]
     # The default python_version: one line, not a floor.
     line = python_version_spec("latest").line
     assert project["project"]["requires-python"] == f"=={line}.*"
@@ -289,6 +309,8 @@ def test_tool_config_is_shared_between_project_types(rendered: Rendered) -> None
         # keep its hatch-vcs version current under uv.
         tool.pop("hatch", None)
         tool.pop("uv", None)
+        # Only an uninstalled (virtual) project needs src/ on pytest's path.
+        tool["pytest"].pop("pythonpath", None)
         tools.append(tool)
     assert all(tool == tools[0] for tool in tools)
 

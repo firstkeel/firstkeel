@@ -18,8 +18,9 @@
     (the order `tombi format` keeps): every group the package sets fill -
     bar "runtime" and "build", which have tables of their own - and
     `dev`, which includes each of them after its own requirements - so a
-    plain `uv sync` installs every tool. A group no set fills (`release`
-    outside a distributable package) is left out rather than rendered empty. -#}
+    plain `uv sync` installs every tool. A group no set fills (`release`,
+    until a project type needs release tools) is left out rather than
+    rendered empty. -#}
 {%- macro dependency_groups() -%}
 {%- set groups = dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses, web_automation).python -%}
 {%- for group in groups | sort if group not in ("runtime", "build") and (group == "dev" or groups[group]) -%}
