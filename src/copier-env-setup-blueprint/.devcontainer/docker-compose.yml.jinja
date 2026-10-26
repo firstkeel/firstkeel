@@ -65,6 +65,12 @@ services:
       {%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
       {{ db.client_env(database, env_value) | indent(6) }}
       {%- endfor %}
+      {%- for tool in web_tools %}
+      {%- import "_partials/web_automation/" ~ tool ~ ".jinja" as web with context %}
+      {%- if web.client_env is defined %}
+      {{ web.client_env() | indent(6) }}
+      {%- endif %}
+      {%- endfor %}
     {%- if server_databases %}
     # Start once the databases accept connections - see their healthchecks.
     depends_on:

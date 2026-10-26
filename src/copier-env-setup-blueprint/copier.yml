@@ -191,22 +191,64 @@ example_databases:
   default: "{{ select_example_databases(database_types) | list | tojson }}"
   when: false
 
-# Asked only when a chosen database has a starter example. Unasked, it stays
-# false and is not recorded - templates switch on use_examples instead.
+# The choices are the tools in future_package/web_automation/catalog.py; none
+# is a valid answer. Both run in the devcontainer itself - Playwright's
+# Chromium is baked into its image.
+web_automation:
+  type: str
+  help: >-
+    Which web crawling and browser automation tools should be configured?
+  choices: "{{ web_automation_choices() | items | list | tojson }}"
+  multiselect: true
+  default: "[]"
+
+# Computed: the chosen tools, in the catalog's order, and those of them with
+# a starter example.
+web_tools:
+  type: yaml
+  default: "{{ select_web_tools(web_automation) | list | tojson }}"
+  when: false
+
+example_web_tools:
+  type: yaml
+  default: "{{ select_example_web_tools(web_automation) | list | tojson }}"
+  when: false
+
+# Computed: whether the coding agents get their own browser - Playwright's
+# CLI, with a Chromium of its own (.devcontainer/Dockerfile). Only when there
+# is a browser to drive and an agent to drive it.
+use_agent_browser:
+  type: bool
+  default: >-
+    {{ 'playwright' in web_automation and dev_coding_harnesses | length > 0 }}
+  when: false
+
+# Computed: whether the Dockerfile has a production `service` stage - the
+# FastAPI app's image, or the crawler's.
+use_service_image:
+  type: bool
+  default: "{{ 'web-api' in features or web_automation | length > 0 }}"
+  when: false
+
+# Asked only when a chosen database or web tool has a starter example.
+# Unasked, it stays false and is not recorded - templates switch on
+# use_examples instead.
 include_examples:
   type: bool
   help: >-
-    Include starter examples for the chosen databases
-    ({{ example_databases | join(', ') }})?
+    Include starter examples for the chosen databases and web tools
+    ({{ (example_databases + example_web_tools) | join(', ') }})?
   default: false
-  when: "{{ example_databases | length > 0 }}"
+  when: "{{ (example_databases + example_web_tools) | length > 0 }}"
 
-# Computed: whether the project gets src/<package>/examples/<database>/ and
-# tests/examples/ for each database in example_databases - starter code inside
-# the package, so every standard applies to it, meant to be deleted when done.
+# Computed: whether the project gets src/<package>/examples/<name>/ and
+# tests/examples/ for each database in example_databases and tool in
+# example_web_tools - starter code inside the package, so every standard
+# applies to it, meant to be deleted when done.
 use_examples:
   type: bool
-  default: "{{ example_databases | length > 0 and include_examples }}"
+  default: >-
+    {{ (example_databases + example_web_tools) | length > 0 and include_examples }}
   when: false
 
 # package_set picks WHICH packages go into the manifests (on top of the

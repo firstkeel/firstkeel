@@ -5,6 +5,13 @@
 # shell{% endif %})
 {%- if server_databases %} and the database
 # services' images in .devcontainer/docker-compose.yml{% endif %}.
+{%- if 'playwright' in web_automation %}
+# Chromium has no entry of its own: the Dockerfile and CI install the build
+# the playwright package in uv.lock names, so its bump brings the browser.
+{%- if use_agent_browser %} The
+# agents' browser follows @playwright/cli in package-lock.json the same way.
+{%- endif %}
+{%- endif %}
 #
 # `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
 # major bumps stay individual PRs so breaking changes get reviewed alone.

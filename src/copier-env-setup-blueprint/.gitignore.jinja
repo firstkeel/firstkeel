@@ -32,6 +32,17 @@ dist/
 
 # Node
 node_modules/
+{%- if 'crawlee' in web_automation %}
+
+# Crawlee's file-system storage, where CRAWLEE_STORAGE_DIR doesn't move it
+# (outside the devcontainer)
+storage/
+{%- endif %}
+{%- if use_agent_browser %}
+
+# The coding agents' browser snapshots and screenshots (playwright-cli)
+.playwright-cli/
+{%- endif %}
 
 # Host data shared with the dev container
 # Repeated here because prettier only reads the root .gitignore

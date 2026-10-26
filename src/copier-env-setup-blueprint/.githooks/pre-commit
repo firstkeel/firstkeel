@@ -38,7 +38,7 @@ check staged '*' uv run codespell
 check staged '*' prettier --check --ignore-unknown
 check staged '*.md' uv run rumdl check
 check staged '*.toml' uv run tombi format --check --offline
-check staged '*.toml' uv run tombi lint --error-on-warnings --offline
+check staged '*.toml' uv run tombi lint --error-on-warnings
 check staged pyproject.toml uv run validate-pyproject
 check staged '*Dockerfile' hadolint
 

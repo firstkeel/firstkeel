@@ -1,0 +1,123 @@
+"""
+Playwright example: a shop whose catalogue only exists once JavaScript has run.
+
+site/index.html ships an empty product list; a script fetches
+/api/products.json and fills it in - plain HTTP would see no products at all.
+Playwright drives a real browser through it:
+
+- Routing answers the browser's requests before they leave it: `serve_site`
+  serves site/ as https://shop.example (the .example domain is reserved -
+  never a real site), with no server running, and aborts images, fonts and
+  media, which a scrape never needs.
+- Locators find elements the way a person does - by role and label, not by
+  CSS class - and wait for them: `search` types, clicks, then waits until
+  the list stops being busy, with no sleep anywhere.
+- The data often has a cleaner source than the page: `catalogue` catches the
+  JSON the page itself downloads, then validates it with pydantic.
+
+Run it - `uv run python -m {{ package_name }}.examples.playwright` - to search
+the shop, log what it finds and save a screenshot to the data folder.
+"""
+
+import asyncio
+import logging
+import os
+from decimal import Decimal
+from pathlib import Path
+from typing import Final
+from urllib.parse import urlsplit
+
+from playwright.async_api import BrowserContext, Page, Route
+from pydantic import BaseModel, TypeAdapter
+
+from {{ package_name }}.browser import open_browser
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+SHOP: Final = "https://shop.example"
+SITE: Final = Path(__file__).with_name("site")
+# Resource types a scrape never needs - aborting them saves bandwidth and time.
+SKIPPED: Final = frozenset({"image", "font", "media"})
+
+
+class Product(BaseModel):
+    """A product as the shop's JSON API describes it."""
+
+    name: str
+    price: Decimal
+    in_stock: bool
+
+
+PRODUCTS: Final = TypeAdapter(list[Product])
+
+
+async def serve_site(context: BrowserContext) -> None:
+    """Answer the context's requests to SHOP from site/, skipping heavy resources."""
+
+    async def handle(route: Route) -> None:
+        if route.request.resource_type in SKIPPED:
+            await route.abort()
+            return
+        path = urlsplit(route.request.url).path.removeprefix("/") or "index.html"
+        await route.fulfill(path=SITE / path)
+
+    await context.route(f"{SHOP}/**", handle)
+
+
+async def catalogue(page: Page) -> list[Product]:
+    """
+    Open the shop and catch the product data its script downloads.
+
+    Returns:
+        list[Product]: Every product, validated - straight from the API, no
+            HTML parsing needed.
+    """
+    async with page.expect_response(f"{SHOP}/api/products.json") as response:
+        await page.goto(SHOP)
+    return PRODUCTS.validate_python(await (await response.value).json())
+
+
+async def search(page: Page, term: str) -> list[str]:
+    """
+    Search the open shop page as a person would, and read the results.
+
+    Returns:
+        list[str]: The names of the products found.
+    """
+    await page.get_by_role("searchbox", name="Search").fill(term)
+    await page.get_by_role("button", name="Search").click()
+    results = page.get_by_role("list", name="Products")
+    # The page marks the list busy while it searches - wait for the answer.
+    # "attached", not the default "visible": a list with no results is empty,
+    # and an empty list has no size to be visible with.
+    await page.locator("ul[aria-busy=false]").wait_for(state="attached")
+    return await results.get_by_role("listitem").all_inner_texts()
+
+
+async def search_shop(term: str, screenshot: Path) -> tuple[list[Product], list[str]]:
+    """
+    Open the shop in a fresh context, read its catalogue, then search it.
+
+    Returns:
+        tuple[list[Product], list[str]]: The whole catalogue, and the names
+            the search found.
+    """
+    async with open_browser() as browser:
+        context = await browser.new_context()
+        await serve_site(context)
+        page = await context.new_page()
+        products = await catalogue(page)
+        found = await search(page, term)
+        await page.screenshot(path=screenshot, full_page=True)
+    return products, found
+
+
+def main() -> None:
+    """Search the sample shop for lamps; save a screenshot to DATA_PATH."""
+    configure_logging()
+    screenshot = Path(os.environ["DATA_PATH"]) / "shop.png"
+    products, found = asyncio.run(search_shop("lamp", screenshot))
+    logger.info("The catalogue lists %d products", len(products))
+    logger.info("Searching for 'lamp' found: %s", ", ".join(found))
+    logger.info("Wrote %s", screenshot)

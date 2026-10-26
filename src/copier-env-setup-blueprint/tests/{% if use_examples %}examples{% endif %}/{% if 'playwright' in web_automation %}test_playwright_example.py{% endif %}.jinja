@@ -1,0 +1,48 @@
+"""Tests for {{ package_name }}.examples.playwright - in a real headless Chromium."""
+
+import asyncio
+import runpy
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.examples.playwright import Product, search_shop
+
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def test_the_catalogue_comes_from_the_api(tmp_path: Path) -> None:
+    products, _ = asyncio.run(search_shop("", tmp_path / "shop.png"))
+
+    assert len(products) == 5
+    assert products[0] == Product(
+        name="Desk lamp", price=Decimal("39.90"), in_stock=True
+    )
+
+
+@pytest.mark.parametrize(
+    ("term", "found"),
+    [
+        ("lamp", ["Desk lamp", "Floor lamp"]),
+        ("LIGHT", ["Pendant light", "Reading light"]),
+        ("chandelier", []),
+    ],
+)
+def test_search_reads_what_the_script_renders(
+    tmp_path: Path, term: str, found: list[str]
+) -> None:
+    _, names = asyncio.run(search_shop(term, tmp_path / "shop.png"))
+
+    assert names == found
+
+
+def test_running_the_module_saves_a_screenshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("DATA_PATH", str(tmp_path))
+
+    runpy.run_module("{{ package_name }}.examples.playwright", run_name="__main__")
+
+    assert (tmp_path / "shop.png").read_bytes().startswith(PNG_SIGNATURE)
+    assert "found: Desk lamp, Floor lamp" in capsys.readouterr().err

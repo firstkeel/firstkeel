@@ -75,15 +75,38 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --inexact --no-default-groups --no-install-project
-{% if 'web-api' in features %}
+{% if 'playwright' in web_automation %}
+# Chromium's headless shell and the system libraries it links, for the dev
+# and service stages below. The build is the one the playwright package in
+# uv.lock names, so a Dependabot bump of it brings its browser along -
+# nothing to pin twice. --only-shell: headless only, half the size of the full
+# browser. A fixed path rather than root's cache, so the service's
+# unprivileged user finds it too.
+FROM base AS browsers
+
+ARG DEBIAN_FRONTEND=noninteractive
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+RUN playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
+{% endif %}
+{%- if use_service_image %}
 # The production image - the distribution branch: base's runtime packages plus
 # the source, none of the dev tooling below. The devcontainer never
 # builds it; build and run it with
 #   docker build --file .devcontainer/Dockerfile --target service --tag {{ repo_name }} .
+{%- if 'web-api' in features %}
 #   docker run --rm --publish 8000:8000 {{ repo_name }}
-FROM base AS service
+{%- else %}
+#   docker run --rm {{ repo_name }} https://example.com
+{%- endif %}
+{%- if 'playwright' in web_automation %}
+# Chromium comes from the browsers stage. It runs without its sandbox unless
+# CHROMIUM_SANDBOX=1, which needs the container started with
+# .devcontainer/chromium-seccomp.json - see the README.
+{%- endif %}
+FROM {{ 'browsers' if 'playwright' in web_automation else 'base' }} AS service
 
-# The app needs no root - nor write access to its own code.
+# The {{ 'app' if 'web-api' in features else 'code' }} needs no root - nor write access to its own code.
 RUN useradd --system --no-create-home --uid 10001 app
 WORKDIR /app
 COPY src/ src/
@@ -94,12 +117,22 @@ RUN python -m compileall -q src/
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
+{%- if 'crawlee' in web_automation %}
+# Crawlee's file-system storage, if a crawl uses it - writable by the app
+# user; mount a volume here to keep it.
+ENV CRAWLEE_STORAGE_DIR=/data/crawlee
+RUN install --directory --owner=10001 /data
+{%- endif %}
 # By UID, not name: Kubernetes' runAsNonRoot can only verify a numeric user.
 USER 10001
+{%- if 'web-api' in features %}
 EXPOSE 8000
 CMD ["uvicorn", "{{ package_name }}.app:app", "--host", "0.0.0.0", "--port", "8000"]
+{%- else %}
+ENTRYPOINT ["python", "-m", "{{ package_name }}.{{ 'crawler' if 'crawlee' in web_automation else 'browser' }}"]
+{%- endif %}
 {% endif %}
-FROM base AS dev
+FROM {{ 'browsers' if 'playwright' in web_automation else 'base' }} AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
 
@@ -160,6 +193,16 @@ RUN --mount=type=cache,target=/root/.npm \
 ENV PATH="/opt/npm-tools/node_modules/.bin:${PATH}"
 # Let Node-based config files resolve packages from the baked-in prefix.
 ENV NODE_PATH=/opt/npm-tools/node_modules
+{%- if use_agent_browser %}
+
+# The coding agents' browser: @playwright/cli brings its own Playwright build,
+# so it gets the headless shell that build names - next to the Python one,
+# with the same system libraries. .playwright/cli.config.json picks it over
+# Google Chrome. NO_UPDATE_NOTIFIER: package-lock.json moves its version,
+# not a prompt to install the newest one globally.
+ENV NO_UPDATE_NOTIFIER=1
+RUN playwright-cli install-browser --only-shell chromium
+{%- endif %}
 
 # Install the dev Python packages (pytest, mypy, ruff, etc.) at the
 # exact versions in uv.lock.

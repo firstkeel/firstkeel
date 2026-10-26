@@ -1,0 +1,99 @@
+"""
+Tests for {{ package_name }}.crawler - against a site served on localhost.
+
+A real HTTP server in a thread, so the crawl goes through Crawlee's client,
+robots.txt included, with no internet access.
+"""
+
+import asyncio
+import functools
+import json
+import threading
+from collections.abc import Iterator
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from {{ package_name }}.crawler import Page, crawl, main
+
+SITE = {
+    "robots.txt": "User-agent: *\nDisallow: /private/\n",
+    "index.html": (
+        "<title>Home</title>"
+        '<a href="/about.html">About</a>'
+        '<a href="/private/secret.html">Secret</a>'
+        '<a href="https://example.com/">Elsewhere</a>'
+    ),
+    "about.html": '<title>About</title><a href="/index.html">Home</a>',
+    "private/secret.html": "<title>Secret</title>",
+}
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        """Keep the access log out of the test output."""
+
+
+@pytest.fixture
+def site(tmp_path: Path) -> Iterator[str]:
+    """Serve SITE from a temporary folder - yields its index page's URL."""
+    for name, content in SITE.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    handler = functools.partial(QuietHandler, directory=str(tmp_path))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        yield f"http://127.0.0.1:{server.server_port}/index.html"
+        server.shutdown()
+        thread.join()
+
+
+def test_crawl_follows_links_on_the_same_host(site: str) -> None:
+    pages = asyncio.run(crawl([site]))
+
+    base = site.removesuffix("index.html")
+    # robots.txt keeps it out of /private/; example.com is another host.
+    assert sorted(pages, key=lambda page: page.url) == [
+        Page(url=f"{base}about.html", title="About"),
+        Page(url=f"{base}index.html", title="Home"),
+    ]
+
+
+def test_crawl_stops_at_max_requests(site: str) -> None:
+    pages = asyncio.run(crawl([site], max_requests=1))
+
+    assert [page.title for page in pages] == ["Home"]
+
+
+def test_each_crawl_starts_afresh(
+    site: str, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Crawlee's default storages are shared by the whole process: in them, a
+    # second crawl would find every URL already handled and return nothing.
+    # Nor does a crawl write anything to disk.
+    monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
+    first = asyncio.run(crawl([site]))
+
+    assert sorted(asyncio.run(crawl([site])), key=lambda page: page.url) == sorted(
+        first, key=lambda page: page.url
+    )
+    assert [page.title for page in asyncio.run(crawl([site], max_requests=1))] == [
+        "Home"
+    ]
+    assert not list(Path.cwd().iterdir())
+
+
+def test_main_prints_a_json_line_per_page(
+    site: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main([site, "--max-requests", "1"])
+
+    captured = capsys.readouterr()
+    assert [json.loads(line) for line in captured.out.splitlines()] == [
+        {"url": site, "title": "Home"}
+    ]
+    assert "Crawled 1 pages" in captured.err

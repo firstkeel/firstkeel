@@ -24,6 +24,9 @@ dynamic = ["version"]
 # installs them all, `uv sync --only-group <name>` just one group.
 dev = [
   "mypy>=2.4.0",
+  # playwright installs Chromium's system libraries into the devcontainer (and
+  # CI), so the online tests can run a generated project's browser tests
+  "playwright>=1.64.1",
   "pytest>=9.1.1",
   "pytest-cov>=7.1.0",
   "pyyaml>=6.0.3",
@@ -180,7 +183,9 @@ tables = false
 
 [tool.tombi]
 # run as plain `tombi format .` / `tombi lint .` (skips everything .gitignore
-# skips); --offline in scripts/lint validates against cached schemas only
+# skips). Lint stays online: it fetches only the schemas its cache lacks, and
+# --offline would turn each of those into a warning - a failure under
+# --error-on-warnings
 toml-version = "v1.0.0"
 
 [tool.tombi.format.rules]

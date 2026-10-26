@@ -33,6 +33,11 @@ from future_package.python.catalog import (
     python_version_spec,
     supported_python_lines,
 )
+from future_package.web_automation.catalog import (
+    chosen_web_tools,
+    example_web_tools,
+    web_automation_choices,
+)
 from jinja2 import Environment
 from jinja2.ext import Extension
 
@@ -64,6 +69,9 @@ class CopierExtension(Extension):
         environment.globals["select_server_databases"] = server_databases
         environment.globals["select_example_databases"] = example_databases
         environment.globals["server_spec"] = server_spec
+        environment.globals["web_automation_choices"] = web_automation_choices
+        environment.globals["select_web_tools"] = chosen_web_tools
+        environment.globals["select_example_web_tools"] = example_web_tools
         environment.globals["dev_coding_harness_choices"] = dev_coding_harness_choices
         environment.globals["harness_specs"] = harness_specs
         environment.globals["project_type_choices"] = project_type_choices

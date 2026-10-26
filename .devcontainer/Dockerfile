@@ -101,5 +101,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --inexact --no-install-project
 
+# The system libraries Chromium's headless shell links, so the online tests
+# can run a generated project's browser tests. The shell itself is the build
+# that project's own playwright names - its test downloads it.
+RUN playwright install-deps chromium-headless-shell \
+    && rm -rf /var/lib/apt/lists/*
+
 # https://copier.readthedocs.io/en/stable/settings/
 COPY .devcontainer/copier_settings.yml /root/.config/copier/settings.yml

@@ -90,6 +90,25 @@ python.runtime = ["neo4j"]
 [sets.redis]
 python.runtime = ["redis"]
 
+# The tools of the `web_automation` answers (see ../web_automation/catalog.py).
+# Crawlee's parsel extra is its HTML parser; Playwright's browser isn't a
+# package - `playwright install` fetches the build this pin brings.
+[sets.crawlee]
+python.runtime = ["crawlee[parsel]"]
+
+[sets.playwright]
+python.runtime = ["playwright"]
+
+# Both chosen: Crawlee's PlaywrightCrawler, in the same Chromium.
+[sets.crawlee_playwright]
+python.runtime = ["crawlee[playwright]"]
+
+# Playwright for the coding agents (with a harness only) - Microsoft's CLI,
+# which drives a browser from the shell. It brings its own Playwright build,
+# so its Chromium is installed separately (.devcontainer/Dockerfile).
+[sets.playwright_cli]
+npm.dev = ["@playwright/cli"]
+
 # The CLIs of the `dev_coding_harnesses` answers (see
 # ../harnesses/catalog.py) - the vendors' official npm packages.
 [sets.claude_code]
@@ -123,10 +142,13 @@ zizmor = "zizmor lints the GitHub Actions, Dependabot and pre-commit configs for
 twine = "twine supports manual uploads to a package index."
 uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
 psycopg = "psycopg[binary] bundles libpq, so no system PostgreSQL libraries are needed"
+crawlee = "crawlee crawls sites: request queue, retries, robots.txt and autoscaled concurrency"
+playwright = "playwright pins its Chromium too - the Dockerfile and CI install the build it names"
 pyjokes = "Example of an `all`-only package: one-liner programmer jokes"
 
 [notes.npm]
 is-odd = "Example of an `all`-only package: tells you whether a number is odd"
 "@anthropic-ai/claude-code" = "The Claude Code CLI - its postinstall puts the native binary in place"
 "@openai/codex" = "The OpenAI Codex CLI"
+"@playwright/cli" = "Playwright for the coding agents - browse, snapshot and click from the shell"
 "@opencode/cli" = "The OpenCode CLI - its postinstall puts the native binary in place"

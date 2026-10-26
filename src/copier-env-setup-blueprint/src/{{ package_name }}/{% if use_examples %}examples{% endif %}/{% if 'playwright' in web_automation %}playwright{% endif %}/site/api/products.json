@@ -1,0 +1,7 @@
+[
+  { "name": "Desk lamp", "price": "39.90", "in_stock": true },
+  { "name": "Floor lamp", "price": "129.00", "in_stock": true },
+  { "name": "Pendant light", "price": "74.50", "in_stock": false },
+  { "name": "Wall sconce", "price": "54.95", "in_stock": true },
+  { "name": "Reading light", "price": "24.99", "in_stock": false }
+]

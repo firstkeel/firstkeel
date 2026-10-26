@@ -8,7 +8,7 @@
   },
   "overrides": {},
   "devDependencies": {
-{%- set npm = dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses).npm %}
+{%- set npm = dependencies(project_type, package_set, version_constraint, database_types, dev_coding_harnesses, web_automation).npm %}
 {%- for requirement in npm.dev %}
     "{{ requirement.name }}": "{{ requirement.version }}"{{ "," if not loop.last }}
 {%- endfor %}

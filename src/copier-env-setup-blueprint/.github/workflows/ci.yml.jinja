@@ -180,6 +180,12 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked
+{%- if 'playwright' in web_automation %}
+      # The headless shell the locked playwright names, with its system
+      # libraries - what .devcontainer/Dockerfile's browsers stage installs.
+      - name: Install Chromium
+        run: uv run playwright install --with-deps --only-shell chromium
+{%- endif %}
       - name: pytest
         run: uv run pytest --cov
 {%- if 'distributable' in features %}
@@ -205,11 +211,11 @@ jobs:
       - name: Build the sdist and wheel, then verify the installed wheel
         run: scripts/check_build
 {%- endif %}
-{%- if 'web-api' in features %}
+{%- if use_service_image %}
 
-  # The lint/test jobs run the app from the source tree; this job builds the
+  # The lint/test jobs run the code from the source tree; this job builds the
   # production image (.devcontainer/Dockerfile's `service` stage) and proves
-  # the app imports inside it, with only the runtime dependencies installed.
+  # the code runs inside it, with only the runtime dependencies installed.
 {%- set _ = gated_jobs.append("image") %}
   image:
     runs-on: ubuntu-latest
@@ -223,8 +229,29 @@ jobs:
         run: |
           docker build --file .devcontainer/Dockerfile --target service \
             --tag {{ repo_name }}:ci .
+{%- if 'web-api' in features %}
       - name: Verify the app imports in the image
         run: docker run --rm {{ repo_name }}:ci python -c "import {{ package_name }}.app"
+{%- endif %}
+{%- if 'crawlee' in web_automation %}
+      - name: Verify the crawler starts in the image
+        run: docker run --rm --entrypoint python {{ repo_name }}:ci -m {{ package_name }}.crawler --help
+{%- endif %}
+{%- if 'playwright' in web_automation %}
+      # Chromium with its sandbox, as production should run it: the seccomp
+      # profile lets the container create the user namespaces the sandbox
+      # needs, and Ubuntu's AppArmor stops blocking them on this throwaway
+      # runner. A sandbox that can't start fails the run, naming what's missing.
+      - name: Allow user namespaces on the runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Verify Chromium runs sandboxed in the image
+        run: >-
+          docker run --rm
+          --security-opt seccomp=.devcontainer/chromium-seccomp.json
+          --env CHROMIUM_SANDBOX=1
+          --entrypoint python {{ repo_name }}:ci
+          -m {{ package_name }}.browser "data:text/html,<title>sandboxed</title>"
+{%- endif %}
 {%- endif %}
 
   # One check that sums up the jobs above{% if use_paid_github_features %} -

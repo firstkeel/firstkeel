@@ -1,0 +1,13 @@
+{#- Crawlee - an HTTP crawler on the master service. Which macro renders
+    what, and where: future_package/web_automation/catalog.py. -#}
+
+{%- macro client_env() -%}
+# Where Crawlee keeps its request queues, datasets and key-value stores when
+# a crawl uses the file-system storage - in the data folder, so they survive
+# rebuilds and stay out of git.
+CRAWLEE_STORAGE_DIR: ${DATA_PATH_DOCKER}/crawlee
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| Crawlee | Over plain HTTP, parsing the HTML with parsel | `{{ package_name }}.crawler.crawl()`, or `uv run python -m {{ package_name }}.crawler <url>` |
+{%- endmacro %}

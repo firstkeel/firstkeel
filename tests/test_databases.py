@@ -116,9 +116,12 @@ def test_every_example_has_its_package_and_test() -> None:
         database: f"{{% if '{database}' in database_types %}}" for database in Database
     }
     with_example = {database for database, spec in SPECS.items() if spec.example}
-    folders = {p.name for p in examples.iterdir() if p.is_dir()}
+    # The web tools' examples share the folders (tests/test_web_automation.py).
+    folders = {
+        p.name for p in examples.iterdir() if p.is_dir() and "database_types" in p.name
+    }
     assert folders == {f"{gated[d]}{d}{{% endif %}}" for d in with_example}
-    test_files = {p.name for p in tests.iterdir()}
+    test_files = {p.name for p in tests.iterdir() if "database_types" in p.name}
     assert test_files == {
         f"{gated[d]}test_{d}_example.py{{% endif %}}.jinja" for d in with_example
     }
