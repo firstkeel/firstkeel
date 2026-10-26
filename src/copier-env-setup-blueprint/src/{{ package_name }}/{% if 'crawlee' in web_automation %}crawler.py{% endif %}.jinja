@@ -1,0 +1,157 @@
+"""
+Crawl a site with Crawlee - over plain HTTP, parsing the HTML with parsel.
+
+`crawl` starts from the pages it is given, follows the links that stay on the
+same host and records each page's title - a starting point: `open_crawler`
+gives crawls of your own the same set-up. Crawlee does the rest - a request
+queue that visits each URL once, retries with backoff, concurrency that
+scales with the machine - and the set-up keeps it polite: robots.txt honoured,
+Crawl-delay included, two requests a second at most.
+
+No browser runs here: most pages carry their content in the HTML, and plain
+HTTP fetches them many times faster. A page that only renders in JavaScript
+needs Crawlee's PlaywrightCrawler instead - same handlers, a browser behind
+them.
+
+Each crawler keeps its queues in memory, in storage of its own: Crawlee's
+default storages are shared by the whole process, so a second crawl would
+otherwise skip every URL the first one visited. A crawl that must survive a
+restart needs Crawlee's FileSystemStorageClient and a named RequestQueue
+instead - they live under CRAWLEE_STORAGE_DIR, which the devcontainer points
+into the data folder.
+
+Run it - `uv run python -m {{ package_name }}.crawler https://example.com` - to
+print one JSON line per page it reached.
+"""
+
+import argparse
+import asyncio
+import logging
+import uuid
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+from urllib.parse import urlsplit
+
+from crawlee import ConcurrencySettings
+from crawlee.crawlers import ParselCrawler, ParselCrawlingContext
+from crawlee.request_loaders import ThrottlingRequestManager
+from crawlee.storage_clients import MemoryStorageClient
+from crawlee.storages import RequestQueue
+from pydantic import BaseModel
+
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+class Page(BaseModel):
+    """A page the crawl reached: its address and its title."""
+
+    url: str
+    title: str | None
+
+
+@asynccontextmanager
+async def open_crawler(
+    start_urls: Sequence[str], *, max_requests: int = 50
+) -> AsyncIterator[ParselCrawler]:
+    """
+    Set up a polite crawler for the hosts of the start pages.
+
+    Polite: robots.txt honoured, Crawl-delay included, a few requests at a
+    time and two a second at most. The crawler's queues live in memory, in
+    storage of its own - see the module docstring.
+
+    Args:
+        start_urls: Where the crawl will begin - their hosts are the ones it
+            throttles.
+        max_requests: How many pages to fetch at most - a crawl that follows
+            links needs a bound.
+
+    Yields:
+        ParselCrawler: The crawler - add its handlers to `crawler.router`,
+            then `await crawler.run(start_urls)`. Its queues are dropped when
+            the `async with` block ends.
+    """
+    crawl_id = f"crawl-{uuid.uuid4()}"
+    storage_client = MemoryStorageClient()
+
+    async def open_queue(*, alias: str | None = None, **_: object) -> RequestQueue:
+        # In this crawl's own storage, under a name no other crawl uses - never
+        # the process-wide default storage Crawlee would otherwise pass in.
+        return await RequestQueue.open(
+            alias=f"{crawl_id}-{alias}", storage_client=storage_client
+        )
+
+    # Holds each host's requests back for the Crawl-delay its robots.txt asks
+    # for, and for as long as an HTTP 429 says - a queue per host, opened
+    # through open_queue.
+    requests = ThrottlingRequestManager(
+        await open_queue(alias="main"),
+        domains=sorted({urlsplit(url).hostname or "" for url in start_urls}),
+        request_manager_opener=open_queue,
+    )
+    try:
+        yield ParselCrawler(
+            storage_client=storage_client,
+            request_manager=requests,
+            max_requests_per_crawl=max_requests,
+            # Skip what the site asks crawlers to skip - robots.txt is fetched
+            # once per host.
+            respect_robots_txt_file=True,
+            concurrency_settings=ConcurrencySettings(
+                desired_concurrency=2, max_concurrency=4, max_tasks_per_minute=120
+            ),
+            # Log through the root logger configure_logging() set up, one line
+            # per record.
+            configure_logging=False,
+            statistics_log_format="inline",
+        )
+    finally:
+        await requests.drop()
+
+
+async def crawl(start_urls: Sequence[str], *, max_requests: int = 50) -> list[Page]:
+    """
+    Visit the start pages and the same-host pages they link to.
+
+    Args:
+        start_urls: Where the crawl begins.
+        max_requests: How many pages to fetch at most.
+
+    Returns:
+        list[Page]: Every page reached, in the order they were crawled.
+    """
+    pages: list[Page] = []
+    async with open_crawler(start_urls, max_requests=max_requests) as crawler:
+
+        @crawler.router.default_handler
+        async def record_page(context: ParselCrawlingContext) -> None:
+            title = context.selector.css("title::text").get()
+            pages.append(Page(url=context.request.url, title=title))
+            await context.enqueue_links(strategy="same-hostname")
+
+        await crawler.run(list(start_urls))
+    return pages
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Crawl from the URLs the command line names; print each page as JSON."""
+    parser = argparse.ArgumentParser(
+        prog="python -m {{ package_name }}.crawler",
+        description="Crawl a site over HTTP and print one JSON line per page.",
+    )
+    parser.add_argument("urls", nargs="+", metavar="url", help="where to start")
+    parser.add_argument(
+        "--max-requests", type=int, default=50, help="pages to fetch at most"
+    )
+    arguments = parser.parse_args(argv)
+    configure_logging()
+    pages = asyncio.run(crawl(arguments.urls, max_requests=arguments.max_requests))
+    for page in pages:
+        print(page.model_dump_json())  # noqa: T201 - the command's output
+    logger.info("Crawled %d pages", len(pages))
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

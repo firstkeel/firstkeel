@@ -90,9 +90,14 @@ build-backend = "hatchling.build"
 {%- endif %}
 
 [tool.codespell]
+{%- if web_automation %}
+# Run as plain `codespell .`. It doesn't read .gitignore, so caches, lockfiles
+# (hashes trip it) and what crawls and agents' browsers write are listed here.
+{%- else %}
 # Run as plain `codespell .`. It doesn't read .gitignore, so caches and
 # lockfiles (hashes trip it) are listed here.
-skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data"
+{%- endif %}
+skip = "./.git,./node_modules,./.venv,./.pytest_cache,./.ruff_cache,./.rumdl_cache,./.mypy_cache,./.hypothesis,./uv.lock,./package-lock.json,./shared_folder/data{{ ',./storage' if 'crawlee' in web_automation }}{{ ',./.playwright-cli' if use_agent_browser }}"
 
 [tool.coverage.run]
 # The package name, not a path, so it resolves from any cwd.

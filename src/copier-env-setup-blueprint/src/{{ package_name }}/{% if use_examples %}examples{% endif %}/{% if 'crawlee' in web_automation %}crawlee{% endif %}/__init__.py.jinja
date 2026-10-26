@@ -1,0 +1,121 @@
+"""
+Crawlee example: a shop's catalogue, page by page, into typed records.
+
+A small lamp shop lives in site/ - two catalogue pages that link to each
+other, five product pages and a cart. `crawl_shop` walks it the way a real
+catalogue crawl goes, on the polite crawler `open_crawler` sets up:
+
+- Labels route each request to its handler. The catalogue handler follows
+  the product links with the label PRODUCT and the "next page" link with
+  none, so the next catalogue page comes back to it.
+- `enqueue_links(selector=...)` follows only the links a CSS selector picks
+  - not the navigation, not the cart.
+- pydantic checks each product as it is scraped: the price becomes a
+  Decimal - money is never a float - and a page that lost its price fails
+  loudly instead of saving a gap.
+- robots.txt disallows /cart/, so the crawler would skip it even if a
+  selector picked a link there.
+
+Run it - `uv run python -m {{ package_name }}.examples.crawlee` - to serve site/
+on localhost, crawl it and write products.json to the data folder.
+"""
+
+import asyncio
+import functools
+import logging
+import os
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from decimal import Decimal
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Final
+
+from crawlee.crawlers import ParselCrawlingContext
+from pydantic import BaseModel, TypeAdapter
+
+from {{ package_name }}.crawler import open_crawler
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+SITE: Final = Path(__file__).with_name("site")
+
+
+class Product(BaseModel):
+    """A product as its page shows it."""
+
+    url: str
+    name: str
+    price: Decimal
+    in_stock: bool
+
+
+PRODUCTS: Final = TypeAdapter(list[Product])
+
+
+async def crawl_shop(start_url: str) -> list[Product]:
+    """
+    Crawl the catalogue from its first page, scraping every product it lists.
+
+    Returns:
+        list[Product]: The products, by name.
+    """
+    products: list[Product] = []
+    async with open_crawler([start_url]) as crawler:
+
+        @crawler.router.default_handler
+        async def catalogue_page(context: ParselCrawlingContext) -> None:
+            await context.enqueue_links(selector="a.product", label="PRODUCT")
+            await context.enqueue_links(selector="a.next")
+
+        @crawler.router.handler("PRODUCT")
+        async def product_page(context: ParselCrawlingContext) -> None:
+            page = context.selector
+            scraped = {
+                "url": context.request.url,
+                "name": page.css("article h1::text").get(),
+                "price": page.css(".price::attr(data-amount)").get(),
+                "in_stock": page.css(".stock::text").get() == "In stock",
+            }
+            products.append(Product.model_validate(scraped))
+
+        await crawler.run([start_url])
+    return sorted(products, key=lambda product: product.name)
+
+
+class _QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        """Keep the access log out of the crawl's own logging."""
+
+
+@contextmanager
+def serve(directory: Path = SITE) -> Iterator[str]:
+    """
+    Serve a folder over HTTP on localhost, from a thread, while the block runs.
+
+    Yields:
+        str: The address of its index page.
+    """
+    handler = functools.partial(_QuietHandler, directory=str(directory))
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_port}/index.html"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def main() -> None:
+    """Crawl the sample shop and write its products to DATA_PATH."""
+    configure_logging()
+    path = Path(os.environ["DATA_PATH"]) / "products.json"
+    with serve() as start_url:
+        products = asyncio.run(crawl_shop(start_url))
+    path.write_bytes(PRODUCTS.dump_json(products, indent=2))
+    for product in products:
+        logger.info("%s: EUR %s", product.name, product.price)
+    logger.info("Wrote %d products to %s", len(products), path)

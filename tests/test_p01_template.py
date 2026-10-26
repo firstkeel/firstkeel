@@ -43,6 +43,12 @@ from future_package.python.catalog import (
     python_versions,
     supported_python_lines,
 )
+from future_package.web_automation import seccomp
+from future_package.web_automation.catalog import (
+    WebTool,
+    example_web_tools,
+    web_automation_choices,
+)
 from jinja2 import Environment
 
 TEMPLATE = Path(__file__).resolve().parents[1] / "src/copier-env-setup-blueprint"
@@ -546,6 +552,233 @@ def test_unknown_database_is_rejected(tmp_path: Path) -> None:
     assert "database_types" in result.stderr
 
 
+# Each tool alone, both, and none - a valid answer of its own.
+WEB_AUTOMATION_ANSWERS = [[], *([tool] for tool in WebTool), list(WebTool)]
+# The files each tool brings - and that a project without it must not get.
+WEB_TOOL_FILES = {
+    WebTool.CRAWLEE: ("src/sample_project/crawler.py", "tests/test_crawler.py"),
+    WebTool.PLAYWRIGHT: ("src/sample_project/browser.py", "tests/test_browser.py"),
+}
+SECCOMP_PROFILE = ".devcontainer/chromium-seccomp.json"
+
+
+def test_every_web_tool_names_its_files() -> None:
+    assert set(WEB_TOOL_FILES) == set(WebTool)
+
+
+def env_example_names(tmp_path: Path) -> set[str]:
+    env_example = (tmp_path / ".devcontainer/.env.example").read_text()
+    return set(re.findall(r"^(\w+)=", env_example, re.MULTILINE))
+
+
+@pytest.mark.parametrize("harnesses", [[], ["claude_code"]])
+@pytest.mark.parametrize("web_automation", WEB_AUTOMATION_ANSWERS)
+def test_web_automation_decides_the_setup(
+    tmp_path: Path, web_automation: list[str], harnesses: list[str]
+) -> None:
+    result = render(
+        tmp_path,
+        f"web_automation={json.dumps(web_automation)}",
+        f"dev_coding_harnesses={json.dumps(harnesses)}",
+    )
+    assert result.returncode == 0, result.stderr
+    crawlee = WebTool.CRAWLEE in web_automation
+    playwright = WebTool.PLAYWRIGHT in web_automation
+    # The agents get a browser only when there are agents to drive it.
+    agents = playwright and bool(harnesses)
+    for tool, relative_paths in WEB_TOOL_FILES.items():
+        for relative in relative_paths:
+            assert (tmp_path / relative).is_file() is (tool in web_automation)
+    for path in (tmp_path / "src").rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+
+    # Nothing to set in .devcontainer/.env: the tools need no settings.
+    assert env_example_names(tmp_path) == {
+        "LOG_LEVEL",
+        "LOG_FORMAT",
+        "DATA_PATH_HOST",
+        "DATA_PATH_DOCKER",
+        "GH_TOKEN_SP",
+    }
+    # Both run on the master service - no service of their own.
+    compose = yaml.safe_load(
+        (tmp_path / ".devcontainer/docker-compose.yml").read_text()
+    )
+    assert list(compose["services"]) == ["master"]
+    environment = compose["services"]["master"]["environment"]
+    assert environment.get("CRAWLEE_STORAGE_DIR") == (
+        "${DATA_PATH_DOCKER}/crawlee" if crawlee else None
+    )
+
+    # Chromium comes from the locked playwright, into a stage the dev and
+    # service stages build on; the agents' own Chromium only into dev.
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    install = "RUN playwright install --with-deps --only-shell chromium \\\n"
+    assert (install in dockerfile) is playwright
+    assert ("\nFROM base AS browsers\n" in dockerfile) is playwright
+    stage = "browsers" if playwright else "base"
+    assert f"\nFROM {stage} AS dev\n" in dockerfile
+    assert (
+        "\nRUN playwright-cli install-browser --only-shell chromium\n" in dockerfile
+    ) is (agents)
+    # A crawler or browser ships in a production image of its own, unprivileged.
+    assert (f"\nFROM {stage} AS service\n" in dockerfile) is bool(web_automation)
+    if web_automation:
+        module = "crawler" if crawlee else "browser"
+        entrypoint = f'ENTRYPOINT ["python", "-m", "sample_project.{module}"]'
+        assert entrypoint in dockerfile
+        service = dockerfile[dockerfile.index("AS service\n") :]
+        assert "\nUSER 10001\n" in service
+    assert ("ENV CRAWLEE_STORAGE_DIR=/data/crawlee\n" in dockerfile) is crawlee
+
+    # The sandbox's seccomp profile, exactly as the template keeps it.
+    profile = tmp_path / SECCOMP_PROFILE
+    assert profile.is_file() is playwright
+    if playwright:
+        assert profile.read_text() == seccomp.PROFILE_FILE.read_text()
+    config = tmp_path / ".playwright/cli.config.json"
+    assert config.is_file() is agents
+    if agents:
+        assert json.loads(config.read_text()) == {
+            "browser": {"browserName": "chromium"}
+        }
+
+    jobs = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())["jobs"]
+    test_steps = [step.get("name") for step in jobs["test"]["steps"]]
+    assert ("Install Chromium" in test_steps) is playwright
+    assert ("image" in jobs) is bool(web_automation)
+    if web_automation:
+        runs = [step.get("run", "") for step in jobs["image"]["steps"]]
+        crawler_check = "docker run --rm --entrypoint python sample-project:ci"
+        crawler_check += " -m sample_project.crawler --help"
+        assert (crawler_check in runs) is crawlee
+        sandboxed = [run for run in runs if "CHROMIUM_SANDBOX=1" in run]
+        assert bool(sandboxed) is playwright
+        if playwright:
+            (run,) = sandboxed
+            assert f"--security-opt seccomp={SECCOMP_PROFILE}" in run
+            sysctl = "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+            assert runs.index(sysctl) < runs.index(run)
+
+    project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
+    runtime = {r.split(">=")[0] for r in project["project"]["dependencies"]}
+    crawlee_requirement = {
+        (False, False): None,
+        (True, False): "crawlee[parsel]",
+        (True, True): "crawlee[parsel,playwright]",
+    }.get((crawlee, playwright))
+    assert {r for r in runtime if r.startswith("crawlee")} == (
+        {crawlee_requirement} if crawlee_requirement else set()
+    )
+    assert ("playwright" in runtime) is playwright
+    skip = project["tool"]["codespell"]["skip"].split(",")
+    assert ("./storage" in skip) is crawlee
+    assert ("./.playwright-cli" in skip) is agents
+    package = json.loads((tmp_path / "package.json").read_text())
+    assert ("@playwright/cli" in package["devDependencies"]) is agents
+    gitignore = (tmp_path / ".gitignore").read_text().splitlines()
+    assert ("storage/" in gitignore) is crawlee
+    assert (".playwright-cli/" in gitignore) is agents
+
+    readme = (tmp_path / "README.md").read_text()
+    assert ("## Web crawling and browser automation" in readme) is bool(web_automation)
+    assert ("`sample_project.crawler.crawl()`" in readme) is crawlee
+    assert ("`sample_project.browser.open_browser()`" in readme) is playwright
+    assert ("### Running Chromium sandboxed" in readme) is playwright
+    assert ("playwright-cli --help" in readme) is agents
+    agents_md = (tmp_path / "AGENTS.md").read_text()
+    assert ("## Browsing the web" in agents_md) is agents
+    dependabot = (tmp_path / ".github/dependabot.yml").read_text()
+    assert ("Chromium has no entry of its own" in dependabot) is playwright
+    security = (tmp_path / "SECURITY.md").read_text()
+    assert ("production image" in security) is bool(web_automation)
+
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["web_automation"] == web_automation
+    # Computed from the answers on every run - never recorded.
+    for computed in (
+        "web_tools",
+        "example_web_tools",
+        "use_agent_browser",
+        "use_service_image",
+    ):
+        assert computed not in answers
+    assert not list(tmp_path.rglob("*.jinja"))
+
+
+def test_an_api_with_a_browser_ships_chromium_in_its_image(tmp_path: Path) -> None:
+    # The FastAPI image keeps serving with uvicorn - on top of Chromium.
+    result = render(
+        tmp_path, "project_type=fastapi-service", 'web_automation=["playwright"]'
+    )
+    assert result.returncode == 0, result.stderr
+    dockerfile = (tmp_path / ".devcontainer/Dockerfile").read_text()
+    assert "\nFROM browsers AS service\n" in dockerfile
+    assert '"sample_project.app:app"' in dockerfile
+    assert "ENTRYPOINT" not in dockerfile
+    jobs = yaml.safe_load((tmp_path / ".github/workflows/ci.yml").read_text())["jobs"]
+    runs = " ".join(step.get("run", "") for step in jobs["image"]["steps"])
+    assert 'python -c "import sample_project.app"' in runs
+    assert "CHROMIUM_SANDBOX=1" in runs
+
+
+# include_examples is asked when a chosen database or web tool has a starter
+# example - the two share the question and the folders.
+@pytest.mark.parametrize(
+    ("database_types", "web_automation", "include", "found"),
+    [
+        ([], ["crawlee"], "false", None),
+        ([], ["crawlee"], "true", ["crawlee"]),
+        (["sqlite"], ["playwright"], "true", ["playwright"]),
+        (["duckdb"], list(WebTool), "true", ["crawlee", "duckdb", "playwright"]),
+    ],
+)
+def test_include_examples_follows_the_web_tools(
+    tmp_path: Path,
+    database_types: list[str],
+    web_automation: list[str],
+    include: str,
+    found: list[str] | None,
+) -> None:
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(database_types)}",
+        f"web_automation={json.dumps(web_automation)}",
+        f"include_examples={include}",
+    )
+    assert result.returncode == 0, result.stderr
+    answers = yaml.safe_load((tmp_path / ".copier-answers.yml").read_text())
+    assert answers["include_examples"] is (include == "true")
+    examples = tmp_path / "src/sample_project/examples"
+    assert examples.is_dir() is bool(found)
+    readme = (tmp_path / "README.md").read_text()
+    web_examples = list(example_web_tools(web_automation)) if found else []
+    assert ("src/sample_project/examples/<tool>/" in readme) is bool(web_examples)
+    database_examples = bool(found) and "duckdb" in database_types
+    assert ("src/sample_project/examples/<database>/" in readme) is database_examples
+    if not found:
+        return
+    assert sorted(p.name for p in examples.iterdir() if p.is_dir()) == found
+    assert sorted(p.name for p in (tmp_path / "tests/examples").iterdir()) == [
+        f"test_{name}_example.py" for name in found
+    ]
+    for path in examples.rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    # Each tool's example ships the site it runs against.
+    if "crawlee" in found:
+        robots = (examples / "crawlee/site/robots.txt").read_text()
+        assert "Disallow: /cart/" in robots
+    if "playwright" in found:
+        api = json.loads((examples / "playwright/site/api/products.json").read_text())
+        assert len(api) == 5
+
+
+def test_unknown_web_tool_is_rejected(tmp_path: Path) -> None:
+    result = render(tmp_path, 'web_automation=["nope"]')
+    assert result.returncode != 0
+    assert "web_automation" in result.stderr
+
+
 def python_requirements(project: dict[str, Any]) -> list[str]:
     """Every requirement string in a pyproject.toml, include-group entries aside."""
     groups = [
@@ -586,12 +819,13 @@ def test_unknown_package_set_is_rejected(tmp_path: Path) -> None:
 
 def test_fixed_pins_the_pinned_versions(tmp_path: Path) -> None:
     # No network: the versions come from the snapshot shipped with the template.
-    # Every harness too, so every npm pin is rendered.
+    # Every harness and web tool too, so every npm pin is rendered.
     result = render(
         tmp_path,
         "package_set=all",
         "version_constraint=fixed",
         f"dev_coding_harnesses={json.dumps(list(Harness))}",
+        f"web_automation={json.dumps(list(WebTool))}",
     )
     assert result.returncode == 0, result.stderr
     project = tomllib.loads((tmp_path / "pyproject.toml").read_text())
@@ -725,6 +959,7 @@ def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
         ("python_version", python_version_choices),
         ("package_set", package_set_choices),
         ("database_types", database_type_choices),
+        ("web_automation", web_automation_choices),
     ],
 )
 def test_computed_choices_keep_the_catalog_order(
@@ -977,19 +1212,25 @@ def test_pinned_actions_render_for_each_lock(
     assert (tmp_path / ".github/zizmor.yml").is_file() is (lock != "sha")
 
 
-@pytest.mark.parametrize("database_types", [[], list(Database)])
+# Nothing optional, and everything: every database and web tool - the CI
+# service containers, the image job and every Dockerfile stage they add.
+OPTIONAL_ANSWERS = [([], []), (list(Database), list(WebTool))]
+
+
+@pytest.mark.parametrize(("database_types", "web_automation"), OPTIONAL_ANSWERS)
 @pytest.mark.parametrize("lock", list(USES))
 def test_rendered_workflows_pass_zizmor(
-    tmp_path: Path, lock: str, database_types: list[str]
+    tmp_path: Path, lock: str, database_types: list[str], web_automation: list[str]
 ) -> None:
     # The generated project's own lint gate, offline, for every answer - CI's
-    # database service containers included. The whole project, as the gate
-    # runs it: dependabot.yml (and any pre-commit config) along with the
-    # workflows.
+    # database service containers and image checks included. The whole
+    # project, as the gate runs it: dependabot.yml (and any pre-commit config)
+    # along with the workflows.
     result = render(
         tmp_path,
         f"github_action_lock={lock}",
         f"database_types={json.dumps(database_types)}",
+        f"web_automation={json.dumps(web_automation)}",
     )
     assert result.returncode == 0, result.stderr
     zizmor = subprocess.run(
@@ -1002,19 +1243,25 @@ def test_rendered_workflows_pass_zizmor(
     assert zizmor.returncode == 0, zizmor.stdout + zizmor.stderr
 
 
-@pytest.mark.parametrize("database_types", [[], list(Database)])
+@pytest.mark.parametrize(("database_types", "web_automation"), OPTIONAL_ANSWERS)
 @pytest.mark.parametrize("lock", ["latest", "version", "digest"])
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_rendered_dockerfile_passes_hadolint(
-    tmp_path: Path, project_type: str, lock: str, database_types: list[str]
+    tmp_path: Path,
+    project_type: str,
+    lock: str,
+    database_types: list[str],
+    web_automation: list[str],
 ) -> None:
     # The generated project's own lint gate, with its own .hadolint.yaml, for
-    # every stage an answer adds - the service image and database shells too.
+    # every stage an answer adds - the service image, database shells and
+    # Chromium too.
     result = render(
         tmp_path,
         f"project_type={project_type}",
         f"docker_image_lock={lock}",
         f"database_types={json.dumps(database_types)}",
+        f"web_automation={json.dumps(web_automation)}",
     )
     assert result.returncode == 0, result.stderr
     assert shutil.which("hadolint"), "hadolint not on PATH - see scripts/lib.sh"
@@ -1216,6 +1463,45 @@ def test_examples_pass_every_gate(tmp_path: Path) -> None:
     }
     pytest_gate = ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"]
     for gate in (*STATIC_GATES, pytest_gate):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+    shutil.rmtree(tmp_path / "src/sample_project/examples")
+    shutil.rmtree(tmp_path / "tests/examples")
+    for gate in (["uv", "run", "mypy"], pytest_gate):
+        run = subprocess.run(
+            gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+@pytest.mark.online
+def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
+    # Both tools, their examples and the agents' browser: the lockfiles
+    # resolve, and the whole suite runs for real - Chromium included, the
+    # build the project's own playwright names, on the system libraries this
+    # devcontainer has (and CI installs). Deleting the examples must leave
+    # every gate passing too.
+    result = render(
+        tmp_path,
+        f"web_automation={json.dumps(list(WebTool))}",
+        "include_examples=true",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    # The README's first step. The linters skip what .gitignore skips only in
+    # a git repository - here, the .venv, where crawlee ships a template
+    # pyproject.toml of its own.
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
+    }
+    chromium = ["uv", "run", "playwright", "install", "--only-shell", "chromium"]
+    pytest_gate = ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"]
+    for gate in (*STATIC_GATES, chromium, pytest_gate):
         run = subprocess.run(
             gate, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
         )

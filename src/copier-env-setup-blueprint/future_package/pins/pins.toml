@@ -221,14 +221,16 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 # Notes about a package belong there, next to the sets that use it.
 [pypi]
 codespell = { version = "2.4.3" }
+crawlee = { version = "1.11.0" }
 duckdb = { version = "2.0.0" }
 fastapi = { version = "0.162.0" }
 httpx2 = { version = "2.16.0" }
-hypothesis = { version = "6.170.9" }
+hypothesis = { version = "6.170.11" }
 mypy = { version = "2.4.0" }
 neo4j = { version = "6.4.1" }
 packaging = { version = "26.3" }
 pip-audit = { version = "2.10.1" }
+playwright = { version = "1.64.1" }
 psycopg = { version = "3.3.6" }
 pydantic = { version = "2.14.1" }
 pyjokes = { version = "0.8.3" }
@@ -240,7 +242,7 @@ qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
 ruff = { version = "0.17.2" }
 rumdl = { version = "0.3.0" }
-tombi = { version = "1.9.5" }
+tombi = { version = "1.9.6" }
 twine = { version = "7.0.0" }
 types-pyyaml = { version = "6.0.12.20260906" }
 uvicorn = { version = "0.54.0" }
@@ -251,5 +253,6 @@ zizmor = { version = "1.31.1" }
 "@anthropic-ai/claude-code" = { version = "2.1.310" }
 "@openai/codex" = { version = "0.164.0" }
 "@opencode/cli" = { version = "2.1.4" }
+"@playwright/cli" = { version = "0.1.22" }
 is-odd = { version = "3.0.1" }
 prettier = { version = "3.9.10" }

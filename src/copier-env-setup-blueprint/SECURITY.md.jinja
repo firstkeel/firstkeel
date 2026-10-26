@@ -26,7 +26,7 @@ Only the current `main` branch is supported.
 ## Scope
 
 In scope: the code in `src/{{ package_name }}/`,
-{%- if 'web-api' in features %} the production image,{% endif %} the CI
+{%- if use_service_image %} the production image,{% endif %} the CI
 workflows, and the dev container configuration.
 
 Out of scope: vulnerabilities in third-party dependencies that are already

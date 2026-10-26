@@ -1,0 +1,61 @@
+"""Tests for {{ package_name }}.examples.crawlee - against its own sample shop."""
+
+import asyncio
+import json
+import logging
+import runpy
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.examples.crawlee import Product, crawl_shop, serve
+
+SAMPLE_PRODUCTS = [
+    ("Desk lamp", Decimal("39.90"), True),
+    ("Floor lamp", Decimal("129.00"), True),
+    ("Pendant light", Decimal("74.50"), False),
+    ("Reading light", Decimal("24.99"), False),
+    ("Wall sconce", Decimal("54.95"), True),
+]
+
+
+def test_the_crawl_follows_the_catalogue_to_every_product() -> None:
+    with serve() as start_url:
+        products = asyncio.run(crawl_shop(start_url))
+
+    assert [(p.name, p.price, p.in_stock) for p in products] == SAMPLE_PRODUCTS
+    assert all(p.url.startswith(start_url.removesuffix("index.html")) for p in products)
+    # Only product pages became products - never the catalogue, nor the cart.
+    assert all("/products/" in p.url for p in products)
+
+
+def test_a_product_page_without_a_price_fails_loudly(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    (tmp_path / "products").mkdir()
+    (tmp_path / "index.html").write_text(
+        '<a class="product" href="/products/broken.html">Broken</a>'
+    )
+    (tmp_path / "products/broken.html").write_text(
+        '<article><h1>Broken</h1><p class="stock">In stock</p></article>'
+    )
+
+    with caplog.at_level(logging.ERROR), serve(tmp_path) as start_url:
+        products = asyncio.run(crawl_shop(start_url))
+
+    # Not a product with a gap where its price was: no product, and an error.
+    assert products == []
+    assert "price" in caplog.text
+
+
+def test_running_the_module_writes_the_products(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATA_PATH", str(tmp_path))
+
+    runpy.run_module("{{ package_name }}.examples.crawlee", run_name="__main__")
+
+    written = json.loads((tmp_path / "products.json").read_text())
+    products = [Product.model_validate(item) for item in written]
+    assert [(p.name, p.price, p.in_stock) for p in products] == SAMPLE_PRODUCTS

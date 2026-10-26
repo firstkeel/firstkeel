@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lumen &amp; Co. - Lamps</title>
+  </head>
+  <body>
+    <img src="/logo.png" alt="Lumen &amp; Co." />
+    <form>
+      <label>Search <input type="search" name="q" /></label>
+      <button>Search</button>
+    </form>
+    <p role="status">Loading...</p>
+    <!-- Empty in the HTML: the script below fills it from the JSON API. -->
+    <ul aria-label="Products" aria-busy="true"></ul>
+    <script>
+      const list = document.querySelector("ul");
+      const status = document.querySelector("[role=status]");
+      const form = document.querySelector("form");
+      let products = [];
+
+      function show(term) {
+        const found = products.filter((product) =>
+          product.name.toLowerCase().includes(term.toLowerCase()),
+        );
+        list.replaceChildren(
+          ...found.map((product) => {
+            const item = document.createElement("li");
+            item.textContent = product.name;
+            return item;
+          }),
+        );
+        status.textContent = `${found.length} products`;
+        list.setAttribute("aria-busy", "false");
+      }
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        list.setAttribute("aria-busy", "true");
+        // A beat later, as a real search would answer.
+        setTimeout(() => show(form.elements.q.value), 100);
+      });
+
+      fetch("/api/products.json")
+        .then((response) => response.json())
+        .then((loaded) => {
+          products = loaded;
+          show("");
+        });
+    </script>
+  </body>
+</html>

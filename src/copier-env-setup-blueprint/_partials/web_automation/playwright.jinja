@@ -1,0 +1,6 @@
+{#- Playwright - a headless Chromium on the master service. Which macro
+    renders what, and where: future_package/web_automation/catalog.py. -#}
+
+{%- macro readme_row() -%}
+| Playwright | Chromium's headless shell, baked into the devcontainer image | `{{ package_name }}.browser.open_browser()`, or `uv run python -m {{ package_name }}.browser <url>` |
+{%- endmacro %}

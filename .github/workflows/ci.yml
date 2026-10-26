@@ -106,5 +106,9 @@ jobs:
           docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
           docker rm "$container"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      # The system libraries Chromium links, as .devcontainer/Dockerfile
+      # installs them - the online tests run a generated project's browser.
+      - name: Install Chromium's system libraries
+        run: uv run playwright install-deps chromium-headless-shell
       - name: pytest
         run: uv run pytest --cov

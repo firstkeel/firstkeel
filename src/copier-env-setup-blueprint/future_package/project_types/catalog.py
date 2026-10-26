@@ -5,8 +5,9 @@
 #                from project_type_spec().
 #   templates    switch on `features`, never on a type's name.
 #   manifests    get project_dependencies(): the type's package sets merged
-#                with the `package_set` answer, the `database_types` drivers
-#                and the `dev_coding_harnesses` CLIs.
+#                with the `package_set` answer, the `database_types` drivers,
+#                the `web_automation` tools and the `dev_coding_harnesses`
+#                CLIs.
 
 import tomllib
 from collections.abc import Collection, Iterable, Mapping
@@ -20,6 +21,7 @@ from future_package.databases.catalog import database_package_sets
 from future_package.dependencies import catalog as dependency_catalog
 from future_package.dependencies.catalog import Requirement
 from future_package.harnesses.catalog import harness_package_sets
+from future_package.web_automation.catalog import web_automation_package_sets
 
 PROJECT_TYPES_FILE = Path(__file__).parent / "project_types.toml"
 
@@ -166,6 +168,7 @@ def project_dependencies(
     version_constraint: str,
     database_types: Iterable[str] = (),
     dev_coding_harnesses: Iterable[str] = (),
+    web_automation: Iterable[str] = (),
 ) -> dict[str, dict[str, tuple[Requirement, ...]]]:
     """
     Resolve the answers into what the manifests list - see dependencies().
@@ -173,15 +176,18 @@ def project_dependencies(
     Returns:
         dict[str, dict[str, tuple[Requirement, ...]]]: Requirements by
             ecosystem, then group: the `package_set` answer's packages plus
-            the project type's own, the chosen databases' drivers and the
-            chosen harnesses' CLIs.
+            the project type's own, the chosen databases' drivers, the
+            chosen web tools - their agent tooling only with a harness - and
+            the chosen harnesses' CLIs.
     """
+    harnesses = tuple(dev_coding_harnesses)
     return dependency_catalog.dependencies(
         (
             *project_type_spec(project_type).package_sets,
             package_set,
             *database_package_sets(database_types),
-            *harness_package_sets(dev_coding_harnesses),
+            *web_automation_package_sets(web_automation, with_agents=bool(harnesses)),
+            *harness_package_sets(harnesses),
         ),
         version_constraint,
     )

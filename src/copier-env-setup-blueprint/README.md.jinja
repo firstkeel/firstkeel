@@ -46,6 +46,14 @@ Replace the starter greeting and validation examples and their tests as your
 {% endif -%}
 {% if 'web-api' in features -%}
 | `uv run uvicorn --app-dir src {{ package_name }}.app:app --reload` | Serve the API on port 8000, reloading on changes |
+{% endif -%}
+{% if 'crawlee' in web_automation -%}
+| `uv run python -m {{ package_name }}.crawler https://example.com` | Crawl a site, one JSON line per page |
+{% endif -%}
+{% if 'playwright' in web_automation -%}
+| `uv run python -m {{ package_name }}.browser https://example.com` | Open a page in headless Chromium |
+{% endif -%}
+{% if use_service_image -%}
 | `docker build -f .devcontainer/Dockerfile --target service -t {{ repo_name }} .` | Build the production image |
 {% endif -%}
 | `scripts/lint` | Check Python, typing, spelling, formatting, workflows and the Dockerfile |
@@ -70,8 +78,14 @@ data folder{{ ' and the coding agents\' config volumes' if harness_volumes }}.
 On a Linux host, files it creates in the repository are owned by root there
 too. Mount nothing else into it, and run nothing in it you wouldn't run
 against the repository on the host.
-{%- if 'web-api' in features %}
-The production image is different: its app runs as an unprivileged user.
+{%- if 'playwright' in web_automation %}
+That includes the pages Chromium opens: as root it runs without its
+sandbox, so a page that exploits a browser bug gets whatever the container
+holds. Point it at sites you trust here; crawl the open web from the
+production image, sandboxed.
+{%- endif %}
+{%- if use_service_image %}
+The production image is different: its {{ 'app' if 'web-api' in features else 'code' }} runs as an unprivileged user.
 {%- endif %}
 {%- if database_types %}
 
@@ -109,10 +123,55 @@ data volume is first created.
 {{ note }}
 {%- endfor %}
 {%- endif %}
-{%- if use_examples %}
+{%- if example_databases and use_examples %}
 
 Basic database examples are in `src/{{ package_name }}/examples/<database>/`,
 tested in `tests/examples/`. Once you are done with them, delete both folders.
+{%- endif %}
+{%- endif %}
+{%- if web_automation %}
+
+## Web crawling and browser automation
+
+Each tool comes with a small module in `src/{{ package_name }}/` and tests that
+run it for real - against a site served on localhost, or pages Playwright
+answers itself - so they need no internet access.
+
+<!-- prettier-ignore -->
+| Tool | Runs | Use it with |
+| --- | --- | --- |
+{%- for tool in web_tools %}
+{%- import "_partials/web_automation/" ~ tool ~ ".jinja" as web with context %}
+{{ web.readme_row() }}
+{%- endfor %}
+{%- if 'crawlee' in web_automation %}
+
+The crawler is polite by default: it honours robots.txt - Crawl-delay
+included - and sends two requests a second at most. Each crawl keeps its
+queue in memory; Crawlee's file-system storage, for crawls that must survive
+a restart, lives under `$CRAWLEE_STORAGE_DIR` in the data folder.
+{%- endif %}
+{%- if 'playwright' in web_automation %}
+
+Chromium is the build the locked `playwright` package names: the Dockerfile
+installs it into the devcontainer and CI onto its runner, so a Dependabot
+bump of `playwright` brings its browser along. Elsewhere, run
+`uv run playwright install --with-deps --only-shell chromium`.
+{%- endif %}
+{%- if use_agent_browser %}
+
+The coding agents have a browser of their own: `playwright-cli` (Microsoft's
+`@playwright/cli`) opens pages, snapshots them and clicks through them from
+the shell - `playwright-cli --help` lists the commands and the skill file
+that teaches them. It runs its own Chromium, configured in
+`.playwright/cli.config.json`, and writes its snapshots to
+`.playwright-cli/`, which git ignores.
+{%- endif %}
+{%- if example_web_tools and use_examples %}
+
+Starter examples are in `src/{{ package_name }}/examples/<tool>/`, tested in
+`tests/examples/` - each runs against a sample site it ships with. Once you
+are done with them, delete both folders.
 {%- endif %}
 {%- endif %}
 
@@ -142,13 +201,16 @@ releases with Git tags such as `v0.1.0` on projects with a publishing CI. Static
 because a dynamic version makes uv run setuptools to read the metadata, which
 leaves `src/*.egg-info` behind.
 {%- endif %}
-{%- if 'web-api' in features %}
+{%- if use_service_image %}
 
 The production image is the `service` stage of `.devcontainer/Dockerfile`:
-the runtime dependencies and `src/`, run by uvicorn as an unprivileged user.
+the runtime dependencies and `src/`,
+{%- if 'web-api' in features %} run by uvicorn{% else %}
+running `python -m {{ package_name }}.{{ 'crawler' if 'crawlee' in web_automation else 'browser' }}`{% endif %} as an unprivileged user.
 CI's `image` job builds it on every push; push it to your registry of choice
 from there.
 {%- endif %}
+
 {%- if repository_visibility == 'public' %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
@@ -160,6 +222,36 @@ repository or the appropriate GitHub security plan; see its workflow comments.
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
 committing them does not activate branch or tag protection. CodeQL requires
 the appropriate GitHub security plan; see its workflow comments.
+{%- endif %}
+{%- if 'playwright' in web_automation %}
+
+### Running Chromium sandboxed
+
+Chromium's sandbox keeps a page that exploits a browser bug away from the
+rest of the container. In the production image it is opt-in, because the
+host has to allow it:
+
+1. Set `CHROMIUM_SANDBOX=1`.
+2. Start the container with the seccomp profile in
+   `.devcontainer/chromium-seccomp.json` - Docker's default profile plus one
+   rule that lets Chromium create the user namespaces its sandbox is built
+   from. On Kubernetes, install the file on the nodes and point the pod's
+   `securityContext.seccompProfile` (type `Localhost`) at it.
+
+   ```sh
+   docker run --rm --security-opt seccomp=.devcontainer/chromium-seccomp.json \
+     --env CHROMIUM_SANDBOX=1 {{ repo_name }}{{ '' if 'web-api' in features else ' https://example.com' }}
+   ```
+
+3. On Ubuntu 23.10 and later hosts, AppArmor blocks those namespaces as well:
+   run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, and
+   persist it in `/etc/sysctl.d/`.
+
+If the sandbox can't start, the browser fails with an error naming these
+steps. Without `CHROMIUM_SANDBOX=1`, every launch logs a warning - never
+silently unsandboxed. CI's `image` job runs Chromium sandboxed in the image on
+every push. Dependabot doesn't update the profile: `copier update` brings
+the newer Docker default it is rebuilt from.
 {%- endif %}
 
 ## GitHub PAT for Agents
