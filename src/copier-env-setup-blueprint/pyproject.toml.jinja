@@ -46,7 +46,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "{{ target_name }}" }]
 {%- if 'distributable' in features %}
 classifiers = [
-  "Development Status :: 4 - Beta",
+  "Development Status :: 2 - Pre-Alpha",
 {%- if license_type == "proprietary" %}
   "Private :: Do Not Upload",  # PyPI rejects any upload carrying it
 {%- endif %}
@@ -69,6 +69,11 @@ dynamic = ["version"]
 {%- endif %}
 
 [project.urls]
+{%- if 'distributable' in features %}
+# publish.yml publishes each GitHub Release, so its notes are the changelog.
+Changelog = "https://github.com/{{ target_name }}/{{ repo_name }}/releases"
+{%- endif %}
+Issues = "https://github.com/{{ target_name }}/{{ repo_name }}/issues"
 Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"
 
 {% if 'cli' in features and 'distributable' in features -%}
@@ -137,13 +142,16 @@ include = [
 # Run as plain `mypy`. No python_version: mypy uses the running interpreter,
 # whose line requires-python pins - one source of truth.
 files = ["src", "tests"]
-mypy_path = "src"  # so `{{ package_name }}.*` imports resolve without PYTHONPATH (CI)
 strict = true
 # The tests are held to strict too: a typed test catches a fixture or helper
 # used wrong before it runs.
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
 [tool.pytest]
+# importlib (pytest's advice for new projects): test files are imported
+# without putting their folders on sys.path, so two in different folders
+# can share a name.
+addopts = ["--import-mode=importlib"]
 # A warning fails the test that raised it. Silence a known, harmless one with
 # an "ignore:<message>:<category>" entry after "error".
 filterwarnings = ["error"]
@@ -151,15 +159,16 @@ markers = [
   # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
   "online: needs outbound internet access (add it to tests that call a real network service)",
 ]
-# so tests can import `{{ package_name }}.*` without PYTHONPATH (CI)
+{%- if 'distributable' not in features %}
+# uv never installs a virtual project, so tests import `{{ package_name }}.*`
+# from src/ only through this - CI has no PYTHONPATH.
 pythonpath = ["src"]
+{%- endif %}
 strict = true
 testpaths = ["tests"]
 
 [tool.ruff]
 extend-exclude = [".claude/"]
-# no target-version: ruff infers it from requires-python - one source of truth
-line-length = 88  # same as black
 
 [tool.ruff.lint]
 extend-select = [
@@ -213,7 +222,7 @@ convention = "google"
 [tool.rumdl]
 # run as plain `rumdl check .` (skips everything .gitignore skips)
 include = ["**/*.md"]
-line-length = 88  # same as ruff
+line-length = 88
 
 [tool.rumdl.MD013]
 # only prose wraps - long URLs in code and table rows can't
@@ -225,19 +234,24 @@ tables = false
 ".github/pull_request_template.md" = ["MD041"]
 
 [tool.tombi]
-# run as plain `tombi format .` / `tombi lint .` (skips everything .gitignore
-# skips). Lint stays online: it fetches only the schemas its cache lacks, and
-# --offline would turn each of those into a warning - a failure under
-# --error-on-warnings
+# run as plain `tombi format .` / `tombi lint .` Lint stays online: it fetches
+# only the schemas its cache lacks, and --offline would turn each of those into
+# a warning - a failure under --error-on-warnings
 toml-version = "v1.0.0"
 
 [tool.tombi.format.rules]
-line-width = 88  # same as ruff
+line-width = 88
 
 [tool.typos.files]
-# typos skips what .gitignore lists - inside a git repository only, so
-# scripts/lint refuses to run outside one - plus lockfiles and any file named
-# pyproject.toml (built in; scripts/lint feeds this one in on stdin). Hidden
-# files are checked too (.github, .devcontainer, ...), all but git's own.
 extend-exclude = [".git"]
 ignore-hidden = false
+{%- if 'distributable' in features %}
+
+[tool.uv]
+# uv rebuilds the editable install only when a cache key changes. The version
+# comes from git (hatch-vcs), so a new commit or tag must count as one.
+cache-keys = [
+  { file = "pyproject.toml" },
+  { git = { commit = true, tags = true } },
+]
+{%- endif %}

@@ -1,0 +1,49 @@
+#!/bin/sh
+# One-off start for the project's git repository, with the answers copier
+# was given. Git-ignored, so it never lands in a commit - delete it once it
+# has run. Never overwrites anything: it refuses to `git init` an existing
+# repository, and leaves a user.email or user.name git already has alone.
+set -eu
+cd "$(dirname -- "$0")/.."
+script_name="$(basename -- "$0")"
+
+if ! command -v git >/dev/null 2>&1; then
+  echo "$script_name: git not on PATH - install it first." >&2
+  exit 1
+fi
+
+# A project rendered inside another repository: the identity below would land
+# in that repository's config, so stop before touching anything.
+if toplevel="$(git rev-parse --show-toplevel 2>/dev/null)" &&
+  [ "$toplevel" != "$(pwd -P)" ]; then
+  echo "$script_name: $(pwd -P) is inside the git repository $toplevel -" \
+    "move the project out of it, or set it up by hand." >&2
+  exit 1
+fi
+
+if [ -e .git ]; then
+  echo "$script_name: already a git repository - skipping 'git init'."
+else
+  # --initial-branch, not `git config init.defaultBranch`: there is no
+  # repository to hold that setting yet, and --global would change the
+  # user's own default.
+  git init --initial-branch=main
+fi
+
+# `git config <key>` with no scope reads the value git would use - this
+# repository's, else the global or the system one - so a value set in any
+# of them wins over the copier answer.
+set_unless_configured() {
+  if git config --get "$1" >/dev/null; then
+    echo "$script_name: keeping $1 - already set in" \
+      "$(git config --show-origin --get "$1" | cut -f1)."
+  else
+    git config "$1" "$2"
+    echo "$script_name: set $1 to '$2' for this repository."
+  fi
+}
+
+set_unless_configured user.email {{ target_email | shell_quote }}
+set_unless_configured user.name {{ target_name | shell_quote }}
+
+echo "$script_name: done - delete scripts/$script_name, it has no further use."

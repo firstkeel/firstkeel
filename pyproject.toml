@@ -38,9 +38,6 @@ dev = [
 ]
 lint = [
   "djlint>=1.43.1",
-  # packaging lets validate-pyproject (below) check versions, requirements and
-  # license expressions
-  "packaging>=26.3",
   # pip-audit checks the locked python packages against known-CVE databases
   "pip-audit>=2.10.1",
   "ruff>=0.17.1",
@@ -50,8 +47,9 @@ lint = [
   "tombi>=1.9.0",
   "typos>=1.51.1",
   # validate-pyproject checks pyproject.toml against the packaging standards
-  # (PEP 621 and friends)
-  "validate-pyproject>=0.27",
+  # (PEP 621 and friends); [all] locks packaging and the trove-classifiers
+  # list, so the check runs offline
+  "validate-pyproject[all]>=0.27",
   # zizmor lints the GitHub Actions, Dependabot and pre-commit configs for security footguns
   "zizmor>=1.31.1",
 ]
@@ -99,6 +97,10 @@ disallow_incomplete_defs = false
 disallow_untyped_calls = false
 
 [tool.pytest]
+# importlib (pytest's advice for new projects): test files are imported
+# without putting their folders on sys.path, so two in different folders
+# can share a name.
+addopts = ["--import-mode=importlib"]
 # A warning fails the test that raised it. Silence a known, harmless one with
 # an "ignore:<message>:<category>" entry after "error".
 filterwarnings = ["error"]

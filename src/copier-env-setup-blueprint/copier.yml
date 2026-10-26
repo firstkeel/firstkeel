@@ -45,6 +45,15 @@ target_name:
     target_name {{ SLUG_HELP }}
     {% endif %}
 
+target_email:
+  type: str
+  help: Contact email of the GitHub user or organization (ex. `my-user-1@example.com`)
+  default: "{{ unset_if_none(email_or_none(default_git_email())) }}"
+  validator: >-
+    {% if not is_email(target_email) %}
+    target_email {{ EMAIL_HELP }}
+    {% endif %}
+
 repo_name:
   type: str
   help: GitHub repository name (ex. `my-repo-1`)
