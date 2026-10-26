@@ -1,0 +1,87 @@
+"""Render the python_version answers and verify the line reaches every file."""
+
+import tomllib
+
+import pytest
+import yaml
+from future_package.copier_extension import CopierExtension
+from future_package.pins.catalog import Datasource, docker_image
+from future_package.project_types.catalog import Feature, project_types
+from future_package.python.catalog import python_version_spec, supported_python_lines
+from jinja2 import Environment
+
+from tests.paths import TEMPLATE
+from tests.rendering import PINS, PROJECT_TYPES, PYTHON_VERSIONS, Rendered
+
+
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_python_version_reaches_every_file(
+    rendered: Rendered, project_type: str, python_version: str
+) -> None:
+    project_dir = rendered(
+        f"project_type={project_type}", f"python_version={python_version}"
+    )
+    spec = python_version_spec(python_version)
+    distributable = Feature.DISTRIBUTABLE in project_types()[project_type].features
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())["project"]
+    # A package: the line is a floor, and it claims - and CI tests - every
+    # line from there up. An application: exactly one line, no classifiers.
+    lines = [str(line) for line in supported_python_lines(python_version)]
+    if distributable:
+        assert project["requires-python"] == f">={spec.line}"
+        claimed = [
+            classifier.removeprefix("Programming Language :: Python :: ")
+            for classifier in project["classifiers"]
+            if classifier.startswith("Programming Language :: Python :: ")
+        ]
+        assert claimed == lines
+    else:
+        assert project["requires-python"] == f"=={spec.line}.*"
+        assert "classifiers" not in project
+    ci = (project_dir / ".github/workflows/ci.yml").read_text()
+    test_job = yaml.safe_load(ci)["jobs"]["test"]
+    setup_python = next(
+        step["with"]
+        for step in test_job["steps"]
+        if "setup-python" in step.get("uses", "")
+    )
+    if distributable:
+        assert test_job["strategy"]["matrix"]["python-version"] == lines
+        assert setup_python == {"python-version": "${{ matrix.python-version }}"}
+    else:
+        assert "strategy" not in test_job
+        assert setup_python == {"python-version-file": "pyproject.toml"}
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    # The default docker_image_lock: version tag and digest.
+    base = docker_image(spec.image, "digest")
+    assert f"\nFROM {base} AS base\n" in dockerfile
+    assert (project_dir / "tests/test_python_version_consistency.py").is_file()
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["python_version"] == python_version
+    # Computed from python_version on every run - never recorded.
+    assert "python_image" not in answers
+
+
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
+def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
+    # Copier renders choice labels - render them the same way, for the image
+    # the python_version answer pulls.
+    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    env = Environment(extensions=[CopierExtension])
+    python_image = env.from_string(questions["python_image"]["default"]).render(
+        python_version=python_version
+    )
+    assert python_image == python_version_spec(python_version).image
+    labels = {
+        answer: env.from_string(label).render(python_image=python_image)
+        for label, answer in questions["docker_image_lock"]["choices"].items()
+    }
+    image = PINS[Datasource.DOCKER][python_image]
+    assert image.version is not None
+    tagged = f"{image.package}:{image.version}"
+    assert labels["latest"].endswith(
+        f"({image.package}:{image.floating_ref(image.version)})"
+    )
+    assert labels["version"].endswith(f"({tagged})")
+    assert labels["digest"].endswith(f"({tagged}@sha256:...)")

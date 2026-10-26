@@ -9,18 +9,17 @@ this catches one moving without the other.
 
 import re
 import tomllib
-from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+from tests.paths import ROOT
 
 
 def test_python_line_matches_dockerfile() -> None:
-    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
     requires = pyproject["project"]["requires-python"]
     required = re.fullmatch(r"==(\d+\.\d+)\.\*", requires)
     assert required is not None, f"unexpected requires-python {requires!r}"
 
-    dockerfile = (REPO_ROOT / ".devcontainer" / "Dockerfile").read_text()
+    dockerfile = (ROOT / ".devcontainer" / "Dockerfile").read_text()
     image = re.search(
         r"^FROM python:(\d+\.\d+)-slim(?:@sha256:[0-9a-f]{64})? AS base$",
         dockerfile,

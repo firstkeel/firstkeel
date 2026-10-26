@@ -1,0 +1,50 @@
+"""Render the package_set and version_constraint answers and verify the packages."""
+
+import json
+import tomllib
+
+import pytest
+from future_package.harnesses.catalog import Harness
+from future_package.web_automation.catalog import WebTool
+
+from tests.rendering import PINNED_VERSIONS, Rendered, python_requirements
+
+
+@pytest.mark.parametrize(
+    ("package_set", "extras"), [("essential", False), ("all", True)]
+)
+def test_package_set_selects_the_packages(
+    rendered: Rendered, package_set: str, extras: bool
+) -> None:
+    project_dir = rendered(f"package_set={package_set}")
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    package = json.loads((project_dir / "package.json").read_text())
+    pyjokes = f"pyjokes>={PINNED_VERSIONS['python']['pyjokes']}"
+    assert (pyjokes in project["dependency-groups"]["dev"]) is extras
+    assert ("is-odd" in package["devDependencies"]) is extras
+    # "minimum" is the default answer: floors, never exact pins.
+    assert all(">=" in requirement for requirement in python_requirements(project))
+    assert all(v.startswith("^") for v in package["devDependencies"].values())
+    # The lockfiles come from the tasks, which the renders skip - never from
+    # a template.
+    assert not (project_dir / "uv.lock").exists()
+    assert not (project_dir / "package-lock.json").exists()
+
+
+def test_fixed_pins_the_pinned_versions(rendered: Rendered) -> None:
+    # No network: the versions come from the snapshot shipped with the template.
+    # Every harness and web tool too, so every npm pin is rendered.
+    project_dir = rendered(
+        "package_set=all",
+        "version_constraint=fixed",
+        f"dev_coding_harnesses={json.dumps(list(Harness))}",
+        f"web_automation={json.dumps(list(WebTool))}",
+    )
+    pyproject = (project_dir / "pyproject.toml").read_text()
+    project = tomllib.loads(pyproject)
+    package = json.loads((project_dir / "package.json").read_text())
+    for requirement in python_requirements(project):
+        name, version = requirement.split("==")
+        assert PINNED_VERSIONS["python"][name.split("[")[0]] == version, requirement
+    assert package["devDependencies"] == PINNED_VERSIONS["npm"]
+    assert "these pin exact versions." in pyproject

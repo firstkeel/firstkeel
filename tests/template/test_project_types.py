@@ -1,0 +1,246 @@
+"""Render each project type and verify the files and contracts its features bring."""
+
+import json
+import os
+import tomllib
+from datetime import UTC, datetime
+
+import pytest
+import yaml
+from future_package.dependencies.catalog import Ecosystem
+from future_package.dependencies.catalog import catalog as dependency_catalog
+from future_package.harnesses.catalog import SPECS, Harness
+from future_package.project_types.catalog import Feature, project_types
+from future_package.python.catalog import python_version_spec
+
+from tests.rendering import (
+    PINNED_VERSIONS,
+    PROJECT_TYPES,
+    Rendered,
+    python_requirements,
+)
+
+# The files each feature brings - and that a type without it must not get.
+# test_every_feature_names_its_files keeps this in step with Feature.
+FEATURE_FILES = {
+    Feature.DISTRIBUTABLE: (
+        ".github/workflows/publish.yml",
+        "scripts/check_build",
+        "src/sample_project/py.typed",
+    ),
+    Feature.CLI: (
+        "src/sample_project/__main__.py",
+        "src/sample_project/cli.py",
+        "tests/test_cli.py",
+    ),
+    Feature.WEB_API: ("src/sample_project/app.py", "tests/test_app.py"),
+}
+
+
+@pytest.mark.parametrize(
+    "harnesses",
+    [
+        [],
+        ["claude_code"],
+        ["openai_codex"],
+        ["opencode"],
+        ["claude_code", "openai_codex", "opencode"],
+    ],
+)
+def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) -> None:
+    project_dir = rendered(
+        "project_type=python-package",
+        "package_name=custom_package",
+        'project_description=A "quoted" description',
+        f"dev_coding_harnesses={json.dumps(harnesses)}",
+    )
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    assert project["project"]["name"] == "sample-project"
+    assert project["project"]["description"] == 'A "quoted" description'
+    # Derived from git tags at build time - never the placeholder.
+    assert "version" not in project["project"]
+    assert project["project"]["dynamic"] == ["version"]
+    assert project["project"]["scripts"] == {
+        "sample-project": "custom_package.cli:main"
+    }
+    assert project["tool"]["coverage"]["run"]["source"] == ["custom_package"]
+    package = json.loads((project_dir / "package.json").read_text())
+    assert package["name"] == "sample-project-tools"
+    # The harness CLIs are pinned npm tools, never curl-installed.
+    clis = {
+        "claude_code": "@anthropic-ai/claude-code",
+        "openai_codex": "@openai/codex",
+        "opencode": "@opencode/cli",
+    }
+    wanted = {clis[harness] for harness in harnesses}
+    assert set(package["devDependencies"]) & set(clis.values()) == wanted
+    allowed = dependency_catalog().allow_scripts[Ecosystem.NPM]
+    assert set(package.get("allowScripts", {})) == wanted & allowed
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    assert "install.sh" not in dockerfile
+    assert "opencode.ai" not in dockerfile
+    compose_text = (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    compose = yaml.safe_load(compose_text)
+    # Each harness's login and settings survive a rebuild in named volumes.
+    harness_volumes = {
+        f"sp-{volume}": path
+        for harness in harnesses
+        for volume, path in SPECS[Harness(harness)].volumes.items()
+    }
+    assert set(compose.get("volumes", {})) == set(harness_volumes)
+    mounts = compose["services"]["master"]["volumes"]
+    assert {f"{v}:{p}" for v, p in harness_volumes.items()} <= set(mounts)
+    # A harness without volumes gets no mounts - nor their heading or mention.
+    assert ("# persistent virtual drive mappings" in compose_text) is bool(
+        harness_volumes
+    )
+    readme = (project_dir / "README.md").read_text()
+    assert ("config volumes" in readme) is bool(harness_volumes)
+    devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
+    for harness, spec in SPECS.items():
+        if spec.vscode_extension is not None:
+            assert (f'"{spec.vscode_extension}"' in devcontainer) is (
+                harness in harnesses
+            )
+    # A harness without a VS Code extension adds no entry for one.
+    assert '"None"' not in devcontainer
+    assert '""' not in devcontainer
+    # Generated projects don't run Copier, so they get no Copier settings.
+    assert not (project_dir / ".devcontainer/copier_settings.yml").exists()
+    assert (project_dir / "shared_folder/data/.gitkeep").is_file()
+    assert (project_dir / "src/custom_package/py.typed").is_file()
+    for path in (project_dir / "src").rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    for path in (project_dir / ".github/workflows").glob("*.yml"):
+        yaml.safe_load(path.read_text())
+    ci = (project_dir / ".github/workflows/ci.yml").read_text()
+    assert "${{ github.workflow }}" in ci
+    # CI's build job runs the same wheel check as the local script, which
+    # calls the installed console script.
+    build_steps = yaml.safe_load(ci)["jobs"]["build"]["steps"]
+    assert any(step.get("run") == "scripts/check_build" for step in build_steps)
+    check_build = (project_dir / "scripts/check_build").read_text()
+    assert '\n  sample-project greet "build-test"\n' in check_build
+    codeowners = (project_dir / ".github/CODEOWNERS").read_text()
+    assert codeowners.endswith("* @sample-owner\n")
+    assert os.access(project_dir / "scripts/check_build", os.X_OK)
+    assert os.access(project_dir / ".githooks/pre-push", os.X_OK)
+    assert os.access(project_dir / ".githooks/pre-commit", os.X_OK)
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["package_name"] == "custom_package"
+    assert answers["project_type"] == "python-package"
+    assert answers["docker_image_lock"] == "digest"
+    license_text = (project_dir / "LICENSE").read_text()
+    year = datetime.now(UTC).year
+    assert f"Copyright (c) {year} sample-owner\n" in license_text
+    # Computed from the other answers on every run - never recorded.
+    assert "features" not in answers
+    assert "cli_command" not in answers
+    assert "server_databases" not in answers
+    assert not (project_dir / "future_package").exists()
+    assert not (project_dir / "copier.yml").exists()
+    assert not list(project_dir.rglob("*.jinja"))
+
+
+def test_every_feature_names_its_files() -> None:
+    assert set(FEATURE_FILES) == set(Feature)
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_features_decide_the_files(rendered: Rendered, project_type: str) -> None:
+    project_dir = rendered(f"project_type={project_type}")
+    features = project_types()[project_type].features
+    for feature, relative_paths in FEATURE_FILES.items():
+        for relative in relative_paths:
+            assert (project_dir / relative).is_file() is (feature in features), relative
+    for path in (project_dir / "src").rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["project_type"] == project_type
+    assert not list(project_dir.rglob("*.jinja"))
+
+
+def test_rendered_application_contracts(rendered: Rendered) -> None:
+    project_dir = rendered("project_type=python-project")
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    # No build system: uv installs the dependencies, never the project itself.
+    assert "build-system" not in project
+    assert "scripts" not in project["project"]
+    assert "release" not in project["dependency-groups"]
+    # A static placeholder: the project is never built, Git tags track
+    # releases. Not dynamic - that makes uv run setuptools for the metadata,
+    # which leaves src/*.egg-info behind.
+    assert project["project"]["version"] == "0+placeholder.not.a.python.package"
+    assert "dynamic" not in project["project"]
+    assert project["project"]["readme"] == "README.md"
+    assert project["project"]["authors"] == [{"name": "sample-owner"}]
+    assert project["project"]["urls"] == {
+        "Repository": "https://github.com/sample-owner/sample-project"
+    }
+    # The default python_version: one line, not a floor.
+    line = python_version_spec("latest").line
+    assert project["project"]["requires-python"] == f"=={line}.*"
+    assert "classifiers" not in project["project"]
+    assert "hatch" not in project["tool"]
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
+    init = (project_dir / "src/sample_project/__init__.py").read_text()
+    assert "importlib.metadata" not in init
+    # Nothing installs an application, so its CLI runs as a module - the
+    # package itself, through __main__.py.
+    readme = (project_dir / "README.md").read_text()
+    assert "`uv run python -m sample_project greet Ada`" in readme
+    cli = (project_dir / "src/sample_project/cli.py").read_text()
+    assert "run it with `python -m sample_project`" in cli
+    for path in (project_dir / "src").rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")
+    assert not (project_dir / "_partials").exists()
+
+
+def test_rendered_fastapi_contracts(rendered: Rendered) -> None:
+    project_dir = rendered("project_type=fastapi-service")
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    # A service, not a package: no build system, no console script.
+    assert "build-system" not in project
+    assert "scripts" not in project["project"]
+    assert project["project"]["description"] == "A FastAPI web service."
+    runtime = project["project"]["dependencies"]
+    assert f"fastapi>={PINNED_VERSIONS['python']['fastapi']}" in runtime
+    assert any(r.startswith("uvicorn[standard]>=") for r in runtime)
+    assert "release" not in project["dependency-groups"]
+    assert any(r.startswith("httpx2>=") for r in python_requirements(project))
+    app = (project_dir / "src/sample_project/app.py").read_text()
+    assert 'title="Paradox Specifier"' in app
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    assert "FROM base AS service" in dockerfile
+    assert '"sample_project.app:app"' in dockerfile
+    devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
+    assert '"forwardPorts": [8000]' in devcontainer
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    assert set(ci["jobs"]) == {"lint", "test", "image", "ci-success"}
+    readme = (project_dir / "README.md").read_text()
+    assert "uvicorn --app-dir src sample_project.app:app --reload" in readme
+    assert "greet Ada" not in readme
+
+
+def test_other_types_get_no_service_image(rendered: Rendered) -> None:
+    project_dir = rendered("project_type=python-project")
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    assert "AS service" not in dockerfile
+    devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
+    assert "forwardPorts" not in devcontainer
+
+
+def test_tool_config_is_shared_between_project_types(rendered: Rendered) -> None:
+    tools = []
+    for project_type in PROJECT_TYPES:
+        project_dir = rendered(f"project_type={project_type}")
+        tool = tomllib.loads((project_dir / "pyproject.toml").read_text())["tool"]
+        tool.pop("hatch", None)  # a distributable package's build config
+        tools.append(tool)
+    assert all(tool == tools[0] for tool in tools)
+
+
+def test_default_import_name_follows_repository(rendered: Rendered) -> None:
+    project_dir = rendered()
+    assert (project_dir / "src/sample_project/__init__.py").is_file()

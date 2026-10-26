@@ -1,0 +1,134 @@
+"""Render the github_action_lock and docker_image_lock answers and verify the pins."""
+
+import re
+
+import pytest
+from future_package.pins.catalog import Datasource
+from future_package.python.catalog import python_version_spec
+
+from tests.paths import TEMPLATE
+from tests.rendering import (
+    ACTION_LOCKS,
+    IMAGE_LOCKS,
+    PINS,
+    PROJECT_TYPES,
+    PYTHON_VERSIONS,
+    Rendered,
+)
+
+# What a rendered `uses:` line looks like for each github_action_lock answer:
+# the repository, then an optional subdirectory, then the ref.
+USES = {
+    "major": r"(?P<name>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@(?P<ref>[\w./-]+)",
+    "version": r"(?P<name>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?@(?P<tag>v[\d.]+)",
+    "sha": (
+        r"(?P<name>[\w.-]+/[\w.-]+)(?:/[\w./-]+)?"
+        r"@(?P<sha>[0-9a-f]{40}) # (?P<tag>\S+)"
+    ),
+}
+# What CONTRIBUTING.md promises for each github_action_lock and
+# docker_image_lock answer.
+PIN_RULES = {
+    ("sha", "digest"): ("pinned to commit SHAs", "pinned to version tags and digests"),
+    ("version", "version"): ("pinned to release tags", "pinned to version tags -"),
+    ("major", "latest"): (
+        "float on their major versions",
+        "float on their newest tags",
+    ),
+}
+
+
+def test_every_action_lock_has_its_uses_line() -> None:
+    assert list(USES) == ACTION_LOCKS
+
+
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
+@pytest.mark.parametrize("lock", IMAGE_LOCKS)
+def test_pinned_images_render_for_each_lock(
+    rendered: Rendered, lock: str, python_version: str
+) -> None:
+    # No network either: the images come from their snapshot, digests included.
+    project_dir = rendered(
+        f"docker_image_lock={lock}",
+        f"python_version={python_version}",
+    )
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    pulled = [
+        line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ")
+    ]
+    # The answer's own python image, never the other line's.
+    keys = ["uv", "node", "hadolint", python_version_spec(python_version).image]
+    images = PINS[Datasource.DOCKER]
+    expected = {
+        "latest": [
+            f"{images[key].package}:{images[key].floating_ref(str(images[key].version))}"
+            for key in keys
+        ],
+        "version": [f"{images[key].package}:{images[key].version}" for key in keys],
+        "digest": [
+            f"{images[key].package}:{images[key].version}@{images[key].digest}"
+            for key in keys
+        ],
+    }[lock]
+    # base and dev build on earlier stages.
+    assert sorted(pulled[:4]) == sorted(expected)
+
+
+def test_workflow_templates_pin_no_action_themselves() -> None:
+    # Every `uses:` goes through the action() macro, so pins.toml is the one
+    # place the template's SHAs live.
+    for path in (TEMPLATE / ".github/workflows").iterdir():
+        text = path.read_text()
+        assert path.name.endswith(".jinja"), path.name
+        assert not re.search(r"@[0-9a-f]{40}", text), path.name
+        assert "uses:" not in text.replace("uses: {{ action(", ""), path.name
+
+
+@pytest.mark.parametrize("lock", ACTION_LOCKS)
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_pinned_actions_render_for_each_lock(
+    rendered: Rendered, project_type: str, lock: str
+) -> None:
+    # No network either: the actions come from their snapshot.
+    project_dir = rendered(
+        f"project_type={project_type}",
+        f"github_action_lock={lock}",
+    )
+    pins = {pin.package: pin for pin in PINS[Datasource.GITHUB_TAGS].values()}
+    used = set()
+    for path in (project_dir / ".github/workflows").glob("*.yml"):
+        for line in path.read_text().splitlines():
+            if "uses:" not in line:
+                continue
+            match = re.fullmatch(r"\s+(?:- )?uses: " + USES[lock], line)
+            assert match is not None, f"{path.name}: {line}"
+            pin = pins[match["name"]]
+            assert pin.version is not None
+            groups = match.groupdict()
+            assert groups.get("sha", pin.digest) == pin.digest, line
+            assert groups.get("tag", pin.version) == pin.version, line
+            floating = pin.floating_ref(pin.version)
+            assert groups.get("ref", floating) == floating, line
+            used.add(match["name"])
+    assert {"actions/checkout", "github/codeql-action"} <= used
+    # zizmor accepts anything less than a SHA only with the config.
+    assert (project_dir / ".github/zizmor.yml").is_file() is (lock != "sha")
+
+
+@pytest.mark.parametrize(("action_lock", "image_lock"), list(PIN_RULES))
+def test_docs_describe_the_chosen_pins(
+    rendered: Rendered, action_lock: str, image_lock: str
+) -> None:
+    project_dir = rendered(
+        f"github_action_lock={action_lock}",
+        f"docker_image_lock={image_lock}",
+    )
+    contributing = " ".join((project_dir / "CONTRIBUTING.md").read_text().split())
+    for promise in PIN_RULES[action_lock, image_lock]:
+        assert promise in contributing
+    for answers, promises in PIN_RULES.items():
+        if answers != (action_lock, image_lock):
+            for promise in promises:
+                assert promise not in contributing
+    dependabot = (project_dir / ".github/dependabot.yml").read_text()
+    assert ("digests still update" in dependabot) is (image_lock == "digest")

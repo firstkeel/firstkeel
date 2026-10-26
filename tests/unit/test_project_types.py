@@ -35,7 +35,7 @@ def test_copier_choices_come_from_the_catalog() -> None:
 
 
 def test_shipped_types_mean_what_the_templates_expect() -> None:
-    # The template contracts in test_p01_template.py lean on these.
+    # The template contracts in tests/template/ lean on these.
     package = catalog.project_type_spec("python-package")
     assert package.features == (Feature.DISTRIBUTABLE, Feature.CLI)
     assert package.package_sets == ("packaging",)

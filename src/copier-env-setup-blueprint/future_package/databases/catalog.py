@@ -28,7 +28,7 @@
 #   readme_note()                  A line under the README table, if any.
 #   upgrade_note()                 Why Dependabot leaves its major alone, for
 #                dependabot.yml, if there is more to say.
-# tests/test_databases.py fails on a partial that misses one it needs.
+# tests/unit/test_databases.py fails on a partial that misses one it needs.
 #
 # Adding a database:
 #   1. Add it to Database and SPECS below, and write its partial.
@@ -45,7 +45,7 @@
 #   2. Add src/<package>/examples/<name>/ - code and any sample data it reads -
 #      and tests/examples/test_<name>_example.py, gated on
 #      `'<name>' in database_types` in their names, inside the `use_examples`
-#      folders. tests/test_databases.py fails if the two disagree.
+#      folders. tests/unit/test_databases.py fails if the two disagree.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field

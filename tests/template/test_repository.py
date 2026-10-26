@@ -1,0 +1,150 @@
+"""Render the repository answers and verify the docs, license and GitHub settings."""
+
+import json
+import re
+import tomllib
+from datetime import UTC, datetime
+
+import pytest
+import yaml
+from future_package.project_types.catalog import Feature, project_types
+
+from tests.rendering import PINNED_VERSIONS, PROJECT_TYPES, Rendered
+
+# What each license_type answer renders: LICENSE's first line, the SPDX
+# expression pyproject.toml states and the one package.json states.
+LICENSES = {
+    "proprietary": ("License", "LicenseRef-Proprietary", "UNLICENSED"),
+    "mit": ("MIT License", "MIT", "MIT"),
+    "apache_2_0": ("Apache License", "Apache-2.0", "Apache-2.0"),
+}
+# What a project without the paid GitHub features must never mention: the
+# features free on public repositories but paid on private ones, and private
+# vulnerability reporting, which private repositories lack altogether. The
+# `production` environment stays: its deployment branches and tags are free.
+PAID_GITHUB_FEATURE_MENTIONS = (
+    "codeql",
+    "ruleset",
+    "codeowners",
+    "branch protection",
+    "protection rules",
+    "vulnerability reporting",
+    "report a vulnerability",
+)
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_ruleset_requires_the_job_that_needs_every_other(
+    rendered: Rendered, project_type: str
+) -> None:
+    # A required check named after a matrix job never arrives (GitHub reports
+    # `test (3.15)`), so the ruleset requires ci-success alone - which only
+    # holds if ci-success waits on, and fails with, every other job.
+    project_dir = rendered(f"project_type={project_type}")
+    ruleset = json.loads(
+        (project_dir / ".github/rulesets/protect-main.json").read_text()
+    )
+    (checks,) = (
+        rule["parameters"]["required_status_checks"]
+        for rule in ruleset["rules"]
+        if rule["type"] == "required_status_checks"
+    )
+    assert [check["context"] for check in checks] == ["ci-success"]
+    ci = (project_dir / ".github/workflows/ci.yml").read_text()
+    jobs = yaml.safe_load(ci)["jobs"]
+    summary = jobs.pop("ci-success")
+    assert set(summary["needs"]) == set(jobs)
+    assert summary["if"] == "always()"
+    assert "name" not in summary  # the check's context is the job id
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_docs_describe_the_project_not_the_template(
+    rendered: Rendered, project_type: str
+) -> None:
+    project_dir = rendered(f"project_type={project_type}")
+    for name in ("SECURITY.md", "CONTRIBUTING.md", "LICENSE"):
+        text = (project_dir / name).read_text()
+        assert "template" not in text.lower(), name
+        assert "ka-rb0" not in text, name
+    security = (project_dir / "SECURITY.md").read_text()
+    assert "`src/sample_project/`" in security
+    features = project_types()[project_type].features
+    assert ("latest release" in security) is (Feature.DISTRIBUTABLE in features)
+    assert ("production image" in security) is (Feature.WEB_API in features)
+
+
+@pytest.mark.parametrize("license_type", LICENSES)
+def test_license_type_decides_the_license(
+    rendered: Rendered, license_type: str
+) -> None:
+    project_dir = rendered(
+        "project_type=python-package", f"license_type={license_type}"
+    )
+    heading, expression, npm_license = LICENSES[license_type]
+    license_text = (project_dir / "LICENSE").read_text()
+    assert license_text.lstrip().startswith(heading + "\n")
+    assert license_text.endswith(".\n")
+    year = datetime.now(UTC).year
+    assert re.search(rf"\n *Copyright (\(c\) )?{year} sample-owner\n", license_text)
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())["project"]
+    assert project["license"] == expression
+    # PyPI refuses an upload carrying this classifier.
+    private = "Private :: Do Not Upload" in project["classifiers"]
+    assert private is (license_type == "proprietary")
+    package = json.loads((project_dir / "package.json").read_text())
+    assert package["license"] == npm_license
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["license_type"] == license_type
+    assert "license_expression" not in answers
+
+
+# include_paid_github_features is asked only for private repositories: on
+# public ones the features are free, so it stays unrecorded even when passed.
+@pytest.mark.parametrize(
+    ("visibility", "paid", "recorded"),
+    [
+        ("public", "false", None),
+        ("private", "false", False),
+        ("private", "true", True),
+    ],
+)
+def test_paid_github_features_follow_the_visibility(
+    rendered: Rendered, visibility: str, paid: str, recorded: bool | None
+) -> None:
+    project_dir = rendered(
+        "project_type=python-package",
+        f"repository_visibility={visibility}",
+        f"include_paid_github_features={paid}",
+    )
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["repository_visibility"] == visibility
+    assert answers.get("include_paid_github_features") is recorded
+    assert "use_paid_github_features" not in answers
+    included = visibility == "public" or paid == "true"
+    assert (project_dir / ".github/workflows/codeql.yml").exists() is included
+    assert (project_dir / ".github/rulesets").exists() is included
+    assert (project_dir / ".github/CODEOWNERS").exists() is included
+    publish = (project_dir / ".github/workflows/publish.yml").read_text()
+    assert yaml.safe_load(publish)["jobs"]["publish"]["environment"]["name"] == (
+        "production"
+    )
+    security = (project_dir / "SECURITY.md").read_text()
+    assert ("Report a vulnerability" in security) is (visibility == "public")
+    # zizmor is free, so every answer keeps it - in the lint group, both
+    # scripts and both workflows.
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    zizmor = f"zizmor>={PINNED_VERSIONS['python']['zizmor']}"
+    assert zizmor in project["dependency-groups"]["lint"]
+    assert "zizmor --offline ." in (project_dir / "scripts/lint").read_text()
+    assert "zizmor ." in (project_dir / "scripts/audit").read_text()
+    for workflow in ("ci.yml", "audit.yml"):
+        text = (project_dir / ".github/workflows" / workflow).read_text()
+        assert "uv run zizmor" in text, workflow
+    if included:
+        return
+    for path in project_dir.rglob("*"):
+        if path.is_file() and ".git" not in path.parts:
+            text = path.read_text().lower()
+            for mention in PAID_GITHUB_FEATURE_MENTIONS:
+                assert mention not in text, (path, mention)

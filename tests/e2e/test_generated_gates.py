@@ -1,0 +1,141 @@
+"""Generate whole projects and run their own gates - lint, types, tests - online."""
+
+import json
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from future_package.databases.catalog import SPECS as DATABASE_SPECS
+from future_package.databases.catalog import Database
+from future_package.web_automation.catalog import WebTool
+
+from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render
+
+pytestmark = pytest.mark.online
+
+# What a generated project runs before its tests: it installs from its own
+# lockfile, then lint and the strict type check. (codespell, prettier and
+# zizmor are left to the generated project's CI.)
+STATIC_GATES = (
+    ["uv", "sync", "--locked"],
+    ["uv", "run", "ruff", "check", "."],
+    ["uv", "run", "ruff", "format", "--check", "."],
+    ["uv", "run", "rumdl", "check", "."],
+    ["uv", "run", "tombi", "format", "--check", "."],
+    ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
+    ["uv", "run", "validate-pyproject", "pyproject.toml"],
+    ["uv", "run", "mypy"],
+)
+PYTEST_GATE = ["uv", "run", "pytest", "--cov", "-p", "no:cacheprovider"]
+
+
+def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
+    # Its own .venv: UV_PROJECT_ENVIRONMENT would otherwise point uv sync at
+    # this devcontainer's system interpreter, PYTHONPATH at this repo's code.
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
+    }
+    for gate in gates:
+        run = subprocess.run(
+            gate, cwd=project_dir, env=env, capture_output=True, text=True, check=False
+        )
+        assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+def delete_examples(project_dir: Path) -> None:
+    """What the README tells a user to do once they're done with the examples."""
+    shutil.rmtree(project_dir / "src/sample_project/examples")
+    shutil.rmtree(project_dir / "tests/examples")
+
+
+@pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_generated_project_passes_its_own_gates(
+    tmp_path: Path, project_type: str, python_version: str
+) -> None:
+    # The end-to-end proof for a type: what it generates passes its own
+    # STATIC_GATES and 100%-coverage tests - on the Python line each answer
+    # picks, which uv downloads if this devcontainer doesn't run it.
+    result = render(
+        tmp_path,
+        f"project_type={project_type}",
+        f"python_version={python_version}",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
+    # uv reads the metadata without leaving build debris in the working tree.
+    assert not list(tmp_path.glob("src/*.egg-info"))
+
+
+def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
+    # Every database's driver locks and installs, and the connection modules
+    # pass lint and the strict type check. Only the embedded databases' tests
+    # run here: the servers' need the database services - the devcontainer's,
+    # or CI's service containers - which this devcontainer doesn't run.
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(list(Database))}",
+        "include_examples=true",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert_gates_pass(
+        tmp_path,
+        *STATIC_GATES,
+        [
+            "uv",
+            "run",
+            "pytest",
+            "-p",
+            "no:cacheprovider",
+            "tests/test_sqlite_db.py",
+            "tests/test_duckdb_db.py",
+            "tests/examples/",
+        ],
+    )
+
+
+def test_examples_pass_every_gate(tmp_path: Path) -> None:
+    # Starter examples live in the package so that every standard applies to
+    # them - 100% coverage included. Their databases are embedded ones, so the
+    # whole suite runs here. Deleting them must leave every gate passing too.
+    with_example = [d for d, spec in DATABASE_SPECS.items() if spec.example]
+    assert all(DATABASE_SPECS[d].server is None for d in with_example)
+    result = render(
+        tmp_path,
+        f"database_types={json.dumps(with_example)}",
+        "include_examples=true",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
+    delete_examples(tmp_path)
+    assert_gates_pass(tmp_path, ["uv", "run", "mypy"], PYTEST_GATE)
+
+
+def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
+    # Both tools, their examples and the agents' browser: the lockfiles
+    # resolve, and the whole suite runs for real - Chromium included, the
+    # build the project's own playwright names, on the system libraries this
+    # devcontainer has (and CI installs). Deleting the examples must leave
+    # every gate passing too.
+    result = render(
+        tmp_path,
+        f"web_automation={json.dumps(list(WebTool))}",
+        "include_examples=true",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    # The README's first step. The linters skip what .gitignore skips only in
+    # a git repository - here, the .venv, where crawlee ships a template
+    # pyproject.toml of its own.
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    chromium = ["uv", "run", "playwright", "install", "--only-shell", "chromium"]
+    assert_gates_pass(tmp_path, *STATIC_GATES, chromium, PYTEST_GATE)
+    delete_examples(tmp_path)
+    assert_gates_pass(tmp_path, ["uv", "run", "mypy"], PYTEST_GATE)

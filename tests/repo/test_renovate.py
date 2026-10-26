@@ -11,13 +11,13 @@ in production.
 import json
 import re
 import textwrap
-from pathlib import Path
 from typing import Any
 
 import pytest
 from future_package.pins.catalog import PINS_FILE, Datasource, Pins, parse_pins
 
-ROOT = Path(__file__).resolve().parents[1]
+from tests.paths import ROOT
+
 CONFIG = json.loads((ROOT / "renovate.json").read_text())
 MANAGERS = CONFIG["customManagers"]
 
