@@ -50,6 +50,10 @@ INVALID_ANSWERS = [
     ("license_type=gpl", "license_type"),
     ("repository_visibility=internal", "repository_visibility"),
     *(
+        (f"target_email={email}", "target_email must be an email address")
+        for email in ["nope", "me@localhost", "me @example.com"]
+    ),
+    *(
         (f"package_name={name}", "valid ASCII Python identifier")
         for name in ["class", "bad-name", "9package", "foo/bar"]
     ),

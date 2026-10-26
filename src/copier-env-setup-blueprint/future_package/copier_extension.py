@@ -1,3 +1,5 @@
+import shlex
+
 from future_package import (
     copier_questionnaire_defaults as cqd,
 )
@@ -48,6 +50,9 @@ class CopierExtension(Extension):
         super().__init__(environment)
         environment.filters["slugify"] = slug.slugify
         environment.filters["acronym"] = slug.acronym
+        # For answers rendered into shell scripts: is_email lets quotes and `$`
+        # through, so an answer must never reach the shell unquoted.
+        environment.filters["shell_quote"] = shlex.quote
         # The function, not its result: the lookup shells out to `gh` and git,
         # so it only runs when a default actually needs it.
         environment.globals["default_git_user"] = get_default_username

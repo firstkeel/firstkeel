@@ -1,5 +1,6 @@
 """Unit tests for the filters and globals the template's Jinja extension adds."""
 
+import shlex
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
@@ -22,6 +23,7 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     env = Environment(extensions=[copier_extension.CopierExtension])
     assert env.filters["slugify"] is slug.slugify
     assert env.filters["acronym"] is slug.acronym
+    assert env.filters["shell_quote"] is shlex.quote
     default_git_user = env.globals["default_git_user"]
     assert callable(default_git_user)
     assert default_git_user() == "octocat"
