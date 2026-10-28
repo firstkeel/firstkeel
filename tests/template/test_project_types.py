@@ -1,4 +1,4 @@
-"""Render each project type and verify the files and contracts its features bring."""
+"""Render each project type and verify the files and contracts it brings."""
 
 import json
 import os
@@ -8,9 +8,10 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
+from future_package.components.catalog import component, component_choices
+from future_package.components.model import Category
 from future_package.dependencies.catalog import Ecosystem
 from future_package.dependencies.catalog import catalog as dependency_catalog
-from future_package.harnesses.catalog import SPECS, Harness
 from future_package.project_types.catalog import Feature, project_types
 from future_package.python.catalog import python_version_spec
 
@@ -21,21 +22,27 @@ from tests.rendering import (
     python_requirements,
 )
 
-# The files each feature brings - and that a type without it must not get.
-# test_every_feature_names_its_files keeps this in step with Feature.
+# The files each feature and app component brings - and that a type without
+# it must not get. test_every_feature_names_its_files keeps this in step with
+# Feature and the app components.
 FEATURE_FILES = {
     Feature.DISTRIBUTABLE: (
         ".github/workflows/publish.yml",
         "scripts/check_build",
         "src/sample_project/py.typed",
     ),
-    Feature.CLI: (
+}
+APP_FILES = {
+    "cli": (
         "src/sample_project/__main__.py",
         "src/sample_project/cli.py",
         "tests/test_cli.py",
     ),
-    Feature.WEB_API: ("src/sample_project/app.py", "tests/test_app.py"),
+    "web-api": ("src/sample_project/app.py", "tests/test_app.py"),
+    # Crawlee's crawler, which it requires.
+    "crawler-service": ("src/sample_project/crawler.py", "tests/test_crawler.py"),
 }
+HARNESSES = list(component_choices("harnesses").values())
 
 
 @pytest.mark.parametrize(
@@ -53,7 +60,7 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
         "project_type=python-package",
         "package_name=custom_package",
         'project_description=A "quoted" description',
-        f"dev_coding_harnesses={json.dumps(harnesses)}",
+        f"harnesses={json.dumps(harnesses)}",
     )
     project = tomllib.loads((project_dir / "pyproject.toml").read_text())
     assert project["project"]["name"] == "sample-project"
@@ -111,7 +118,7 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     harness_volumes = {
         f"sp-{volume}": path
         for harness in harnesses
-        for volume, path in SPECS[Harness(harness)].volumes.items()
+        for volume, path in component(harness).named_volumes.items()
     }
     assert set(compose.get("volumes", {})) == set(harness_volumes)
     mounts = compose["services"]["workspace"]["volumes"]
@@ -121,13 +128,11 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
         harness_volumes
     )
     readme = (project_dir / "README.md").read_text()
-    assert ("config volumes" in readme) is bool(harness_volumes)
+    assert ("and the named volumes" in readme) is bool(harness_volumes)
     devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
-    for harness, spec in SPECS.items():
-        if spec.vscode_extension is not None:
-            assert (f'"{spec.vscode_extension}"' in devcontainer) is (
-                harness in harnesses
-            )
+    for harness in HARNESSES:
+        for extension in component(harness).vscode_extensions:
+            assert (f'"{extension}"' in devcontainer) is (harness in harnesses)
     # A harness without a VS Code extension adds no entry for one.
     assert '"None"' not in devcontainer
     assert '""' not in devcontainer
@@ -146,7 +151,7 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     build_steps = yaml.safe_load(ci)["jobs"]["build"]["steps"]
     assert any(step.get("run") == "scripts/check_build" for step in build_steps)
     check_build = (project_dir / "scripts/check_build").read_text()
-    assert '\n  sample-project greet "build-test"\n' in check_build
+    assert "\n  sample-project --help\n" in check_build
     # --no-project ignores requires-python - the interpreter is named.
     assert '--python "$python"' in check_build
     # The build backend isn't in uv.lock, so it gets pinned floors instead.
@@ -198,7 +203,7 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     # Computed from the other answers on every run - never recorded.
     assert "features" not in answers
     assert "cli_command" not in answers
-    assert "server_databases" not in answers
+    assert "components" not in answers
     assert not (project_dir / "future_package").exists()
     assert not (project_dir / "copier.yml").exists()
     assert not list(project_dir.rglob("*.jinja"))
@@ -206,15 +211,24 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
 
 def test_every_feature_names_its_files() -> None:
     assert set(FEATURE_FILES) == set(Feature)
+    assert all(component(app).category is Category.APP for app in APP_FILES)
+    assert {app for spec in project_types().values() for app in spec.components} == set(
+        APP_FILES
+    )
 
 
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_features_decide_the_files(rendered: Rendered, project_type: str) -> None:
     project_dir = rendered(f"project_type={project_type}")
-    features = project_types()[project_type].features
+    spec = project_types()[project_type]
     for feature, relative_paths in FEATURE_FILES.items():
         for relative in relative_paths:
-            assert (project_dir / relative).is_file() is (feature in features), relative
+            expected = feature in spec.features
+            assert (project_dir / relative).is_file() is expected, relative
+    for app, app_paths in APP_FILES.items():
+        for relative in app_paths:
+            expected = app in spec.components
+            assert (project_dir / relative).is_file() is expected, relative
     for path in (project_dir / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
@@ -285,11 +299,16 @@ def test_rendered_fastapi_contracts(rendered: Rendered) -> None:
     assert '"sample_project.app:app"' in dockerfile
     devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
     assert '"forwardPorts": [8000]' in devcontainer
+    assert '"8000": { "label": "API" }' in devcontainer
+    # Forwarded by VS Code to the host's localhost - never published.
+    compose = (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    assert "ports:" not in compose
     ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert set(ci["jobs"]) == {"lint", "test", "image", "ci-success"}
     readme = (project_dir / "README.md").read_text()
     assert "uvicorn --app-dir src sample_project.app:app --reload" in readme
     assert "greet Ada" not in readme
+    assert "needed by" not in readme
 
 
 def test_other_types_get_no_service_image(rendered: Rendered) -> None:

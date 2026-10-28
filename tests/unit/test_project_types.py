@@ -5,9 +5,12 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from future_package.components.model import Category
 from future_package.dependencies import catalog as dependency_catalog
 from future_package.project_types import catalog
 from future_package.project_types.catalog import Feature, ProjectType, ProjectTypeError
+
+KNOWN_COMPONENTS = {"web-api": Category.APP, "sqlite": Category.DATABASES}
 
 
 @pytest.fixture(autouse=True)
@@ -31,17 +34,22 @@ def test_copier_choices_come_from_the_catalog() -> None:
         "python-project",
         "python-package",
         "fastapi-service",
+        "crawler-service",
     ]
 
 
 def test_shipped_types_mean_what_the_templates_expect() -> None:
     # The template contracts in tests/template/ lean on these.
     package = catalog.project_type_spec("python-package")
-    assert package.features == (Feature.DISTRIBUTABLE, Feature.CLI)
+    assert package.features == (Feature.DISTRIBUTABLE,)
+    assert package.components == ("cli",)
     assert package.package_sets == ("packaging",)
     service = catalog.project_type_spec("fastapi-service")
-    assert service.features == (Feature.WEB_API,)
+    assert service.features == ()
+    assert service.components == ("web-api",)
     assert service.description == "A FastAPI web service."
+    crawler = catalog.project_type_spec("crawler-service")
+    assert crawler.components == ("crawler-service",)
 
 
 def test_unknown_type_is_rejected() -> None:
@@ -50,13 +58,22 @@ def test_unknown_type_is_rejected() -> None:
 
 
 def test_project_dependencies_add_the_types_sets() -> None:
-    service = catalog.project_dependencies("fastapi-service", "essential", "minimum")
+    package = catalog.project_dependencies("python-package", "essential", "minimum")
     project = catalog.project_dependencies("python-project", "essential", "minimum")
-    runtime = [requirement.name for requirement in service["python"]["runtime"]]
-    assert "fastapi" in runtime
-    assert all(r.name != "fastapi" for r in project["python"]["runtime"])
+    build = [requirement.name for requirement in package["python"]["build"]]
+    assert build == ["hatch-vcs", "hatchling"]
+    assert not project["python"]["build"]
     # The package_set answer still applies on top of the type's own sets.
-    assert project["python"]["lint"] == service["python"]["lint"]
+    assert project["python"]["lint"] == package["python"]["lint"]
+
+
+def test_project_dependencies_add_the_components_sets() -> None:
+    plain = catalog.project_dependencies("fastapi-service", "essential", "minimum")
+    service = catalog.project_dependencies(
+        "fastapi-service", "essential", "minimum", ["web-api"]
+    )
+    assert "fastapi" in [r.name for r in service["python"]["runtime"]]
+    assert "fastapi" not in [r.name for r in plain["python"]["runtime"]]
 
 
 def test_load_reads_every_field(tmp_path: Path) -> None:
@@ -66,7 +83,8 @@ def test_load_reads_every_field(tmp_path: Path) -> None:
         [types.web]
         label = "Web"
         description = "A web thing."
-        features = ["web-api", "cli"]
+        features = ["distributable"]
+        components = ["web-api"]
         package_sets = ["fastapi"]
 
         [types.bare]
@@ -74,11 +92,16 @@ def test_load_reads_every_field(tmp_path: Path) -> None:
         description = "Nothing extra."
         """,
     )
-    assert catalog.load_project_types({"fastapi"}, path) == {
+    assert catalog.load_project_types({"fastapi"}, KNOWN_COMPONENTS, path) == {
         "web": ProjectType(
-            "web", "Web", "A web thing.", (Feature.WEB_API, Feature.CLI), ("fastapi",)
+            "web",
+            "Web",
+            "A web thing.",
+            (Feature.DISTRIBUTABLE,),
+            ("web-api",),
+            ("fastapi",),
         ),
-        "bare": ProjectType("bare", "Bare", "Nothing extra.", (), ()),
+        "bare": ProjectType("bare", "Bare", "Nothing extra.", (), (), ()),
     }
 
 
@@ -96,11 +119,18 @@ VALID = 'label = "A"\ndescription = "B"\n'
         ('[types.a]\nlabel = "A"\n', "types.a.description must be a non-empty"),
         (f"[types.a]\n{VALID}icon = 1\n", r"unknown keys \['icon'\]"),
         (f'[types.a]\n{VALID}features = "cli"\n', "features must be a list"),
-        (f'[types.a]\n{VALID}features = ["cli", "cli"]\n', "lists a name twice"),
-        (f'[types.a]\n{VALID}features = ["gui"]\n', "unknown feature 'gui'"),
+        (
+            f'[types.a]\n{VALID}features = ["distributable", "distributable"]\n',
+            "lists a name twice",
+        ),
+        (f'[types.a]\n{VALID}features = ["cli"]\n', "unknown feature 'cli'"),
+        (f'[types.a]\n{VALID}components = ["nope"]\n', "'nope' is no app component"),
+        (f'[types.a]\n{VALID}components = ["sqlite"]\n', "'sqlite' is no app comp"),
         (f'[types.a]\n{VALID}package_sets = ["nope"]\n', "unknown package set 'nope'"),
     ],
 )
 def test_malformed_types_are_rejected(tmp_path: Path, body: str, error: str) -> None:
     with pytest.raises(ProjectTypeError, match=error):
-        catalog.load_project_types({"essential"}, write_types(tmp_path, body))
+        catalog.load_project_types(
+            {"essential"}, KNOWN_COMPONENTS, write_types(tmp_path, body)
+        )

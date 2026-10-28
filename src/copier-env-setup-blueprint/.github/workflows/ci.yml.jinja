@@ -2,9 +2,11 @@
 {#- The jobs a feature adds append themselves where they are defined, so
     ci-success needs each of them without a second list to keep in step. -#}
 {%- set gated_jobs = [] -%}
-{#- How a database's blocks (_partials/databases/) spell a .devcontainer/.env
-    credential: throwaway values, at least 8 characters for a password (as
-    Neo4j wants). -#}
+{%- set stack = component_stack(components) -%}
+{%- set services = stack.services | map(attribute="name") | list -%}
+{#- How the components' macros (_partials/components/) spell a
+    .devcontainer/.env credential: throwaway values, at least 8 characters for
+    a password (as Neo4j wants). -#}
 {%- macro ci_credential(name) -%}
 {{ "ci-password" if name.endswith("_PASSWORD") else "ci" }}
 {%- endmacro -%}
@@ -70,7 +72,7 @@ jobs:
       # zizmor runs offline there; audit.yml runs its online audits weekly.
       - name: scripts/lint
         run: scripts/lint
-{%- if server_databases %}
+{%- if services %}
 
   # Reads CI's service images out of .devcontainer/docker-compose.yml, where
   # Dependabot bumps them - it can't update a workflow's service images.
@@ -79,8 +81,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-{%- for database in server_databases %}
-      {{ database }}: {% raw %}${{ steps.read.outputs.{% endraw %}{{ database }}{% raw %} }}{% endraw %}
+{%- for service in services %}
+      {{ service }}: {% raw %}${{ steps.read.outputs.{% endraw %}{{ service }}{% raw %} }}{% endraw %}
 {%- endfor %}
     steps:
       - uses: {{ action("checkout") }}
@@ -89,10 +91,10 @@ jobs:
           sparse-checkout: .devcontainer
       # yq comes with the runner image; -e fails the job on a service that
       # names no image.
-      - name: Read the database images
+      - name: Read the service images
         id: read
         run: |
-          for service in {{ server_databases | join(" ") }}; do
+          for service in {{ services | join(" ") }}; do
             image=$(yq -e ".services.$service.image" .devcontainer/docker-compose.yml)
             echo "$service=$image" >> "$GITHUB_OUTPUT"
           done
@@ -101,7 +103,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-{%- if server_databases %}
+{%- if services %}
     needs: [images]
 {%- endif %}
 {%- if 'distributable' in features %}
@@ -112,20 +114,19 @@ jobs:
       matrix:
         python-version: {{ supported_python_lines(python_version) | map('string') | list | tojson }}
 {%- endif %}
-{%- if server_databases %}
-    # The database tests talk to the images docker-compose.yml runs (see the
-    # images job), with throwaway CI credentials. zizmor can't trace those
-    # outputs back to pinned images, so its unpinned-images audit is waived.
+{%- if services %}
+    # The tests talk to the images docker-compose.yml runs (see the images
+    # job), with throwaway CI credentials. zizmor can't trace those outputs
+    # back to pinned images, so its unpinned-images audit is waived.
     services:
-{%- for database in server_databases %}
-{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
-{%- set server = server_spec(database) %}
-      {{ database }}:
-        image: {% raw %}${{ needs.images.outputs.{% endraw %}{{ database }}{% raw %} }}{% endraw %} # zizmor: ignore[unpinned-images]
-{%- if db.server_env is defined %}
+{%- for component in stack.services %}
+{%- set server = component.service %}
+      {{ component.name }}:
+        image: {% raw %}${{ needs.images.outputs.{% endraw %}{{ component.name }}{% raw %} }}{% endraw %} # zizmor: ignore[unpinned-images]
+{%- for env in contributions("service_env", ci_credential, only=[component.name]) %}
         env:
-          {{ db.server_env(ci_credential) | indent(10) }}
-{%- endif %}
+          {{ env | indent(10) }}
+{%- endfor %}
         ports:
           - {{ server.port }}:{{ server.port }}
         options: >-
@@ -138,9 +139,8 @@ jobs:
     # Where the tests connect - what docker-compose.yml sets on the workspace
     # service, pointed at the service containers' published ports.
     env:
-{%- for database in server_databases %}
-{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
-      {{ db.client_env("localhost", ci_credential) | indent(6) }}
+{%- for env in contributions("workspace_env", "localhost", ci_credential, only=services) %}
+      {{ env | indent(6) }}
 {%- endfor %}
 {%- endif %}
     steps:
@@ -156,12 +156,9 @@ jobs:
 {%- endif %}
       - name: Install dependencies
         run: uv sync --locked
-{%- if 'playwright' in web_automation %}
-      # The headless shell the locked playwright names, with its system
-      # libraries - what .devcontainer/Dockerfile's browsers stage installs.
-      - name: Install Chromium
-        run: uv run playwright install --with-deps --only-shell chromium
-{%- endif %}
+{%- for steps in contributions("ci_test_setup") %}
+      {{ steps | indent(6) }}
+{%- endfor %}
       # scripts/test itself, so the run matches the local one - in parallel,
       # at most MAX_TEST_WORKERS workers: a repository variable, or
       # scripts/test's default when it's unset.
@@ -189,7 +186,7 @@ jobs:
       - name: Build the sdist and wheel, then verify the installed wheel
         run: scripts/check_build
 {%- endif %}
-{%- if use_service_image %}
+{%- if stack.service_image %}
 
   # The lint/test jobs run the code from the source tree; this job builds the
   # production image (.devcontainer/Dockerfile's `service` stage) and proves
@@ -207,29 +204,9 @@ jobs:
         run: |
           docker build --file .devcontainer/Dockerfile --target service \
             --tag {{ repo_name }}:ci .
-{%- if 'web-api' in features %}
-      - name: Verify the app imports in the image
-        run: docker run --rm {{ repo_name }}:ci python -c "import {{ package_name }}.app"
-{%- endif %}
-{%- if 'crawlee' in web_automation %}
-      - name: Verify the crawler starts in the image
-        run: docker run --rm --entrypoint python {{ repo_name }}:ci -m {{ package_name }}.crawler --help
-{%- endif %}
-{%- if 'playwright' in web_automation %}
-      # Chromium with its sandbox, as production should run it: the seccomp
-      # profile lets the container create the user namespaces the sandbox
-      # needs, and Ubuntu's AppArmor stops blocking them on this throwaway
-      # runner. A sandbox that can't start fails the run, naming what's missing.
-      - name: Allow user namespaces on the runner
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Verify Chromium runs sandboxed in the image
-        run: >-
-          docker run --rm
-          --security-opt seccomp=.devcontainer/chromium-seccomp.json
-          --env CHROMIUM_SANDBOX=1
-          --entrypoint python {{ repo_name }}:ci
-          -m {{ package_name }}.browser "data:text/html,<title>sandboxed</title>"
-{%- endif %}
+{%- for checks in contributions("ci_image_checks") %}
+      {{ checks | indent(6) }}
+{%- endfor %}
 {%- endif %}
 
   # One check that sums up the jobs above{% if use_paid_github_features %} -

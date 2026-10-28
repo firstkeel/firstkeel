@@ -1,7 +1,7 @@
 {#- DuckDB - a file on the workspace service. Which macro renders what, and
-    where: future_package/databases/catalog.py. -#}
+    where: future_package/components/model.py. -#}
 
-{%- macro client_env(host, credential) -%}
+{%- macro workspace_env(host, credential) -%}
 # The DuckDB database file (src/{{ package_name }}/duckdb_db.py) - in the
 # data folder, so it survives rebuilds and stays out of git.
 DUCKDB_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.duckdb

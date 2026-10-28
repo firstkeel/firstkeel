@@ -1,0 +1,6 @@
+{#- The command-line interface - src/<package>/cli.py. Which macro renders
+    what, and where: future_package/components/model.py. -#}
+
+{%- macro readme_commands() -%}
+| `uv run {{ cli_command }} greet Ada` | Run the starter CLI |
+{%- endmacro %}

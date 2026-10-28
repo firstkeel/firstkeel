@@ -20,7 +20,7 @@ pip_audit_locked() {
 
 check pip_audit_locked
 check npm audit --audit-level=high
-{%- if dev_coding_harnesses %}
+{%- if harnesses %}
 check npm audit --audit-level=high --prefix .devcontainer/agents
 {%- endif %}
 check uv run zizmor .

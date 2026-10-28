@@ -5,6 +5,11 @@
 {%- macro image(key) -%}
 {{ docker_image(key, docker_image_lock) }}
 {%- endmacro -%}
+{%- set stack = component_stack(components) -%}
+{%- set runtime_steps = contributions("runtime_steps") -%}
+{#- The stage the dev and service stages build on: base, plus whatever the
+    components need at runtime too (Playwright's Chromium). -#}
+{%- set runtime = "runtime" if runtime_steps else "base" -%}
 # syntax=docker/dockerfile:1
 
 # uv installs the locked dependencies below. A named stage rather than a
@@ -26,13 +31,12 @@ FROM {{ image("node") }} AS node
 # so Dependabot bumps it. CI copies the binary out of the image this line
 # names too, so the two never drift. A static binary: no libraries needed.
 FROM {{ image("hadolint") }} AS hadolint
-{%- if "duckdb" in database_types %}
+{%- for key in stack.images %}
 
-# The DuckDB shell, copied into the dev stage below - same as uv, a named
-# stage so Dependabot bumps it. The binary links only glibc and libstdc++,
-# which the dev stage already has for Node.js.
-FROM {{ image("duckdb") }} AS duckdb
-{%- endif %}
+# The {{ key }} image, for what the dev stage below copies out of it - same as
+# uv, a named stage so Dependabot bumps it.
+FROM {{ image(key) }} AS {{ key }}
+{%- endfor %}
 
 {% if docker_image_lock == "latest" and python_version == "latest" -%}
 # The newest Python release. requires-python in pyproject.toml must still
@@ -75,38 +79,24 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --inexact --no-default-groups --no-install-project
-{% if 'playwright' in web_automation %}
-# Chromium's headless shell and the system libraries it links, for the dev
-# and service stages below. The build is the one the playwright package in
-# uv.lock names, so a Dependabot bump of it brings its browser along -
-# nothing to pin twice. --only-shell: headless only, half the size of the full
-# browser. A fixed path rather than root's cache, so the service's
-# unprivileged user finds it too.
-FROM base AS browsers
+{% if runtime_steps %}
+# What the dev and service stages below both need at runtime.
+FROM base AS runtime
 
-ARG DEBIAN_FRONTEND=noninteractive
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
-RUN playwright install --with-deps --only-shell chromium \
-    && rm -rf /var/lib/apt/lists/*
+{{ runtime_steps | join("\n\n") }}
 {% endif %}
-{%- if use_service_image %}
-# The production image - the distribution branch: base's runtime packages plus
+{%- set service = stack.service_image %}
+{%- if service %}
+# The production image - the distribution branch: the runtime packages plus
 # the source, none of the dev tooling below. The devcontainer never
 # builds it; build and run it with
 #   docker build --file .devcontainer/Dockerfile --target service --tag {{ repo_name }} .
-{%- if 'web-api' in features %}
-#   docker run --rm --publish 8000:8000 {{ repo_name }}
-{%- else %}
-#   docker run --rm {{ repo_name }} https://example.com
-{%- endif %}
-{%- if 'playwright' in web_automation %}
-# Chromium comes from the browsers stage. It runs without its sandbox unless
-# CHROMIUM_SANDBOX=1, which needs the container started with
-# .devcontainer/chromium-seccomp.json - see the README.
-{%- endif %}
-FROM {{ 'browsers' if 'playwright' in web_automation else 'base' }} AS service
+#   docker run --rm
+{%- if service.port %} --publish {{ service.port }}:{{ service.port }}{% endif %} {{ repo_name }}
+{%- for argument in service.example_arguments %} {{ argument }}{% endfor %}
+FROM {{ runtime }} AS service
 
-# The {{ 'app' if 'web-api' in features else 'code' }} needs no root - nor write access to its own code.
+# The code needs no root - nor write access to its own code.
 RUN useradd --system --no-create-home --uid 10001 app
 WORKDIR /app
 COPY src/ src/
@@ -117,22 +107,17 @@ RUN python -m compileall -q src/
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-{%- if 'crawlee' in web_automation %}
-# Crawlee's file-system storage, if a crawl uses it - writable by the app
-# user; mount a volume here to keep it.
-ENV CRAWLEE_STORAGE_DIR=/data/crawlee
-RUN install --directory --owner=10001 /data
-{%- endif %}
+{%- for steps in contributions("service_steps") %}
+{{ steps }}
+{%- endfor %}
 # By UID, not name: Kubernetes' runAsNonRoot can only verify a numeric user.
 USER 10001
-{%- if 'web-api' in features %}
-EXPOSE 8000
-CMD ["uvicorn", "{{ package_name }}.app:app", "--host", "0.0.0.0", "--port", "8000"]
-{%- else %}
-ENTRYPOINT ["python", "-m", "{{ package_name }}.{{ 'crawler' if 'crawlee' in web_automation else 'browser' }}"]
+{%- if service.port %}
+EXPOSE {{ service.port }}
 {%- endif %}
+{{ "ENTRYPOINT" if service.takes_arguments else "CMD" }} {{ service.argv(package_name) | tojson }}
 {% endif %}
-FROM {{ 'browsers' if 'playwright' in web_automation else 'base' }} AS dev
+FROM {{ runtime }} AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
 
@@ -145,10 +130,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dos2unix \
     libatomic1 \
     git \
-{%- if "sqlite" in database_types %}
-    # The shell for the SQLite database file - Python's sqlite3 module needs
-    # nothing installed: `sqlite3 "$SQLITE_PATH"`.
-    sqlite3 \
+{%- if stack.apt_packages %}
+    # The components' own packages.
+{%- for package in stack.apt_packages %}
+    {{ package }} \
+{%- endfor %}
 {%- endif %}
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
@@ -175,11 +161,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
-{%- if "duckdb" in database_types %}
+{%- if stack.image_copies %}
 
-# The shell for the DuckDB database file - the duckdb package is the
-# driver, this is for a look by hand: `duckdb "$DUCKDB_PATH"`.
-COPY --from=duckdb /duckdb /usr/local/bin/duckdb
+# What the components copy out of the images above.
+{%- for copy in stack.image_copies %}
+COPY --from={{ copy.image }} {{ copy.source }} {{ copy.target }}
+{%- endfor %}
 {%- endif %}
 
 # npm-based lint/format tools at the exact versions in package-lock.json - to
@@ -193,7 +180,7 @@ RUN --mount=type=cache,target=/root/.npm \
 ENV PATH="/opt/npm-tools/node_modules/.bin:${PATH}"
 # Let Node-based config files resolve packages from the baked-in prefix.
 ENV NODE_PATH=/opt/npm-tools/node_modules
-{%- if dev_coding_harnesses %}
+{%- if harnesses %}
 
 # The coding-agent CLIs, from a manifest of their own (.devcontainer/agents/)
 # that only this image installs - CI's `npm ci` of the lint tools never runs
@@ -205,16 +192,10 @@ RUN --mount=type=cache,target=/root/.npm \
     npm ci --prefix /opt/agent-tools --no-audit --no-fund
 ENV PATH="/opt/agent-tools/node_modules/.bin:${PATH}"
 {%- endif %}
-{%- if use_agent_browser %}
+{%- for steps in contributions("dev_steps") %}
 
-# The coding agents' browser: @playwright/cli brings its own Playwright build,
-# so it gets the headless shell that build names - next to the Python one,
-# with the same system libraries. .playwright/cli.config.json picks it over
-# Google Chrome. NO_UPDATE_NOTIFIER: .devcontainer/agents/package-lock.json
-# moves its version, not a prompt to install the newest one globally.
-ENV NO_UPDATE_NOTIFIER=1
-RUN playwright-cli install-browser --only-shell chromium
-{%- endif %}
+{{ steps }}
+{%- endfor %}
 
 # Install the dev Python packages (pytest, mypy, ruff, etc.) at the
 # exact versions in uv.lock.

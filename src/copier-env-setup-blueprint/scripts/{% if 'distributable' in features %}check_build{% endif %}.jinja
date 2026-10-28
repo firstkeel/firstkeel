@@ -11,8 +11,8 @@ uv build --out-dir "$build_dir"
 python=$(uv python find)
 env -u PYTHONPATH uv run --isolated --no-project --python "$python" \
   --with "$build_dir"/*.whl -- \
-{%- if 'cli' in features %}
-  {{ cli_command }} greet "build-test"
+{%- if component_stack(components).console_script %}
+  {{ cli_command }} --help
 {%- else %}
   python -c "import {{ package_name }}"
 {%- endif %}

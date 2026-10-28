@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
+from future_package.components.catalog import component
 from future_package.project_types.catalog import Feature, project_types
 
 from tests.rendering import PINNED_VERSIONS, PROJECT_TYPES, Rendered
@@ -69,9 +70,10 @@ def test_docs_describe_the_project_not_the_template(
         assert "ka-rb0" not in text, name
     security = (project_dir / "SECURITY.md").read_text()
     assert "`src/sample_project/`" in security
-    features = project_types()[project_type].features
-    assert ("latest release" in security) is (Feature.DISTRIBUTABLE in features)
-    assert ("production image" in security) is (Feature.WEB_API in features)
+    spec = project_types()[project_type]
+    assert ("latest release" in security) is (Feature.DISTRIBUTABLE in spec.features)
+    image = any(component(app).service_image for app in spec.components)
+    assert ("production image" in security) is image
 
 
 @pytest.mark.parametrize("license_type", LICENSES)

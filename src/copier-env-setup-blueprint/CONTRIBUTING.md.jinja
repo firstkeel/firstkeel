@@ -12,7 +12,7 @@
 
 - Dependencies are declared once and locked: python in `pyproject.toml` +
   `uv.lock`, npm tools in `package.json` + `package-lock.json`
-{%- if dev_coding_harnesses %} (the coding-agent
+{%- if harnesses %} (the coding-agent
   CLIs in `.devcontainer/agents/`, which only the devcontainer image installs)
 {%- endif %}.
   Never add an unlocked install step.
@@ -26,7 +26,7 @@
 - GitHub Actions float on their major versions (`actions/checkout@v7`) -
   Dependabot proposes each new major.
 {% endif -%}
-{% set database_images = ' and database service images' if server_databases else '' -%}
+{% set database_images = ' and service images' if component_stack(components).services else '' -%}
 {% if docker_image_lock == 'digest' -%}
 - Docker base images{{ database_images }} stay pinned to version tags and
   digests - Dependabot keeps the pins current.

@@ -7,9 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from future_package.databases.catalog import SPECS as DATABASE_SPECS
-from future_package.databases.catalog import Database
-from future_package.web_automation.catalog import WebTool
+from future_package.components.catalog import component, component_choices
 
 from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render
 
@@ -31,6 +29,16 @@ STATIC_GATES = (
 )
 # What the project's CI runs - in parallel, its default number of workers.
 PYTEST_GATE = ["scripts/test", "--online"]
+
+
+def init_git(project_dir: Path) -> None:
+    """
+    Make the project a git repository - the README's first step.
+
+    The linters skip what .gitignore skips only in a git repository - here,
+    the .venv, where crawlee ships a template pyproject.toml of its own.
+    """
+    subprocess.run(["git", "init", "--quiet"], cwd=project_dir, check=True)
 
 
 def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
@@ -69,6 +77,7 @@ def test_generated_project_passes_its_own_gates(
         tasks=True,
     )
     assert result.returncode == 0, result.stderr
+    init_git(tmp_path)
     assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
     # uv reads the metadata without leaving build debris in the working tree.
     assert not list(tmp_path.glob("src/*.egg-info"))
@@ -81,7 +90,7 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
     # or CI's service containers - which this devcontainer doesn't run.
     result = render(
         tmp_path,
-        f"database_types={json.dumps(list(Database))}",
+        f"databases={json.dumps(list(component_choices('databases').values()))}",
         "include_examples=true",
         tasks=True,
     )
@@ -106,11 +115,12 @@ def test_examples_pass_every_gate(tmp_path: Path) -> None:
     # Starter examples live in the package so that every standard applies to
     # them - 100% coverage included. Their databases are embedded ones, so the
     # whole suite runs here. Deleting them must leave every gate passing too.
-    with_example = [d for d, spec in DATABASE_SPECS.items() if spec.example]
-    assert all(DATABASE_SPECS[d].server is None for d in with_example)
+    databases = component_choices("databases").values()
+    with_example = [d for d in databases if component(d).example]
+    assert all(component(d).service is None for d in with_example)
     result = render(
         tmp_path,
-        f"database_types={json.dumps(with_example)}",
+        f"databases={json.dumps(with_example)}",
         "include_examples=true",
         tasks=True,
     )
@@ -128,15 +138,12 @@ def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
     # every gate passing too.
     result = render(
         tmp_path,
-        f"web_automation={json.dumps(list(WebTool))}",
+        f"web_automation={json.dumps(list(component_choices('web_automation').values()))}",
         "include_examples=true",
         tasks=True,
     )
     assert result.returncode == 0, result.stderr
-    # The README's first step. The linters skip what .gitignore skips only in
-    # a git repository - here, the .venv, where crawlee ships a template
-    # pyproject.toml of its own.
-    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    init_git(tmp_path)
     chromium = ["uv", "run", "playwright", "install", "--only-shell", "chromium"]
     assert_gates_pass(tmp_path, *STATIC_GATES, chromium, PYTEST_GATE)
     delete_examples(tmp_path)

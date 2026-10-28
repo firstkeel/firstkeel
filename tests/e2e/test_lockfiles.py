@@ -43,13 +43,13 @@ def test_tasks_generate_matching_lockfiles(
         p["name"]: p
         for p in tomllib.loads((tmp_path / "uv.lock").read_text())["package"]
     }
-    features = project_types()[project_type].features
-    distributable = Feature.DISTRIBUTABLE in features
+    spec = project_types()[project_type]
+    distributable = Feature.DISTRIBUTABLE in spec.features
     source = {"editable": "."} if distributable else {"virtual": "."}
     assert locked["sample-project"]["source"] == source
     # validate-pyproject[all]: the classifier list is locked, not downloaded.
     assert "trove-classifiers" in locked
-    assert ("fastapi" in locked) is (Feature.WEB_API in features)
+    assert ("fastapi" in locked) is ("web-api" in spec.components)
     assert ("pyjokes" in locked) is (package_set == "all")
     package = json.loads((tmp_path / "package.json").read_text())
     npm_lock = json.loads((tmp_path / "package-lock.json").read_text())

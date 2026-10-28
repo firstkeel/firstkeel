@@ -79,8 +79,8 @@ python.build = ["hatch-vcs", "hatchling"]
 python.runtime = ["fastapi", "uvicorn[standard]"]
 python.dev = ["httpx2"]
 
-# The drivers of the `database_types` answers (see
-# ../databases/catalog.py). SQLite's, sqlite3, ships with Python.
+# The drivers of the `databases` components (see
+# ../components/databases.py). SQLite's, sqlite3, ships with Python.
 [sets.duckdb]
 python.runtime = ["duckdb"]
 
@@ -99,7 +99,8 @@ python.runtime = ["neo4j"]
 [sets.redis]
 python.runtime = ["redis"]
 
-# The tools of the `web_automation` answers (see ../web_automation/catalog.py).
+# The tools of the `web_automation` components (see
+# ../components/web_automation.py).
 # Crawlee's parsel extra is its HTML parser; Playwright's browser isn't a
 # package - `playwright install` fetches the build this pin brings.
 [sets.crawlee]
@@ -118,8 +119,8 @@ python.runtime = ["crawlee[playwright]"]
 [sets.playwright_cli]
 npm.agents = ["@playwright/cli"]
 
-# The CLIs of the `dev_coding_harnesses` answers (see
-# ../harnesses/catalog.py) - the vendors' official npm packages.
+# The CLIs of the `harnesses` components (see
+# ../components/harnesses.py) - the vendors' official npm packages.
 [sets.claude_code]
 npm.agents = ["@anthropic-ai/claude-code"]
 

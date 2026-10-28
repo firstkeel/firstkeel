@@ -88,7 +88,7 @@ floating = "latest"
 version = "v2.15.1"
 digest = "sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d"
 
-# The DuckDB shell for the `duckdb` database_types answer - the Dockerfile
+# The DuckDB shell for the `duckdb` component - the Dockerfile
 # copies the CLI out of it, like uv's. Not a service: DuckDB is a file on the
 # workspace service, opened in-process. Releases only - the floating `latest`
 # has no number to compare.
@@ -118,8 +118,8 @@ floating = false
 version = "3.14-slim"
 digest = "sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8"
 
-# The database services .devcontainer/docker-compose.yml runs, one per server
-# `database_types` answer, keyed after it - the official images. Each data
+# The services .devcontainer/docker-compose.yml runs, one per component with
+# a service, keyed after it - the official images. Each data
 # volume belongs to its major: a new major has to upgrade the data first
 # (pg_upgrade, MongoDB's feature compatibility version), so the major is fixed
 # in the track and only moves by hand. Within it, the newest release is

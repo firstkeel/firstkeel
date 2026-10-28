@@ -7,23 +7,24 @@ from pathlib import Path
 
 import pytest
 import yaml
-from future_package.web_automation import seccomp
-from future_package.web_automation.catalog import WebTool, example_web_tools
+from future_package.components import chromium_seccomp as seccomp
+from future_package.components.catalog import component_choices
 
 from tests.rendering import Rendered
 
+WEB_TOOLS = list(component_choices("web_automation").values())
 # Each tool alone, both, and none - a valid answer of its own.
-WEB_AUTOMATION_ANSWERS = [[], *([tool] for tool in WebTool), list(WebTool)]
+WEB_AUTOMATION_ANSWERS = [[], *([tool] for tool in WEB_TOOLS), WEB_TOOLS]
 # The files each tool brings - and that a project without it must not get.
 WEB_TOOL_FILES = {
-    WebTool.CRAWLEE: ("src/sample_project/crawler.py", "tests/test_crawler.py"),
-    WebTool.PLAYWRIGHT: ("src/sample_project/browser.py", "tests/test_browser.py"),
+    "crawlee": ("src/sample_project/crawler.py", "tests/test_crawler.py"),
+    "playwright": ("src/sample_project/browser.py", "tests/test_browser.py"),
 }
 SECCOMP_PROFILE = ".devcontainer/chromium-seccomp.json"
 
 
 def test_every_web_tool_names_its_files() -> None:
-    assert set(WEB_TOOL_FILES) == set(WebTool)
+    assert list(WEB_TOOL_FILES) == WEB_TOOLS
 
 
 def env_example_names(project_dir: Path) -> set[str]:
@@ -38,10 +39,10 @@ def test_web_automation_decides_the_setup(
 ) -> None:
     project_dir = rendered(
         f"web_automation={json.dumps(web_automation)}",
-        f"dev_coding_harnesses={json.dumps(harnesses)}",
+        f"harnesses={json.dumps(harnesses)}",
     )
-    crawlee = WebTool.CRAWLEE in web_automation
-    playwright = WebTool.PLAYWRIGHT in web_automation
+    crawlee = "crawlee" in web_automation
+    playwright = "playwright" in web_automation
     # The agents get a browser only when there are agents to drive it.
     agents = playwright and bool(harnesses)
     for tool, relative_paths in WEB_TOOL_FILES.items():
@@ -73,21 +74,14 @@ def test_web_automation_decides_the_setup(
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     install = "RUN playwright install --with-deps --only-shell chromium \\\n"
     assert (install in dockerfile) is playwright
-    assert ("\nFROM base AS browsers\n" in dockerfile) is playwright
-    stage = "browsers" if playwright else "base"
+    assert ("\nFROM base AS runtime\n" in dockerfile) is playwright
+    stage = "runtime" if playwright else "base"
     assert f"\nFROM {stage} AS dev\n" in dockerfile
     assert (
         "\nRUN playwright-cli install-browser --only-shell chromium\n" in dockerfile
     ) is (agents)
-    # A crawler or browser ships in a production image of its own, unprivileged.
-    assert (f"\nFROM {stage} AS service\n" in dockerfile) is bool(web_automation)
-    if web_automation:
-        module = "crawler" if crawlee else "browser"
-        entrypoint = f'ENTRYPOINT ["python", "-m", "sample_project.{module}"]'
-        assert entrypoint in dockerfile
-        service = dockerfile[dockerfile.index("AS service\n") :]
-        assert "\nUSER 10001\n" in service
-    assert ("ENV CRAWLEE_STORAGE_DIR=/data/crawlee\n" in dockerfile) is crawlee
+    # The project type owns the production image - never a tool.
+    assert "AS service" not in dockerfile
 
     # The sandbox's seccomp profile, exactly as the template keeps it.
     profile = project_dir / SECCOMP_PROFILE
@@ -105,19 +99,7 @@ def test_web_automation_decides_the_setup(
     jobs = yaml.safe_load(ci)["jobs"]
     test_steps = [step.get("name") for step in jobs["test"]["steps"]]
     assert ("Install Chromium" in test_steps) is playwright
-    assert ("image" in jobs) is bool(web_automation)
-    if web_automation:
-        runs = [step.get("run", "") for step in jobs["image"]["steps"]]
-        crawler_check = "docker run --rm --entrypoint python sample-project:ci"
-        crawler_check += " -m sample_project.crawler --help"
-        assert (crawler_check in runs) is crawlee
-        sandboxed = [run for run in runs if "CHROMIUM_SANDBOX=1" in run]
-        assert bool(sandboxed) is playwright
-        if playwright:
-            (run,) = sandboxed
-            assert f"--security-opt seccomp={SECCOMP_PROFILE}" in run
-            sysctl = "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
-            assert runs.index(sysctl) < runs.index(run)
+    assert "image" not in jobs
 
     project = tomllib.loads((project_dir / "pyproject.toml").read_text())
     runtime = {r.split(">=")[0] for r in project["project"]["dependencies"]}
@@ -147,26 +129,68 @@ def test_web_automation_decides_the_setup(
     assert ("## Web crawling and browser automation" in readme) is bool(web_automation)
     assert ("`sample_project.crawler.crawl()`" in readme) is crawlee
     assert ("`sample_project.browser.open_browser()`" in readme) is playwright
-    assert ("### Running Chromium sandboxed" in readme) is playwright
+    assert ("\n## Running Chromium sandboxed\n" in readme) is playwright
     assert ("playwright-cli --help" in readme) is agents
+    # The agents' browser is a paragraph of the tools' section, never of the
+    # sandbox's, which comes after it.
+    if agents:
+        assert readme.index("playwright-cli --help") < readme.index(
+            "## Running Chromium sandboxed"
+        )
     agents_md = (project_dir / "AGENTS.md").read_text()
     assert ("## Browsing the web" in agents_md) is agents
     dependabot = (project_dir / ".github/dependabot.yml").read_text()
     assert ("Chromium has no entry of its own" in dependabot) is playwright
     security = (project_dir / "SECURITY.md").read_text()
-    assert ("production image" in security) is bool(web_automation)
+    assert "production image" not in security
 
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
     assert answers["web_automation"] == web_automation
     # Computed from the answers on every run - never recorded.
-    for computed in (
-        "web_tools",
-        "example_web_tools",
-        "use_agent_browser",
-        "use_service_image",
-    ):
-        assert computed not in answers
+    assert "components" not in answers
     assert not list(project_dir.rglob("*.jinja"))
+
+
+@pytest.mark.parametrize("web_automation", [[], ["crawlee"], ["playwright"]])
+def test_the_crawler_service_ships_the_crawler(
+    rendered: Rendered, web_automation: list[str]
+) -> None:
+    # Crawlee comes along whether it was chosen or not - the README says why.
+    project_dir = rendered(
+        "project_type=crawler-service",
+        f"web_automation={json.dumps(web_automation)}",
+        "harnesses=[]",
+    )
+    playwright = "playwright" in web_automation
+    assert (project_dir / "src/sample_project/crawler.py").is_file()
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    stage = "runtime" if playwright else "base"
+    assert f"\nFROM {stage} AS service\n" in dockerfile
+    service = dockerfile[dockerfile.index("AS service\n") : dockerfile.index("AS dev")]
+    assert '\nENTRYPOINT ["python", "-m", "sample_project.crawler"]\n' in service
+    assert "\nUSER 10001\n" in service
+    assert "ENV CRAWLEE_STORAGE_DIR=/data/crawlee\n" in service
+    assert "EXPOSE" not in service
+    assert "#   docker run --rm sample-project https://example.com\n" in dockerfile
+
+    jobs = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    runs = [step.get("run", "") for step in jobs["jobs"]["image"]["steps"]]
+    assert "docker run --rm sample-project:ci --help" in runs
+    sandboxed = [run for run in runs if "CHROMIUM_SANDBOX=1" in run]
+    assert bool(sandboxed) is playwright
+    if playwright:
+        (run,) = sandboxed
+        assert f"--security-opt seccomp={SECCOMP_PROFILE}" in run
+        sysctl = "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+        assert runs.index(sysctl) < runs.index(run)
+
+    readme = (project_dir / "README.md").read_text()
+    assert "- `crawlee`, needed by `crawler-service`\n" in readme
+    assert "\npython -m sample_project.crawler\n" in readme
+    security = (project_dir / "SECURITY.md").read_text()
+    assert "production image" in security
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["web_automation"] == web_automation
 
 
 def test_an_api_with_a_browser_ships_chromium_in_its_image(rendered: Rendered) -> None:
@@ -175,7 +199,7 @@ def test_an_api_with_a_browser_ships_chromium_in_its_image(rendered: Rendered) -
         "project_type=fastapi-service", 'web_automation=["playwright"]'
     )
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
-    assert "\nFROM browsers AS service\n" in dockerfile
+    assert "\nFROM runtime AS service\n" in dockerfile
     assert '"sample_project.app:app"' in dockerfile
     assert "ENTRYPOINT" not in dockerfile
     ci = (project_dir / ".github/workflows/ci.yml").read_text()
@@ -188,23 +212,23 @@ def test_an_api_with_a_browser_ships_chromium_in_its_image(rendered: Rendered) -
 # include_examples is asked when a chosen database or web tool has a starter
 # example - the two share the question and the folders.
 @pytest.mark.parametrize(
-    ("database_types", "web_automation", "include", "found"),
+    ("databases", "web_automation", "include", "found"),
     [
         ([], ["crawlee"], "false", None),
         ([], ["crawlee"], "true", ["crawlee"]),
         (["sqlite"], ["playwright"], "true", ["playwright"]),
-        (["duckdb"], list(WebTool), "true", ["crawlee", "duckdb", "playwright"]),
+        (["duckdb"], WEB_TOOLS, "true", ["crawlee", "duckdb", "playwright"]),
     ],
 )
 def test_include_examples_follows_the_web_tools(
     rendered: Rendered,
-    database_types: list[str],
+    databases: list[str],
     web_automation: list[str],
     include: str,
     found: list[str] | None,
 ) -> None:
     project_dir = rendered(
-        f"database_types={json.dumps(database_types)}",
+        f"databases={json.dumps(databases)}",
         f"web_automation={json.dumps(web_automation)}",
         f"include_examples={include}",
     )
@@ -213,9 +237,9 @@ def test_include_examples_follows_the_web_tools(
     examples = project_dir / "src/sample_project/examples"
     assert examples.is_dir() is bool(found)
     readme = (project_dir / "README.md").read_text()
-    web_examples = list(example_web_tools(web_automation)) if found else []
+    web_examples = [tool for tool in web_automation if tool in (found or [])]
     assert ("src/sample_project/examples/<tool>/" in readme) is bool(web_examples)
-    database_examples = bool(found) and "duckdb" in database_types
+    database_examples = bool(found) and "duckdb" in databases
     assert ("src/sample_project/examples/<database>/" in readme) is database_examples
     if not found:
         return

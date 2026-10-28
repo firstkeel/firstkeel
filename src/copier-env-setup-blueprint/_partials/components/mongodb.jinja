@@ -1,8 +1,8 @@
 {#- MongoDB - the mongodb service. Which macro renders what, and where:
-    future_package/databases/catalog.py. -#}
-{%- set server = server_spec("mongodb") %}
+    future_package/components/model.py. -#}
+{%- set server = component("mongodb").service %}
 
-{%- macro client_env(host, credential) -%}
+{%- macro workspace_env(host, credential) -%}
 # Where src/{{ package_name }}/mongodb_db.py connects.
 MONGODB_HOST: {{ host }}
 MONGODB_PORT: {{ server.port }}
@@ -10,12 +10,12 @@ MONGODB_USERNAME: {{ credential("MONGODB_USERNAME") }}
 MONGODB_PASSWORD: {{ credential("MONGODB_PASSWORD") }}
 {%- endmacro %}
 
-{%- macro server_env(credential) -%}
+{%- macro service_env(credential) -%}
 MONGO_INITDB_ROOT_USERNAME: {{ credential("MONGODB_USERNAME") }}
 MONGO_INITDB_ROOT_PASSWORD: {{ credential("MONGODB_PASSWORD") }}
 {%- endmacro %}
 
-{%- macro compose_service() -%}
+{%- macro service_keys() -%}
 # The root user is only created when the data volume is first created. The
 # healthcheck's `ping` needs no authentication.
 {%- endmacro %}

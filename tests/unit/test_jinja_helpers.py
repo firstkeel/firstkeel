@@ -6,10 +6,11 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from future_package import copier_extension, dates, slug, validation
+from future_package.components import catalog as components
+from future_package.components import partials
 from future_package.copier_questionnaire_defaults import unset_if_none
 from future_package.dependencies import catalog
 from future_package.github.token import url_generation
-from future_package.harnesses import catalog as harnesses
 from future_package.project_types import catalog as project_types
 from future_package.python import catalog as python_versions
 from jinja2 import Environment
@@ -38,10 +39,11 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.globals["EMAIL_HELP"] == validation.EMAIL_HELP
     assert env.globals["dependencies"] is project_types.project_dependencies
     assert env.globals["package_set_choices"] is catalog.package_set_choices
-    assert (
-        env.globals["dev_coding_harness_choices"]
-        is harnesses.dev_coding_harness_choices
-    )
+    assert env.globals["component_choices"] is components.component_choices
+    assert env.globals["resolve_components"] is components.resolve_components
+    assert env.globals["component_stack"] is components.component_stack
+    assert env.globals["component"] is components.component
+    assert env.globals["contributions"] is partials.contributions
     assert env.globals["project_type_choices"] is project_types.project_type_choices
     assert env.globals["project_type_spec"] is project_types.project_type_spec
     assert (

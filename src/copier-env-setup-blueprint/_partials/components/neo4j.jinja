@@ -1,8 +1,8 @@
 {#- Neo4j - the neo4j service. Which macro renders what, and where:
-    future_package/databases/catalog.py. -#}
-{%- set server = server_spec("neo4j") %}
+    future_package/components/model.py. -#}
+{%- set server = component("neo4j").service %}
 
-{%- macro client_env(host, credential) -%}
+{%- macro workspace_env(host, credential) -%}
 # Where src/{{ package_name }}/neo4j_db.py connects - its Bolt port. The
 # image only lets the password be set: the user is neo4j.
 NEO4J_HOST: {{ host }}
@@ -11,14 +11,14 @@ NEO4J_USERNAME: neo4j
 NEO4J_PASSWORD: {{ credential("NEO4J_PASSWORD") }}
 {%- endmacro %}
 
-{%- macro server_env(credential) -%}
+{%- macro service_env(credential) -%}
 NEO4J_AUTH: neo4j/{{ credential("NEO4J_PASSWORD") }}
 # dbms.usage_report.enabled - no usage data from a development
 # database.
 NEO4J_dbms_usage__report_enabled: "false"
 {%- endmacro %}
 
-{%- macro compose_service() -%}
+{%- macro service_keys() -%}
 # Community Edition. The password is only set when the data volume is first
 # created. The healthcheck asks the HTTP port, which answers once the server
 # has started - with wget: the image has no curl.
