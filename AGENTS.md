@@ -14,6 +14,17 @@ You are in a dev container - do as you please. Just make sure that anything
 you change without permission stays inside the container. The container is
 ephemeral, so any changes outside `/workspace` may be lost on a rebuild!
 
+## Executable files (WSL)
+
+The repo may live on a WSL/Windows checkout where git has
+`core.filemode = false`, so git ignores `chmod +x`: the file is committed as
+non-executable and loses the bit on the next checkout or branch switch. When a
+file must be executable, record the mode in git explicitly with
+`git update-index --chmod=+x <file>`, and confirm `git ls-files -s <file>`
+shows `100755`. This includes template files: Copier copies each file's mode
+into the rendered project, so a `scripts/*.jinja` committed as `100644`
+renders a script that can't be run.
+
 ## What this is
 
 A Copier Playground.
