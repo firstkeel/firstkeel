@@ -1,12 +1,19 @@
+{%- set stack = component_stack(components) -%}
 {
   "name": "{{ project_name }}",
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "workspaceFolder": "/workspace",
-  {%- if 'web-api' in features %}
-  // The dev server's port (README: `uvicorn ... --reload`) - forwarded to the
-  // host, so the API and its /docs open in the host's browser.
-  "forwardPorts": [8000],
+  {%- if stack.ports %}
+  // The components' ports, forwarded by VS Code to the host's localhost -
+  // never published in docker-compose.yml, which would open them to every
+  // network the host is on. A port the host already uses moves to a free one.
+  "forwardPorts": {{ stack.ports | map(attribute="number") | list | tojson }},
+  "portsAttributes": {
+    {%- for port in stack.ports %}
+    "{{ port.number }}": { "label": {{ port.label | tojson }} }{{ "," if not loop.last }}
+    {%- endfor %}
+  },
   {%- endif %}
   "customizations": {
     "vscode": {
@@ -16,8 +23,8 @@
       "extensions": [
         "ms-python.python",
         "tombi-toml.tombi"
-        {%- for harness in harness_specs(dev_coding_harnesses) if harness.vscode_extension %},
-        "{{ harness.vscode_extension }}"
+        {%- for extension in stack.vscode_extensions %},
+        "{{ extension }}"
         {%- endfor %}
       ]
     }

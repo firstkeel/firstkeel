@@ -2,6 +2,6 @@
 {{ package_json(
     repo_name ~ "-tools",
     "Locked versions of the npm-based dev tools: lint/format tools (no build step, no runtime deps). Exact versions are pinned in package-lock.json, kept current by Dependabot. Install with `npm ci`; the devcontainer image bakes them in."
-    ~ (" The coding-agent CLIs have a manifest of their own, .devcontainer/agents/package.json." if dev_coding_harnesses else ""),
+    ~ (" The coding-agent CLIs have a manifest of their own, .devcontainer/agents/package.json." if harnesses else ""),
     "dev",
 ) }}

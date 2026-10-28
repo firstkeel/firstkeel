@@ -3,7 +3,7 @@
 # action tags and SHAs - to the newest releases their tracks allow:
 #   src/copier-env-setup-blueprint/future_package/pins/pins.toml
 # and rebuild Chromium's seccomp profile from Docker's current default
-# (future_package/web_automation/seccomp.py).
+# (future_package/components/chromium_seccomp.py).
 # Needs network access; review and commit the diff. Renovate moves the same
 # pins weekly - this moves them now. `--check` only reports what would change
 # and exits 1 if anything would.
@@ -12,6 +12,6 @@
 # The template directory, so `future_package` imports as it does under copier.
 export PYTHONPATH="src/copier-env-setup-blueprint"
 check uv run python -m future_package.pins.refresh "$@"
-check uv run python -m future_package.web_automation.seccomp "$@"
+check uv run python -m future_package.components.chromium_seccomp "$@"
 
 summary

@@ -1,0 +1,593 @@
+"""Unit tests for the components - their catalog, its rules and how answers resolve."""
+
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from future_package.components import catalog
+from future_package.components.catalog import (
+    CATALOG,
+    ComponentError,
+    Stack,
+    check_catalog,
+    check_selection,
+    component,
+    component_choices,
+    component_stack,
+    components,
+    resolve_components,
+)
+from future_package.components.model import (
+    ASKED,
+    MACROS,
+    REQUIRED_MACROS,
+    Category,
+    Component,
+    Ignore,
+    ImageCopy,
+    Port,
+    Service,
+    ServiceImage,
+)
+from future_package.components.partials import PARTIALS, partial_name
+from future_package.copier_extension import CopierExtension
+from future_package.dependencies import catalog as dependency_catalog
+from future_package.pins.catalog import Datasource, load_pins
+from future_package.project_types import catalog as project_catalog
+from jinja2 import Environment, FileSystemLoader
+from jinja2.runtime import Macro
+
+from tests.paths import TEMPLATE
+
+# How a template file's path gates it on a component.
+GATE = re.compile(r"\{% if '([\w-]+)' in components %\}")
+SERVICE = Service(port=1, data_path="/data", healthcheck="true")
+
+
+@pytest.fixture(autouse=True)
+def clear_cache() -> Iterator[None]:
+    caches = (
+        project_catalog.project_types,
+        dependency_catalog.catalog,
+        catalog.components,
+        catalog._stack,
+    )
+    for cached in caches:
+        cached.cache_clear()
+    yield
+    for cached in caches:
+        cached.cache_clear()
+
+
+def spec(
+    name: str, category: Category = Category.DATABASES, **fields: Any
+) -> Component:
+    return Component(name=name, category=category, label=name.title(), **fields)
+
+
+@pytest.fixture
+def use_catalog(monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Swap the shipped catalog for one a test builds."""
+
+    def use(*specs: Component) -> None:
+        checked = check_catalog(specs)
+        monkeypatch.setattr(catalog, "components", lambda: checked)
+
+    return use
+
+
+# --- the shipped catalog --------------------------------------------------------
+
+
+def test_the_shipped_catalog_keeps_its_rules() -> None:
+    assert list(components().values()) == list(CATALOG)
+
+
+def test_every_asked_category_is_a_question() -> None:
+    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    for category in ASKED:
+        question = questions[category]
+        assert f"component_choices('{category}')" in question["choices"]
+        assert question["multiselect"] is True
+    assert Category.APP not in ASKED
+    # Every offered component sits in an asked category, or a project type
+    # picks it (tests/unit/test_project_types.py).
+    assert {spec.category for spec in CATALOG} == {*ASKED, Category.APP}
+
+
+def test_choices_offer_a_category_in_catalog_order() -> None:
+    assert list(component_choices("databases").values()) == [
+        "sqlite",
+        "duckdb",
+        "postgresql",
+        "mongodb",
+        "qdrant",
+        "neo4j",
+        "redis",
+    ]
+    # What is only ever selected with others is never offered.
+    assert list(component_choices("web_automation").values()) == [
+        "crawlee",
+        "playwright",
+    ]
+    assert list(component_choices("harnesses")) == [
+        "Claude Code",
+        "OpenAI Codex",
+        "OpenCode",
+    ]
+
+
+@pytest.mark.parametrize("category", ["app", "nope"])
+def test_only_asked_categories_have_choices(category: str) -> None:
+    with pytest.raises(ComponentError, match="is no question"):
+        component_choices(category)
+
+
+def test_unknown_component_is_rejected() -> None:
+    with pytest.raises(ComponentError, match="unknown component 'nope'"):
+        component("nope")
+
+
+def test_every_package_set_is_a_building_block() -> None:
+    known = dependency_catalog.catalog().sets
+    for item in CATALOG:
+        assert set(item.package_sets) <= set(known), item.name
+        # The questionnaire never offers them on their own.
+        assert all(known[name].label is None for name in item.package_sets)
+
+
+def test_every_image_is_pinned() -> None:
+    images = load_pins()[Datasource.DOCKER]
+    for item in CATALOG:
+        if item.service is not None:
+            assert item.name in images
+        for copy in item.image_copies:
+            assert copy.image in images
+
+
+def test_services_keep_to_their_own_port_and_volume() -> None:
+    services = [item.service for item in CATALOG if item.service is not None]
+    # CI publishes every port on the same runner: none may clash.
+    ports = [service.port for service in services]
+    assert len(set(ports)) == len(ports)
+    for service in services:
+        assert service.data_path.startswith("/")
+        # Both docker-compose.yml and ci.yml put it in double quotes.
+        assert '"' not in service.healthcheck
+        assert "\\" not in service.healthcheck
+
+
+def test_named_volumes_keep_to_their_own_path() -> None:
+    paths = [path for item in CATALOG for path in item.named_volumes.values()]
+    assert len(set(paths)) == len(paths)
+    assert all(path.startswith("/") for path in paths)
+
+
+def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
+    # Everything at once: no two components claim the same port or volume.
+    answers = {
+        category: [
+            item.name
+            for item in CATALOG
+            if item.category == category and not item.selected_with
+        ]
+        for category in ASKED
+    }
+    chosen = resolve_components(**answers)
+    assert set(chosen) == {
+        item.name for item in CATALOG if item.category is not Category.APP
+    }
+
+
+# --- the catalog's rules --------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("specs", "error"),
+    [
+        ((spec("a"), spec("a")), "two components are named 'a'"),
+        ((spec("databases"),), "is named after a category"),
+        ((spec("a", requires=("a",)),), "requires names itself"),
+        ((spec("a", conflicts=("b",)),), "conflicts names unknown 'b'"),
+        ((spec("a", selected_with=("nope",)),), "selected_with names unknown"),
+        (
+            (spec("a", requires=("b",)), spec("b", selected_with=("databases",))),
+            "only ever selected with others",
+        ),
+        (
+            (spec("a", service_image=ServiceImage(command=("x",))),),
+            "only an app component can own the production image",
+        ),
+        (
+            (spec("a", console_script="{package}.cli:main"),),
+            "only an app component can own the console script",
+        ),
+        (
+            (spec("a", Category.APP, selected_with=("databases",)),),
+            "app components are picked by project types",
+        ),
+    ],
+)
+def test_a_broken_catalog_is_refused(specs: tuple[Component, ...], error: str) -> None:
+    with pytest.raises(ComponentError, match=error):
+        check_catalog(specs)
+
+
+def test_selected_with_may_name_a_category() -> None:
+    assert list(check_catalog([spec("a", selected_with=("harnesses",))])) == ["a"]
+
+
+# --- resolving the answers --------------------------------------------------------
+
+
+def test_requires_brings_the_component_along(use_catalog: Any) -> None:
+    use_catalog(
+        spec("service", Category.APP, requires=("db",)),
+        spec("db", requires=("other",)),
+        spec("other"),
+    )
+    assert resolve_components(app=["service"]) == ("service", "db", "other")
+
+
+def test_selected_with_waits_for_every_trigger(use_catalog: Any) -> None:
+    use_catalog(
+        spec("tool", Category.WEB_AUTOMATION),
+        spec("agent", Category.HARNESSES),
+        spec("both", Category.WEB_AUTOMATION, selected_with=("tool", "harnesses")),
+    )
+    assert resolve_components(web_automation=["tool"]) == ("tool",)
+    assert resolve_components(harnesses=["agent"]) == ("agent",)
+    assert resolve_components(web_automation=["tool"], harnesses=["agent"]) == (
+        "tool",
+        "agent",
+        "both",
+    )
+
+
+def test_what_is_required_can_select_more(use_catalog: Any) -> None:
+    # A component a requirement brings counts as chosen for selected_with.
+    use_catalog(
+        spec("service", Category.APP, requires=("db",)),
+        spec("db"),
+        spec("extra", selected_with=("db",)),
+    )
+    assert resolve_components(app=["service"]) == ("service", "db", "extra")
+
+
+def test_the_answers_order_never_matters() -> None:
+    assert resolve_components(databases=["redis", "sqlite"]) == ("sqlite", "redis")
+
+
+@pytest.mark.parametrize(
+    ("answers", "error"),
+    [
+        ({"nope": ["sqlite"]}, "unknown category 'nope'"),
+        ({"databases": ["nope"]}, "unknown databases answer 'nope'"),
+        ({"databases": ["crawlee"]}, "unknown databases answer 'crawlee'"),
+        ({"databases": ["cli"]}, "unknown databases answer 'cli'"),
+        ({"web_automation": ["agent-browser"]}, "unknown web_automation answer"),
+    ],
+)
+def test_answers_outside_their_category_are_refused(
+    answers: dict[str, list[str]], error: str
+) -> None:
+    with pytest.raises(ComponentError, match=error):
+        resolve_components(**answers)
+
+
+def test_conflicting_components_are_refused(use_catalog: Any) -> None:
+    use_catalog(spec("a", conflicts=("b",)), spec("b"), spec("c"))
+    assert resolve_components(databases=["a", "c"]) == ("a", "c")
+    with pytest.raises(ComponentError, match="a and b can't be combined"):
+        resolve_components(databases=["b", "a"])
+
+
+@pytest.mark.parametrize(
+    ("selected", "error"),
+    [
+        (
+            [
+                spec("a", Category.APP, service_image=ServiceImage(command=("x",))),
+                spec("b", Category.APP, service_image=ServiceImage(command=("y",))),
+            ],
+            "a and b each bring the production image",
+        ),
+        (
+            [
+                spec("a", Category.APP, console_script="x"),
+                spec("b", Category.APP, console_script="y"),
+            ],
+            "a and b each bring the console script",
+        ),
+        (
+            [spec("a", ports=(Port(80, "A"),)), spec("b", ports=(Port(80, "B"),))],
+            "a and b both claim port 80",
+        ),
+        (
+            [
+                spec("a", named_volumes={"home": "/a"}),
+                spec("b", named_volumes={"home": "/b"}),
+            ],
+            "a and b both claim volume home",
+        ),
+        (
+            [spec("a", named_volumes={"b-data": "/a"}), spec("b", service=SERVICE)],
+            "a and b both claim volume b-data",
+        ),
+    ],
+)
+def test_what_only_one_can_have_is_refused(
+    selected: list[Component], error: str
+) -> None:
+    with pytest.raises(ComponentError, match=error):
+        check_selection(selected)
+
+
+# --- what the chosen components add up to -----------------------------------------
+
+
+def test_the_stack_adds_up_the_facts() -> None:
+    image = ServiceImage(command=("python", "-m", "{package}.main"), port=80)
+    stack = Stack(
+        (
+            spec(
+                "app",
+                Category.APP,
+                service_image=image,
+                console_script="{package}.cli:main",
+                ports=(Port(80, "App"),),
+                requires=("db",),
+            ),
+            spec(
+                "db",
+                service=SERVICE,
+                apt_packages=("zsh", "bash"),
+                image_copies=(ImageCopy("db", "/db", "/usr/local/bin/db"),),
+                named_volumes={"db-home": "/root/.db"},
+                gitignore=(Ignore("db/", "Its files"),),
+                package_sets=("db",),
+                example=True,
+            ),
+            spec(
+                "cache",
+                Category.WEB_AUTOMATION,
+                apt_packages=("bash",),
+                image_copies=(
+                    ImageCopy("db", "/db", "/usr/local/bin/db"),
+                    ImageCopy("cache", "/c", "/usr/local/bin/c"),
+                ),
+                vscode_extensions=("vendor.cache",),
+                gitignore=(Ignore("db/", "Its files"),),
+            ),
+        )
+    )
+    assert stack.names == ("app", "db", "cache")
+    assert stack.in_category("databases") == ("db",)
+    assert [item.name for item in stack.services] == ["db"]
+    assert stack.service_image is image
+    assert image.argv("pkg") == ["python", "-m", "pkg.main"]
+    assert stack.console_script == "{package}.cli:main"
+    # Each copy and image once, in the order the components bring them.
+    assert stack.image_copies == (
+        ImageCopy("db", "/db", "/usr/local/bin/db"),
+        ImageCopy("cache", "/c", "/usr/local/bin/c"),
+    )
+    assert stack.images == ("db", "cache")
+    assert stack.apt_packages == ("bash", "zsh")
+    assert stack.named_volumes == {"db-home": "/root/.db"}
+    assert stack.volumes == ("db-home", "db-data")
+    assert stack.vscode_extensions == ("vendor.cache",)
+    assert stack.ports == (Port(80, "App"),)
+    assert stack.gitignore == (Ignore("db/", "Its files"),)
+    assert stack.examples == ("db",)
+    assert stack.package_sets == ("db",)
+    assert stack.required_by == {"db": ("app",)}
+
+
+def test_an_empty_stack_adds_up_to_nothing() -> None:
+    stack = component_stack([])
+    assert stack.service_image is None
+    assert stack.console_script is None
+    assert stack.volumes == ()
+
+
+def test_component_stack_checks_the_choice() -> None:
+    assert component_stack(["sqlite", "redis"]).names == ("sqlite", "redis")
+    with pytest.raises(ComponentError, match="unknown component 'nope'"):
+        component_stack(["nope"])
+
+
+# --- the partials ---------------------------------------------------------------
+
+
+def partial_macros(name: str) -> set[str]:
+    environment = Environment(
+        loader=FileSystemLoader(TEMPLATE), extensions=[CopierExtension]
+    )
+    module = environment.get_template(partial_name(name)).make_module(
+        {"components": [name]}
+    )
+    return {key for key, value in vars(module).items() if isinstance(value, Macro)}
+
+
+def test_every_partial_belongs_to_a_component() -> None:
+    # A partial whose name is a typo would never render - silently.
+    partials = {path.stem for path in (TEMPLATE / PARTIALS).iterdir()}
+    assert partials <= set(components())
+
+
+@pytest.mark.parametrize("item", CATALOG, ids=lambda item: item.name)
+def test_partials_define_only_extension_points(item: Component) -> None:
+    if not (TEMPLATE / partial_name(item.name)).is_file():
+        assert not REQUIRED_MACROS.get(item.category) or item.selected_with
+        return
+    macros = partial_macros(item.name)
+    # A macro no template renders is a typo - or text that never shows up.
+    assert macros <= set(MACROS), macros - set(MACROS)
+    if not item.selected_with:
+        assert macros >= REQUIRED_MACROS.get(item.category, set())
+    # The templates render these for a service only.
+    if item.service is None:
+        assert not macros & {"service_env", "service_keys", "upgrade_note"}
+    else:
+        # CI's test job connects through it.
+        assert "workspace_env" in macros
+
+
+def template_files() -> list[Path]:
+    return [
+        path
+        for path in TEMPLATE.rglob("*")
+        if path.is_file()
+        and "future_package" not in path.parts
+        and "__pycache__" not in path.parts
+    ]
+
+
+def test_every_file_gate_names_a_component() -> None:
+    # A gate on a name that isn't one would leave its file out - silently.
+    for path in template_files():
+        for name in GATE.findall(str(path.relative_to(TEMPLATE))):
+            assert name in components(), path
+
+
+def test_shared_templates_never_name_a_component() -> None:
+    # They loop over what the components declare instead: a component's text
+    # lives in its partial, its files are gated by name.
+    for path in template_files():
+        relative = str(path.relative_to(TEMPLATE))
+        if relative.startswith(PARTIALS) or GATE.search(relative):
+            continue
+        text = path.read_text()
+        assert not re.search(r"in\s+components\b", text), relative
+        for item in CATALOG:
+            assert f"'{item.name}' in" not in text, (relative, item.name)
+            assert f'"{item.name}" in' not in text, (relative, item.name)
+
+
+def test_every_example_has_its_package_and_test() -> None:
+    # The spec's `example` flag and the template's folders must agree: the
+    # question is asked exactly for the components that have files to render.
+    examples = (
+        TEMPLATE / "src/{{ package_name }}/{% if use_examples %}examples{% endif %}"
+    )
+    tests = TEMPLATE / "tests/{% if use_examples %}examples{% endif %}"
+    with_example = {item.name for item in CATALOG if item.example}
+    folders = {p.name for p in examples.iterdir() if p.is_dir()}
+    assert folders == {
+        f"{{% if '{n}' in components %}}{n}{{% endif %}}" for n in with_example
+    }
+    test_files = {p.name for p in tests.iterdir()}
+    assert test_files == {
+        f"{{% if '{n}' in components %}}test_{n}_example.py{{% endif %}}.jinja"
+        for n in with_example
+    }
+
+
+# --- contributions() -------------------------------------------------------------
+
+
+def render(source: str, **context: Any) -> str:
+    environment = Environment(
+        loader=FileSystemLoader(TEMPLATE), extensions=[CopierExtension]
+    )
+    return environment.from_string(source).render(package_name="pkg", **context)
+
+
+def test_contributions_render_each_chosen_partial_in_order() -> None:
+    rows = render(
+        '{{ contributions("readme_row") | join("\\n") }}',
+        components=["redis", "sqlite", "cli"],
+    )
+    # cli's partial has no readme_row: it adds nothing.
+    assert rows.splitlines()[0].startswith("| Redis |")
+    assert rows.splitlines()[1].startswith("| SQLite |")
+    assert len(rows.splitlines()) == 2
+
+
+def test_contributions_pass_the_arguments_on() -> None:
+    env = render(
+        '{{ contributions("workspace_env", "db-host", credential, only=["redis"])'
+        " | join }}",
+        components=[],
+        credential=lambda name: f"<{name}>",
+    )
+    assert "REDIS_HOST: db-host\n" in env
+
+
+def test_a_component_without_a_partial_contributes_nothing() -> None:
+    assert not (TEMPLATE / partial_name("claude_code")).exists()
+    assert render('{{ contributions("readme_row") }}', components=["claude_code"]) == (
+        "[]"
+    )
+
+
+def test_contributions_refuse_what_is_no_extension_point() -> None:
+    with pytest.raises(ComponentError, match="'readme_rows' is no extension"):
+        render('{{ contributions("readme_rows") }}', components=[])
+
+
+def test_contributions_need_the_components() -> None:
+    with pytest.raises(ComponentError, match="needs the `components` answer"):
+        render('{{ contributions("readme_row") }}')
+
+
+# --- the packages they bring ------------------------------------------------------
+
+
+def names(dependencies: Any, ecosystem: str, group: str) -> set[str]:
+    return {r.name for r in dependencies[ecosystem][group]}
+
+
+@pytest.mark.parametrize(
+    ("chosen", "runtime", "agents"),
+    [
+        ((), set(), set()),
+        (("sqlite",), set(), set()),
+        (("duckdb", "postgresql"), {"duckdb", "psycopg[binary]"}, set()),
+        (
+            ("claude_code", "opencode"),
+            set(),
+            {"@anthropic-ai/claude-code", "@opencode/cli"},
+        ),
+        (("crawlee",), {"crawlee[parsel]"}, set()),
+        (("playwright",), {"playwright"}, set()),
+        # Together they bring Crawlee's PlaywrightCrawler.
+        (
+            ("crawlee", "playwright"),
+            {"crawlee[parsel,playwright]", "playwright"},
+            set(),
+        ),
+        # A browser for the agents only when there are agents.
+        (
+            ("playwright", "openai_codex"),
+            {"playwright"},
+            {"@openai/codex", "@playwright/cli"},
+        ),
+    ],
+)
+def test_project_dependencies_add_the_components_packages(
+    chosen: tuple[str, ...], runtime: set[str], agents: set[str]
+) -> None:
+    answers: dict[str, list[str]] = {}
+    for name in chosen:
+        answers.setdefault(str(component(name).category), []).append(name)
+    resolved = resolve_components(**answers)
+    plain = project_catalog.project_dependencies(
+        "python-project", "essential", "minimum"
+    )
+    with_components = project_catalog.project_dependencies(
+        "python-project", "essential", "minimum", resolved
+    )
+    assert (
+        names(with_components, "python", "runtime") - names(plain, "python", "runtime")
+        == runtime
+    )
+    assert names(with_components, "npm", "agents") == agents
+    # Runtime packages and agent CLIs only - the tooling stays as it was.
+    assert with_components["npm"]["dev"] == plain["npm"]["dev"]
+    for group in ("build", "lint", "release", "dev"):
+        assert with_components["python"][group] == plain["python"][group]

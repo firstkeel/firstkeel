@@ -1,12 +1,14 @@
-{#- How a database's blocks (_partials/databases/) spell a .devcontainer/.env
-    credential: the workspace service takes the value compose resolved, the
-    database's own service fails fast without it. -#}
+{#- How the components' macros (_partials/components/) spell a
+    .devcontainer/.env credential: the workspace service takes the value
+    compose resolved, a component's own service fails fast without it. -#}
 {%- macro env_value(name) -%}
 {{ "${" ~ name ~ "}" }}
 {%- endmacro -%}
 {%- macro required_env_value(name) -%}
 {{ "${" ~ name ~ ":?set it in .devcontainer/.env, see .env.example}" }}
 {%- endmacro -%}
+{%- set stack = component_stack(components) -%}
+{%- set prefix = repo_name | acronym | lower -%}
 x-development-build: &development_build
   context: ..
   dockerfile: .devcontainer/Dockerfile
@@ -31,13 +33,11 @@ services:
       # persistent host dir mappings
       - ..:/workspace
       - ${DATA_PATH_HOST:-../shared_folder/data}:${DATA_PATH_DOCKER:?set it in .devcontainer/.env, see .env.example}
-      {%- if harness_specs(dev_coding_harnesses) | selectattr("volumes") | list %}
+      {%- if stack.named_volumes %}
       # persistent virtual drive mappings
       {%- endif %}
-      {%- for harness in harness_specs(dev_coding_harnesses) %}
-      {%- for volume, path in harness.volumes.items() %}
-      - {{ repo_name | acronym | lower }}-{{ volume }}:{{ path }}
-      {%- endfor %}
+      {%- for volume, path in stack.named_volumes.items() %}
+      - {{ prefix }}-{{ volume }}:{{ path }}
       {%- endfor %}
       # Anonymous volumes: keep these container-generated directories from
       # syncing back to the host.
@@ -66,21 +66,17 @@ services:
       # coverage.py's data file (`scripts/test`) - at the container root, so it
       # doesn't land in /workspace and sync back to the host.
       COVERAGE_FILE: /.coverage
-      {%- for database in databases %}
-      {%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
-      {{ db.client_env(database, env_value) | indent(6) }}
+      {#- `host`: a component's service is reached by its name. #}
+      {%- for name in stack.names %}
+      {%- for env in contributions("workspace_env", name, env_value, only=[name]) %}
+      {{ env | indent(6) }}
       {%- endfor %}
-      {%- for tool in web_tools %}
-      {%- import "_partials/web_automation/" ~ tool ~ ".jinja" as web with context %}
-      {%- if web.client_env is defined %}
-      {{ web.client_env() | indent(6) }}
-      {%- endif %}
       {%- endfor %}
-    {%- if server_databases %}
-    # Start once the databases accept connections - see their healthchecks.
+    {%- if stack.services %}
+    # Start once the services accept connections - see their healthchecks.
     depends_on:
-      {%- for database in server_databases %}
-      {{ database }}:
+      {%- for service in stack.services %}
+      {{ service.name }}:
         condition: service_healthy
       {%- endfor %}
     {%- endif %}
@@ -91,22 +87,21 @@ services:
       - NET_RAW
     networks: *main_network
     command: sleep infinity
-{%- for database in server_databases %}
-{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
-{%- set server = server_spec(database) %}
+{%- for component in stack.services %}
+{%- set server = component.service %}
 
   # No published ports: only the project network reaches it, by service name.
-  {{ database }}:
-    image: {{ docker_image(database, docker_image_lock) }}
-    {%- if db.compose_service is defined %}
-    {{ db.compose_service() | indent(4) }}
-    {%- endif %}
-    {%- if db.server_env is defined %}
+  {{ component.name }}:
+    image: {{ docker_image(component.name, docker_image_lock) }}
+    {%- for keys in contributions("service_keys", only=[component.name]) %}
+    {{ keys | indent(4) }}
+    {%- endfor %}
+    {%- for env in contributions("service_env", required_env_value, only=[component.name]) %}
     environment:
-      {{ db.server_env(required_env_value) | indent(6) }}
-    {%- endif %}
+      {{ env | indent(6) }}
+    {%- endfor %}
     volumes:
-      - {{ repo_name | acronym | lower }}-{{ database }}-data:{{ server.data_path }}
+      - {{ prefix }}-{{ component.name }}-data:{{ server.data_path }}
     healthcheck:
       test:
         - CMD-SHELL
@@ -125,14 +120,11 @@ services:
 networks:
   <<: *main_network
 
-{%- set named_volumes = [] %}
-{%- for harness in harness_specs(dev_coding_harnesses) %}{% set _ = named_volumes.extend(harness.volumes) %}{% endfor %}
-{%- for database in server_databases %}{% set _ = named_volumes.append(database ~ "-data") %}{% endfor %}
-{%- if named_volumes %}
+{%- if stack.volumes %}
 
 volumes:
-  {%- for volume in named_volumes %}
-  {{ repo_name | acronym | lower }}-{{ volume }}:
+  {%- for volume in stack.volumes %}
+  {{ prefix }}-{{ volume }}:
     driver: local
   {%- endfor %}
 {%- endif %}

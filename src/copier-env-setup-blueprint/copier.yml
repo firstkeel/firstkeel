@@ -101,8 +101,8 @@ project_type:
   choices: "{{ project_type_choices() | items | list | tojson }}"
   default: python-project
 
-# Computed: the chosen type's features. Templates switch on these, never on
-# the type's name, so types that share a feature share its files.
+# Computed: the chosen type's features - how the project is built. Templates
+# switch on these, never on the type's name.
 features:
   type: yaml
   default: "{{ project_type_spec(project_type).features | list | tojson }}"
@@ -140,7 +140,7 @@ package_name:
     package_name must be a valid ASCII Python identifier and not a keyword.
     {% endif %}
 
-# Computed: how the `cli` feature's command runs - the console script a
+# Computed: how the `cli` component's command runs - the console script a
 # distributable package installs, `python -m` (src/<package>/__main__.py) for
 # an application.
 cli_command:
@@ -166,102 +166,63 @@ python_image:
   default: "{{ python_version_spec(python_version).image }}"
   when: false
 
-# The choices are the harnesses in future_package/harnesses/catalog.py.
-dev_coding_harnesses:
+# The components (future_package/components/): one question per asked
+# category, named after it, offering that category's components in catalog
+# order. None is a valid answer to each.
+harnesses:
   type: str
   help: >-
     Which coding harnesses should be configured on this project?
-  choices: "{{ dev_coding_harness_choices() | items | list | tojson }}"
+  choices: "{{ component_choices('harnesses') | items | list | tojson }}"
   multiselect: true
   default: "[claude_code, openai_codex]"
 
-# The choices are the databases in future_package/databases/catalog.py; none
-# is a valid answer. SQLite and DuckDB are files on the workspace service, the
-# servers run as services of their own in docker-compose.yml.
-database_types:
+databases:
   type: str
   help: >-
     Which databases should be configured for this project?
-  choices: "{{ database_type_choices() | items | list | tojson }}"
+  choices: "{{ component_choices('databases') | items | list | tojson }}"
   multiselect: true
   default: "[]"
 
-# Computed: the chosen databases, and those of them that run as a service of
-# their own - in the catalog's order, whatever order they were picked in.
-databases:
-  type: yaml
-  default: "{{ select_databases(database_types) | list | tojson }}"
-  when: false
-
-server_databases:
-  type: yaml
-  default: "{{ select_server_databases(database_types) | list | tojson }}"
-  when: false
-
-# Computed: the chosen databases with a starter example.
-example_databases:
-  type: yaml
-  default: "{{ select_example_databases(database_types) | list | tojson }}"
-  when: false
-
-# The choices are the tools in future_package/web_automation/catalog.py; none
-# is a valid answer. Both run in the devcontainer itself - Playwright's
-# Chromium is baked into its image.
 web_automation:
   type: str
   help: >-
     Which web crawling and browser automation tools should be configured?
-  choices: "{{ web_automation_choices() | items | list | tojson }}"
+  choices: "{{ component_choices('web_automation') | items | list | tojson }}"
   multiselect: true
   default: "[]"
 
-# Computed: the chosen tools, in the catalog's order, and those of them with
-# a starter example.
-web_tools:
+# Computed: every component the project gets - the project type's, the
+# answers above, what they require and what they select together - in
+# catalog order. Templates switch on this list and the facts
+# component_stack(components) adds up from it; a component's own files are
+# gated on its name in it.
+components:
   type: yaml
-  default: "{{ select_web_tools(web_automation) | list | tojson }}"
-  when: false
-
-example_web_tools:
-  type: yaml
-  default: "{{ select_example_web_tools(web_automation) | list | tojson }}"
-  when: false
-
-# Computed: whether the coding agents get their own browser - Playwright's
-# CLI, with a Chromium of its own (.devcontainer/Dockerfile). Only when there
-# is a browser to drive and an agent to drive it.
-use_agent_browser:
-  type: bool
   default: >-
-    {{ 'playwright' in web_automation and dev_coding_harnesses | length > 0 }}
+    {{ resolve_components(app=project_type_spec(project_type).components,
+    harnesses=harnesses, databases=databases, web_automation=web_automation)
+    | list | tojson }}
   when: false
 
-# Computed: whether the Dockerfile has a production `service` stage - the
-# FastAPI app's image, or the crawler's.
-use_service_image:
-  type: bool
-  default: "{{ 'web-api' in features or web_automation | length > 0 }}"
-  when: false
-
-# Asked only when a chosen database or web tool has a starter example.
-# Unasked, it stays false and is not recorded - templates switch on
-# use_examples instead.
+# Asked only when a chosen component has a starter example. Unasked, it
+# stays false and is not recorded - templates switch on use_examples instead.
 include_examples:
   type: bool
   help: >-
-    Include starter examples for the chosen databases and web tools
-    ({{ (example_databases + example_web_tools) | join(', ') }})?
+    Include starter examples for the chosen components
+    ({{ component_stack(components).examples | join(', ') }})?
   default: false
-  when: "{{ (example_databases + example_web_tools) | length > 0 }}"
+  when: "{{ component_stack(components).examples | length > 0 }}"
 
 # Computed: whether the project gets src/<package>/examples/<name>/ and
-# tests/examples/ for each database in example_databases and tool in
-# example_web_tools - starter code inside the package, so every standard
-# applies to it, meant to be deleted when done.
+# tests/examples/ for each component with an example - starter code inside
+# the package, so every standard applies to it, meant to be deleted when done.
 use_examples:
   type: bool
   default: >-
-    {{ (example_databases + example_web_tools) | length > 0 and include_examples }}
+    {{ component_stack(components).examples | length > 0 and include_examples }}
   when: false
 
 # package_set picks WHICH packages go into the manifests (on top of the
@@ -289,7 +250,7 @@ docker_image_lock:
   type: str
   help: >-
     How should the devcontainer lock its Docker images (the Dockerfile's
-    python, node and uv, and any database service's)?
+    python, node and uv, and any compose service's)?
   choices:
     "Lock version and digest - exact image ({{ docker_image(python_image, 'version') }}@sha256:...)": digest
     "Lock version - pin the version tag ({{ docker_image(python_image, 'version') }})": version

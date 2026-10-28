@@ -34,7 +34,7 @@ PRINT_WIDTH: Final = 80
 PROFILE_FILE: Final = (
     Path(__file__).parents[2]
     / ".devcontainer"
-    / "{% if 'playwright' in web_automation %}chromium-seccomp.json{% endif %}"
+    / "{% if 'playwright' in components %}chromium-seccomp.json{% endif %}"
 )
 
 # The one rule this profile adds. Its comment shows up in the JSON, saying
@@ -156,7 +156,7 @@ def main(
     args = parser.parse_args(argv)
 
     text = serialize(chromium_profile(fetch_docker_default()))
-    name = profile_file.name.removeprefix("{% if 'playwright' in web_automation %}")
+    name = profile_file.name.removeprefix("{% if 'playwright' in components %}")
     name = name.removesuffix("{% endif %}")
     if profile_file.exists() and profile_file.read_text(encoding="utf-8") == text:
         sys.stdout.write(f"{name} is up to date.\n")

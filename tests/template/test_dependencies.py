@@ -4,8 +4,7 @@ import json
 import tomllib
 
 import pytest
-from future_package.harnesses.catalog import Harness
-from future_package.web_automation.catalog import WebTool
+from future_package.components.catalog import component_choices
 
 from tests.rendering import PINNED_VERSIONS, Rendered, python_requirements
 
@@ -39,8 +38,8 @@ def test_fixed_pins_the_pinned_versions(rendered: Rendered) -> None:
         "project_type=python-package",
         "package_set=all",
         "version_constraint=fixed",
-        f"dev_coding_harnesses={json.dumps(list(Harness))}",
-        f"web_automation={json.dumps(list(WebTool))}",
+        f"harnesses={json.dumps(list(component_choices('harnesses').values()))}",
+        f"web_automation={json.dumps(list(component_choices('web_automation').values()))}",
     )
     pyproject = (project_dir / "pyproject.toml").read_text()
     project = tomllib.loads(pyproject)

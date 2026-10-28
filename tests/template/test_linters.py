@@ -5,21 +5,26 @@ import shutil
 import subprocess
 
 import pytest
-from future_package.databases.catalog import Database
+from future_package.components.catalog import component_choices
 from future_package.pins.catalog import docker_image
-from future_package.web_automation.catalog import WebTool
 
 from tests.rendering import ACTION_LOCKS, IMAGE_LOCKS, PROJECT_TYPES, Rendered
 
 # Nothing optional, and everything: every database and web tool - the CI
 # service containers, the image job and every Dockerfile stage they add.
-OPTIONAL_ANSWERS = [([], []), (list(Database), list(WebTool))]
+OPTIONAL_ANSWERS = [
+    ([], []),
+    (
+        list(component_choices("databases").values()),
+        list(component_choices("web_automation").values()),
+    ),
+]
 
 
-@pytest.mark.parametrize(("database_types", "web_automation"), OPTIONAL_ANSWERS)
+@pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
 @pytest.mark.parametrize("lock", ACTION_LOCKS)
 def test_rendered_workflows_pass_zizmor(
-    rendered: Rendered, lock: str, database_types: list[str], web_automation: list[str]
+    rendered: Rendered, lock: str, databases: list[str], web_automation: list[str]
 ) -> None:
     # The generated project's own lint gate, offline, for every answer - CI's
     # database service containers and image checks included. The whole
@@ -27,7 +32,7 @@ def test_rendered_workflows_pass_zizmor(
     # along with the workflows.
     project_dir = rendered(
         f"github_action_lock={lock}",
-        f"database_types={json.dumps(database_types)}",
+        f"databases={json.dumps(databases)}",
         f"web_automation={json.dumps(web_automation)}",
     )
     zizmor = subprocess.run(
@@ -40,12 +45,12 @@ def test_rendered_workflows_pass_zizmor(
     assert zizmor.returncode == 0, zizmor.stdout + zizmor.stderr
 
 
-@pytest.mark.parametrize(("database_types", "web_automation"), OPTIONAL_ANSWERS)
+@pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_rendered_project_passes_typos(
     rendered: Rendered,
     project_type: str,
-    database_types: list[str],
+    databases: list[str],
     web_automation: list[str],
 ) -> None:
     # The generated project's own spelling gate, with its own [tool.typos],
@@ -55,7 +60,7 @@ def test_rendered_project_passes_typos(
     # .gitignore goes unread - harmless, a render has no caches to skip.
     project_dir = rendered(
         f"project_type={project_type}",
-        f"database_types={json.dumps(database_types)}",
+        f"databases={json.dumps(databases)}",
         f"web_automation={json.dumps(web_automation)}",
     )
     pyproject = (project_dir / "pyproject.toml").read_text()
@@ -71,14 +76,14 @@ def test_rendered_project_passes_typos(
         assert typos.returncode == 0, typos.stdout + typos.stderr
 
 
-@pytest.mark.parametrize(("database_types", "web_automation"), OPTIONAL_ANSWERS)
+@pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
 @pytest.mark.parametrize("lock", IMAGE_LOCKS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_rendered_dockerfile_passes_hadolint(
     rendered: Rendered,
     project_type: str,
     lock: str,
-    database_types: list[str],
+    databases: list[str],
     web_automation: list[str],
 ) -> None:
     # The generated project's own lint gate, with its own .hadolint.yaml, for
@@ -87,7 +92,7 @@ def test_rendered_dockerfile_passes_hadolint(
     project_dir = rendered(
         f"project_type={project_type}",
         f"docker_image_lock={lock}",
-        f"database_types={json.dumps(database_types)}",
+        f"databases={json.dumps(databases)}",
         f"web_automation={json.dumps(web_automation)}",
     )
     assert shutil.which("hadolint"), "hadolint not on PATH - see scripts/lib.sh"

@@ -8,17 +8,16 @@ from future_package import (
     slug,
     validation,
 )
-from future_package.databases.catalog import (
-    chosen_databases,
-    database_type_choices,
-    example_databases,
-    server_databases,
-    server_spec,
+from future_package.components.catalog import (
+    component,
+    component_choices,
+    component_stack,
+    resolve_components,
 )
+from future_package.components.partials import contributions
 from future_package.dependencies.catalog import package_set_choices
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
 from future_package.github.user import get_default_email, get_default_username
-from future_package.harnesses.catalog import dev_coding_harness_choices, harness_specs
 from future_package.pins.catalog import (
     docker_image,
     docker_image_major,
@@ -34,11 +33,6 @@ from future_package.python.catalog import (
     python_version_choices,
     python_version_spec,
     supported_python_lines,
-)
-from future_package.web_automation.catalog import (
-    chosen_web_tools,
-    example_web_tools,
-    web_automation_choices,
 )
 from jinja2 import Environment
 from jinja2.ext import Extension
@@ -73,16 +67,11 @@ class CopierExtension(Extension):
         environment.globals["github_action"] = github_action
         environment.globals["dependencies"] = project_dependencies
         environment.globals["package_set_choices"] = package_set_choices
-        environment.globals["database_type_choices"] = database_type_choices
-        environment.globals["select_databases"] = chosen_databases
-        environment.globals["select_server_databases"] = server_databases
-        environment.globals["select_example_databases"] = example_databases
-        environment.globals["server_spec"] = server_spec
-        environment.globals["web_automation_choices"] = web_automation_choices
-        environment.globals["select_web_tools"] = chosen_web_tools
-        environment.globals["select_example_web_tools"] = example_web_tools
-        environment.globals["dev_coding_harness_choices"] = dev_coding_harness_choices
-        environment.globals["harness_specs"] = harness_specs
+        environment.globals["component_choices"] = component_choices
+        environment.globals["resolve_components"] = resolve_components
+        environment.globals["component_stack"] = component_stack
+        environment.globals["component"] = component
+        environment.globals["contributions"] = contributions
         environment.globals["project_type_choices"] = project_type_choices
         environment.globals["project_type_spec"] = project_type_spec
         environment.globals["python_version_choices"] = python_version_choices

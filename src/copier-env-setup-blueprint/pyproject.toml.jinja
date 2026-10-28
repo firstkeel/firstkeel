@@ -76,11 +76,12 @@ Changelog = "https://github.com/{{ target_name }}/{{ repo_name }}/releases"
 Issues = "https://github.com/{{ target_name }}/{{ repo_name }}/issues"
 Repository = "https://github.com/{{ target_name }}/{{ repo_name }}"
 
-{% if 'cli' in features and 'distributable' in features -%}
+{% set console_script = component_stack(components).console_script -%}
+{% if console_script and 'distributable' in features -%}
 {#- An application's CLI has no console script: nothing installs it, so it
     runs as `python -m` (see cli_command in copier.yml). -#}
 [project.scripts]
-{{ cli_command }} = "{{ package_name }}.cli:main"
+{{ cli_command }} = "{{ console_script.format(package=package_name) }}"
 
 {% endif -%}
 [dependency-groups]

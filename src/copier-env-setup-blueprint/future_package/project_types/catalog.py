@@ -1,13 +1,13 @@
 # The kinds of project the template generates - project_types.toml, read and
 # validated here, and the one place a type's name is turned into what it
 # means. Everything downstream works off the result:
-#   copier.yml   offers project_type_choices() and computes `features`
-#                from project_type_spec().
-#   templates    switch on `features`, never on a type's name.
+#   copier.yml   offers project_type_choices(), computes `features` from
+#                project_type_spec() and passes its components to
+#                resolve_components() (../components/catalog.py).
+#   templates    switch on `features` and the components, never on a type's
+#                name.
 #   manifests    get project_dependencies(): the type's package sets merged
-#                with the `package_set` answer, the `database_types` drivers,
-#                the `web_automation` tools and the `dev_coding_harnesses`
-#                CLIs.
+#                with the `package_set` answer and every chosen component's.
 
 import tomllib
 from collections.abc import Collection, Iterable, Mapping
@@ -17,11 +17,10 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from future_package.databases.catalog import database_package_sets
+from future_package.components.catalog import component_stack, components
+from future_package.components.model import Category
 from future_package.dependencies import catalog as dependency_catalog
 from future_package.dependencies.catalog import Requirement
-from future_package.harnesses.catalog import harness_package_sets
-from future_package.web_automation.catalog import web_automation_package_sets
 
 PROJECT_TYPES_FILE = Path(__file__).parent / "project_types.toml"
 
@@ -30,8 +29,6 @@ class Feature(StrEnum):
     """What a generated project can have - the names templates test for."""
 
     DISTRIBUTABLE = "distributable"
-    CLI = "cli"
-    WEB_API = "web-api"
 
 
 class ProjectTypeError(ValueError):
@@ -45,13 +42,15 @@ class ProjectType:
     description: str
     # In file order, duplicates rejected - stable for `features` in copier.yml.
     features: tuple[Feature, ...]
+    # Its app components, in file order.
+    components: tuple[str, ...]
     # Merged into the `package_set` answer's packages.
     package_sets: tuple[str, ...]
 
 
 # --- loading ------------------------------------------------------------------
 
-_KEYS = {"label", "description", "features", "package_sets"}
+_KEYS = {"label", "description", "features", "components", "package_sets"}
 
 
 def _text(raw: Mapping[str, Any], key: str, where: str) -> str:
@@ -70,7 +69,12 @@ def _names(raw: Mapping[str, Any], key: str, where: str) -> tuple[str, ...]:
     return tuple(value)
 
 
-def _parse_type(name: str, raw: object, known_sets: Collection[str]) -> ProjectType:
+def _parse_type(
+    name: str,
+    raw: object,
+    known_sets: Collection[str],
+    known_components: Mapping[str, Category],
+) -> ProjectType:
     where = f"types.{name}"
     if not isinstance(raw, dict):
         raise ProjectTypeError(f"{where} must be a table")
@@ -86,6 +90,12 @@ def _parse_type(name: str, raw: object, known_sets: Collection[str]) -> ProjectT
                 f"{where}: unknown feature {feature!r} "
                 f"(expected one of {', '.join(Feature)})"
             ) from None
+    app_components = _names(raw, "components", where)
+    for component in app_components:
+        if known_components.get(component) is not Category.APP:
+            raise ProjectTypeError(
+                f"{where}: {component!r} is no app component (components/app.py)"
+            )
     package_sets = _names(raw, "package_sets", where)
     for package_set in package_sets:
         if package_set not in known_sets:
@@ -98,18 +108,22 @@ def _parse_type(name: str, raw: object, known_sets: Collection[str]) -> ProjectT
         label=_text(raw, "label", where),
         description=_text(raw, "description", where),
         features=tuple(features),
+        components=app_components,
         package_sets=package_sets,
     )
 
 
 def load_project_types(
-    known_sets: Collection[str], path: Path = PROJECT_TYPES_FILE
+    known_sets: Collection[str],
+    known_components: Mapping[str, Category],
+    path: Path = PROJECT_TYPES_FILE,
 ) -> dict[str, ProjectType]:
     """
     Read and validate project_types.toml.
 
     `known_sets` are the package sets a type may pull in - those of
-    package_sets.toml, outside of tests.
+    package_sets.toml, outside of tests - and `known_components` the
+    components' categories, by name.
 
     Returns:
         dict[str, ProjectType]: The types by name, in file order.
@@ -124,13 +138,19 @@ def load_project_types(
     types = raw.get("types", {})
     if not isinstance(types, dict) or not types:
         raise ProjectTypeError(f"{path.name} must define at least one [types.<name>]")
-    return {name: _parse_type(name, body, known_sets) for name, body in types.items()}
+    return {
+        name: _parse_type(name, body, known_sets, known_components)
+        for name, body in types.items()
+    }
 
 
 @cache
 def project_types() -> dict[str, ProjectType]:
     """Read project_types.toml - once per process."""
-    return load_project_types(dependency_catalog.catalog().sets)
+    return load_project_types(
+        dependency_catalog.catalog().sets,
+        {name: spec.category for name, spec in components().items()},
+    )
 
 
 # --- what the templates call --------------------------------------------------
@@ -166,9 +186,7 @@ def project_dependencies(
     project_type: str,
     package_set: str,
     version_constraint: str,
-    database_types: Iterable[str] = (),
-    dev_coding_harnesses: Iterable[str] = (),
-    web_automation: Iterable[str] = (),
+    chosen_components: Iterable[str] = (),
 ) -> dict[str, dict[str, tuple[Requirement, ...]]]:
     """
     Resolve the answers into what the manifests list - see dependencies().
@@ -176,18 +194,13 @@ def project_dependencies(
     Returns:
         dict[str, dict[str, tuple[Requirement, ...]]]: Requirements by
             ecosystem, then group: the `package_set` answer's packages plus
-            the project type's own, the chosen databases' drivers, the
-            chosen web tools - their agent tooling only with a harness - and
-            the chosen harnesses' CLIs.
+            the project type's own and every chosen component's.
     """
-    harnesses = tuple(dev_coding_harnesses)
     return dependency_catalog.dependencies(
         (
             *project_type_spec(project_type).package_sets,
             package_set,
-            *database_package_sets(database_types),
-            *web_automation_package_sets(web_automation, with_agents=bool(harnesses)),
-            *harness_package_sets(harnesses),
+            *component_stack(chosen_components).package_sets,
         ),
         version_constraint,
     )

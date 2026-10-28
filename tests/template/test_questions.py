@@ -5,12 +5,11 @@ from pathlib import Path
 
 import pytest
 import yaml
+from future_package.components.catalog import component_choices
 from future_package.copier_extension import CopierExtension
-from future_package.databases.catalog import database_type_choices
 from future_package.dependencies.catalog import package_set_choices
 from future_package.project_types.catalog import project_type_choices
 from future_package.python.catalog import python_version_choices
-from future_package.web_automation.catalog import web_automation_choices
 from jinja2 import Environment
 
 from tests.paths import TEMPLATE
@@ -23,8 +22,9 @@ from tests.rendering import render
         ("project_type", project_type_choices),
         ("python_version", python_version_choices),
         ("package_set", package_set_choices),
-        ("database_types", database_type_choices),
-        ("web_automation", web_automation_choices),
+        ("harnesses", lambda: component_choices("harnesses")),
+        ("databases", lambda: component_choices("databases")),
+        ("web_automation", lambda: component_choices("web_automation")),
     ],
 )
 def test_computed_choices_keep_the_catalog_order(
@@ -43,7 +43,8 @@ def test_computed_choices_keep_the_catalog_order(
 # like the hand-written ones.
 INVALID_ANSWERS = [
     ("project_type=nope", "project_type"),
-    ('database_types=["nope"]', "database_types"),
+    ('harnesses=["nope"]', "harnesses"),
+    ('databases=["nope"]', "databases"),
     ('web_automation=["nope"]', "web_automation"),
     ("package_set=nope", "package_set"),
     ("python_version=nope", "python_version"),

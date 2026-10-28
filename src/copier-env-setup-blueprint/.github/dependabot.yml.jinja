@@ -1,18 +1,15 @@
+{%- set stack = component_stack(components) -%}
 # Keeps every pinned version from silently aging - one entry per lock point:
 # GitHub Actions (pinned in the workflows), python packages (uv.lock), npm lint
-# tools (package-lock.json){% if dev_coding_harnesses %}, the coding-agent CLIs
+# tools (package-lock.json){% if harnesses %}, the coding-agent CLIs
 # (.devcontainer/agents/package-lock.json){% endif %} and the Docker images pulled in
-# .devcontainer/Dockerfile (python, uv, node and hadolint{% if "duckdb" in database_types %}, plus the duckdb
-# shell{% endif %})
-{%- if server_databases %} and the database
+{%- set images = ["python", "uv", "node", "hadolint"] + stack.images | list %}
+# .devcontainer/Dockerfile ({{ images[:-1] | join(", ") }} and {{ images[-1] }})
+{%- if stack.services %} and the
 # services' images in .devcontainer/docker-compose.yml{% endif %}.
-{%- if 'playwright' in web_automation %}
-# Chromium has no entry of its own: the Dockerfile and CI install the build
-# the playwright package in uv.lock names, so its bump brings the browser.
-{%- if use_agent_browser %} The
-# agents' browser follows @playwright/cli in .devcontainer/agents/ the same way.
-{%- endif %}
-{%- endif %}
+{%- for note in contributions("dependabot_note") %}
+{{ note }}
+{%- endfor %}
 #
 # `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
 # major bumps stay individual PRs so breaking changes get reviewed alone.
@@ -48,7 +45,7 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
-{%- if dev_coding_harnesses %}
+{%- if harnesses %}
   - package-ecosystem: npm
     directory: /.devcontainer/agents
     schedule:
@@ -75,8 +72,8 @@ updates:
 {%- if docker_image_lock == "digest" %}; digests still update{% endif %}.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
-{%- if server_databases %}
-  # The database services' images in .devcontainer/docker-compose.yml. CI's
+{%- if stack.services %}
+  # The services' images in .devcontainer/docker-compose.yml. CI's
   # service containers (.github/workflows/ci.yml) read their images from that
   # file, so these bumps reach CI too.
   - package-ecosystem: docker-compose
@@ -91,12 +88,11 @@ updates:
     ignore:
       # A data volume belongs to its major: a new major may have to upgrade the
       # data first, so the major moves by hand. Minors come in as usual.
-{%- for database in server_databases %}
-{%- import "_partials/databases/" ~ database ~ ".jinja" as db with context %}
-{%- if db.upgrade_note is defined %}
-      {{ db.upgrade_note() | indent(6) }}
-{%- endif %}
-      - dependency-name: {{ docker_image_name(database) }}
+{%- for component in stack.services %}
+{%- for note in contributions("upgrade_note", only=[component.name]) %}
+      {{ note | indent(6) }}
+{%- endfor %}
+      - dependency-name: {{ docker_image_name(component.name) }}
         update-types: [version-update:semver-major]
 {%- endfor %}
 {%- endif %}

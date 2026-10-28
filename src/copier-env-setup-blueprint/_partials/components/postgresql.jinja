@@ -1,8 +1,8 @@
 {#- PostgreSQL - the postgresql service. Which macro renders what, and
-    where: future_package/databases/catalog.py. -#}
-{%- set server = server_spec("postgresql") %}
+    where: future_package/components/model.py. -#}
+{%- set server = component("postgresql").service %}
 
-{%- macro client_env(host, credential) -%}
+{%- macro workspace_env(host, credential) -%}
 # libpq's own variables, so psycopg and psql connect with no arguments
 # (src/{{ package_name }}/postgresql_db.py).
 PGHOST: {{ host }}
@@ -12,13 +12,13 @@ PGPASSWORD: {{ credential("POSTGRES_PASSWORD") }}
 PGDATABASE: {{ credential("POSTGRES_DB") }}
 {%- endmacro %}
 
-{%- macro server_env(credential) -%}
+{%- macro service_env(credential) -%}
 POSTGRES_USER: {{ credential("POSTGRES_USER") }}
 POSTGRES_PASSWORD: {{ credential("POSTGRES_PASSWORD") }}
 POSTGRES_DB: {{ credential("POSTGRES_DB") }}
 {%- endmacro %}
 
-{%- macro compose_service() -%}
+{%- macro service_keys() -%}
 # The credentials only take effect when the data volume is first created. It
 # mounts at the parent of PGDATA, as the image (18+) expects: the data lives
 # in a subdirectory per major version, which keeps pg_upgrade possible.

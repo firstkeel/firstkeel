@@ -1,4 +1,4 @@
-"""Render the database_types answers and verify the services, drivers and CI they bring."""
+"""Render the databases answers and verify the services, drivers and CI they bring."""
 
 import csv
 import json
@@ -9,34 +9,41 @@ from typing import Any
 
 import pytest
 import yaml
-from future_package.databases.catalog import SPECS as DATABASE_SPECS
-from future_package.databases.catalog import (
-    Database,
-    example_databases,
-    server_databases,
-    server_spec,
-)
+from future_package.components.catalog import component, component_choices
+from future_package.components.model import Service
 from future_package.dependencies.catalog import Ecosystem
 from future_package.dependencies.catalog import catalog as dependency_catalog
 from future_package.pins.catalog import Datasource, docker_image, docker_image_name
 
 from tests.rendering import IMAGE_LOCKS, PINS, Rendered
 
+DATABASES = list(component_choices("databases").values())
 # Each database alone, all of them, and none - a valid answer of its own.
-DATABASE_ANSWERS = [[], *([database] for database in Database), list(Database)]
+DATABASE_ANSWERS = [[], *([database] for database in DATABASES), DATABASES]
 
 
-def database_files(database: Database) -> tuple[str, str]:
+def server_databases(databases: list[str]) -> list[str]:
+    """The chosen databases that run a service of their own, in catalog order."""
+    return [d for d in DATABASES if d in databases and component(d).service]
+
+
+def service(database: str) -> Service:
+    found = component(database).service
+    assert found is not None
+    return found
+
+
+def database_files(database: str) -> tuple[str, str]:
     """The files a database brings - and that a project without it must not get."""
     return (f"src/sample_project/{database}_db.py", f"tests/test_{database}_db.py")
 
 
-def database_drivers(database: Database) -> set[str]:
+def database_drivers(database: str) -> set[str]:
     """What a database adds to [project.dependencies], as package_sets.toml has it."""
     sets = dependency_catalog().sets
     return {
         str(package)
-        for name in DATABASE_SPECS[database].package_sets
+        for name in component(database).package_sets
         for package in sets[name].packages.get(Ecosystem.PYTHON, {}).get("runtime", ())
     }
 
@@ -59,7 +66,7 @@ def assert_env_example_offers_the_credentials(
 
 
 def assert_ci_tests_against_the_servers(
-    project_dir: Path, compose: dict[str, Any], servers: list[Database]
+    project_dir: Path, compose: dict[str, Any], servers: list[str]
 ) -> None:
     """
     Check that CI's tests talk to the same images, as service containers.
@@ -77,7 +84,7 @@ def assert_ci_tests_against_the_servers(
         assert "env" not in test_job
         return
     for server in servers:
-        spec = server_spec(server)
+        spec = service(server)
         container = test_job["services"][server]
         assert container["image"] == f"${{{{ needs.images.outputs.{server} }}}}"
         assert container["ports"] == [f"{spec.port}:{spec.port}"]
@@ -102,17 +109,15 @@ def assert_ci_tests_against_the_servers(
             assert environment[key] == value
 
 
-@pytest.mark.parametrize("database_types", DATABASE_ANSWERS)
-def test_database_types_decide_the_setup(
-    rendered: Rendered, database_types: list[str]
-) -> None:
-    project_dir = rendered(f"database_types={json.dumps(database_types)}")
-    for database in Database:
+@pytest.mark.parametrize("databases", DATABASE_ANSWERS)
+def test_databases_decide_the_setup(rendered: Rendered, databases: list[str]) -> None:
+    project_dir = rendered(f"databases={json.dumps(databases)}")
+    for database in DATABASES:
         for relative in database_files(database):
-            assert (project_dir / relative).is_file() is (database in database_types)
+            assert (project_dir / relative).is_file() is (database in databases)
     for path in (project_dir / "src").rglob("*.py"):
         compile(path.read_text(), str(path), "exec")
-    servers = list(server_databases(database_types))
+    servers = server_databases(databases)
 
     # SQLite and DuckDB live on the workspace service; each server is a
     # service of its own, reachable on the workspace service's network only,
@@ -124,40 +129,40 @@ def test_database_types_decide_the_setup(
     environment = workspace["environment"]
     assert list(workspace.get("depends_on", {})) == servers
     for server in servers:
-        spec = server_spec(server)
-        service = compose["services"][server]
-        assert service["image"] == docker_image(server, "digest")
-        assert "ports" not in service
-        assert service["networks"] == workspace["networks"]
-        assert service["security_opt"] == workspace["security_opt"]
-        assert service["cap_drop"] == workspace["cap_drop"]
-        assert service["healthcheck"]["test"] == [
+        spec = service(server)
+        container = compose["services"][server]
+        assert container["image"] == docker_image(server, "digest")
+        assert "ports" not in container
+        assert container["networks"] == workspace["networks"]
+        assert container["security_opt"] == workspace["security_opt"]
+        assert container["cap_drop"] == workspace["cap_drop"]
+        assert container["healthcheck"]["test"] == [
             "CMD-SHELL",
             spec.healthcheck.replace("$", "$$"),
         ]
-        assert service["volumes"] == [f"sp-{server}-data:{spec.data_path}"]
+        assert container["volumes"] == [f"sp-{server}-data:{spec.data_path}"]
         assert workspace["depends_on"][server] == {"condition": "service_healthy"}
         assert f"sp-{server}-data" in compose["volumes"]
         # The workspace service reaches it by service name.
-        assert server.value in environment.values()
+        assert server in environment.values()
         assert spec.port in environment.values()
-    assert ("SQLITE_PATH" in environment) is (Database.SQLITE in database_types)
-    assert ("DUCKDB_PATH" in environment) is (Database.DUCKDB in database_types)
+    assert ("SQLITE_PATH" in environment) is ("sqlite" in databases)
+    assert ("DUCKDB_PATH" in environment) is ("duckdb" in databases)
     assert_env_example_offers_the_credentials(project_dir, compose_text)
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
-    assert ("    sqlite3 \\\n" in dockerfile) is (Database.SQLITE in database_types)
+    assert ("    sqlite3 \\\n" in dockerfile) is ("sqlite" in databases)
     # The DuckDB shell comes out of its image, pinned like the other stages.
     duckdb_stage = f"\nFROM {docker_image('duckdb', 'digest')} AS duckdb\n"
-    assert (duckdb_stage in dockerfile) is (Database.DUCKDB in database_types)
+    assert (duckdb_stage in dockerfile) is ("duckdb" in databases)
     assert ("COPY --from=duckdb /duckdb /usr/local/bin/duckdb\n" in dockerfile) is (
-        Database.DUCKDB in database_types
+        "duckdb" in databases
     )
 
     project = tomllib.loads((project_dir / "pyproject.toml").read_text())
     runtime = [r.split(">=")[0] for r in project["project"]["dependencies"]]
-    for database in Database:
+    for database in DATABASES:
         for driver in database_drivers(database):
-            assert (driver in runtime) is (database in database_types), driver
+            assert (driver in runtime) is (database in databases), driver
 
     assert_ci_tests_against_the_servers(project_dir, compose, servers)
     dependabot = yaml.safe_load((project_dir / ".github/dependabot.yml").read_text())
@@ -171,39 +176,39 @@ def test_database_types_decide_the_setup(
         assert ignored == [docker_image_name(s) for s in servers]
 
     readme = (project_dir / "README.md").read_text()
-    for database in Database:
+    for database in DATABASES:
         row = f"`sample_project.{database}_db.connect()`"
-        assert (row in readme) is (database in database_types)
+        assert (row in readme) is (database in databases)
 
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
-    assert answers["database_types"] == database_types
-    assert "databases" not in answers
+    assert answers["databases"] == databases
+    assert "components" not in answers
     assert not list(project_dir.rglob("*.jinja"))
 
 
 # include_examples is asked only when a chosen database has a starter
 # example: otherwise it stays unrecorded even when passed, and brings nothing.
 @pytest.mark.parametrize(
-    ("database_types", "include", "recorded"),
+    ("databases", "include", "recorded"),
     [
         ([], "true", None),
         (["sqlite"], "true", None),
         (["duckdb"], "false", False),
         (["duckdb"], "true", True),
-        (list(Database), "true", True),
+        (DATABASES, "true", True),
     ],
 )
 def test_include_examples_follows_the_databases(
-    rendered: Rendered, database_types: list[str], include: str, recorded: bool | None
+    rendered: Rendered, databases: list[str], include: str, recorded: bool | None
 ) -> None:
     project_dir = rendered(
-        f"database_types={json.dumps(database_types)}",
+        f"databases={json.dumps(databases)}",
         f"include_examples={include}",
     )
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
     assert answers.get("include_examples") is recorded
     assert "use_examples" not in answers
-    assert "example_databases" not in answers
+    assert "components" not in answers
     examples = project_dir / "src/sample_project/examples"
     assert examples.is_dir() is bool(recorded)
     assert (project_dir / "tests/examples").is_dir() is bool(recorded)
@@ -216,7 +221,7 @@ def test_include_examples_follows_the_databases(
     # Starter code inside the package, one subpackage per database with an
     # example - no empty folders for the others.
     examples_found = sorted(p.name for p in examples.iterdir() if p.is_dir())
-    assert examples_found == list(example_databases(database_types))
+    assert examples_found == [d for d in databases if component(d).example]
     assert {p.name for p in (examples / "duckdb").iterdir()} == {
         "__init__.py",
         "__main__.py",
@@ -234,13 +239,13 @@ def test_include_examples_follows_the_databases(
 @pytest.mark.parametrize("lock", IMAGE_LOCKS)
 def test_database_images_follow_the_lock(rendered: Rendered, lock: str) -> None:
     project_dir = rendered(
-        f"database_types={json.dumps(list(Database))}",
+        f"databases={json.dumps(DATABASES)}",
         f"docker_image_lock={lock}",
     )
     compose = yaml.safe_load(
         (project_dir / ".devcontainer/docker-compose.yml").read_text()
     )
-    for server in server_databases(Database):
+    for server in server_databases(DATABASES):
         pin = PINS[Datasource.DOCKER][server]
         assert pin.version is not None
         expected = {
