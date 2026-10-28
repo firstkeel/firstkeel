@@ -348,6 +348,21 @@ def docker_image(key: str, docker_image_lock: str) -> str:
     return f"{reference}@{digest}" if lock is ImageLock.DIGEST else reference
 
 
+def python_package_version(key: str) -> str:
+    """
+    Read the version a Python package's pin stands at.
+
+    For a file that records the version it was written with - a marimo
+    notebook's `__generated_with`. Manifests state versions through
+    ../project_types/catalog.py instead.
+
+    Returns:
+        str: The [pypi] pin's version: `0.25.2`.
+    """
+    version, _ = settled(pin(Datasource.PYPI, key))
+    return version
+
+
 def docker_image_major(key: str) -> str:
     """
     Read the major version an image's pin stands at.

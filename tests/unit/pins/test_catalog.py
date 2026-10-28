@@ -378,3 +378,10 @@ def test_image_name_drops_the_tag() -> None:
     assert catalog.docker_image_name("uv") == "ghcr.io/astral-sh/uv"
     with pytest.raises(ValueError, match="unknown docker pin 'ruby'"):
         catalog.docker_image_name("ruby")
+
+
+def test_python_package_version_reads_the_pin() -> None:
+    pins = catalog.load_pins()[Datasource.PYPI]
+    assert catalog.python_package_version("marimo") == pins["marimo"].version
+    with pytest.raises(ValueError, match="unknown pypi pin 'nope'"):
+        catalog.python_package_version("nope")

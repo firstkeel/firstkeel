@@ -35,6 +35,7 @@ from future_package.components import (
     app,
     databases,
     harnesses,
+    notebooks,
     web_automation,
 )
 from future_package.components.model import (
@@ -54,6 +55,7 @@ CATALOG: tuple[Component, ...] = (
     *harnesses.COMPONENTS,
     *databases.COMPONENTS,
     *web_automation.COMPONENTS,
+    *notebooks.COMPONENTS,
 )
 
 

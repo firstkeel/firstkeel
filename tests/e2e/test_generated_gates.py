@@ -148,3 +148,17 @@ def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
     assert_gates_pass(tmp_path, *STATIC_GATES, chromium, PYTEST_GATE)
     delete_examples(tmp_path)
     assert_gates_pass(tmp_path, ["uv", "run", "mypy"], PYTEST_GATE)
+
+
+def test_notebook_project_passes_every_gate(tmp_path: Path) -> None:
+    # The starter notebook passes lint - marimo's own format included - and
+    # marimo's check, and the suite runs it.
+    result = render(
+        tmp_path,
+        f"notebooks={json.dumps(list(component_choices('notebooks').values()))}",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    init_git(tmp_path)
+    marimo_check = ["uv", "run", "marimo", "check", "--strict", "notebooks"]
+    assert_gates_pass(tmp_path, *STATIC_GATES, marimo_check, PYTEST_GATE)

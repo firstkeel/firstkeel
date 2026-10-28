@@ -113,6 +113,7 @@ def test_choices_offer_a_category_in_catalog_order() -> None:
         "crawlee",
         "playwright",
     ]
+    assert list(component_choices("notebooks").values()) == ["marimo"]
     assert list(component_choices("harnesses")) == [
         "Claude Code",
         "OpenAI Codex",
@@ -591,3 +592,21 @@ def test_project_dependencies_add_the_components_packages(
     assert with_components["npm"]["dev"] == plain["npm"]["dev"]
     for group in ("build", "lint", "release", "dev"):
         assert with_components["python"][group] == plain["python"][group]
+
+
+def test_the_notebook_editor_is_a_dev_tool() -> None:
+    # The notebooks import the package, never the reverse: marimo stays out
+    # of the runtime dependencies, so the production image goes without it.
+    plain = project_catalog.project_dependencies(
+        "python-project", "essential", "minimum"
+    )
+    with_marimo = project_catalog.project_dependencies(
+        "python-project",
+        "essential",
+        "minimum",
+        resolve_components(notebooks=["marimo"]),
+    )
+    assert names(with_marimo, "python", "dev") - names(plain, "python", "dev") == {
+        "marimo"
+    }
+    assert with_marimo["python"]["runtime"] == plain["python"]["runtime"]

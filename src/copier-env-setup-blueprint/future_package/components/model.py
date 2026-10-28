@@ -38,6 +38,7 @@ class Category(StrEnum):
     HARNESSES = "harnesses"
     DATABASES = "databases"
     WEB_AUTOMATION = "web_automation"
+    NOTEBOOKS = "notebooks"
 
 
 # The categories copier.yml asks about, in the questionnaire's order.
@@ -45,6 +46,7 @@ ASKED: tuple[Category, ...] = (
     Category.HARNESSES,
     Category.DATABASES,
     Category.WEB_AUTOMATION,
+    Category.NOTEBOOKS,
 )
 
 
@@ -211,6 +213,11 @@ MACROS: Mapping[str, str] = {
     "readme_section": "A section of its own, after the categories' sections.",
     # AGENTS.md
     "agents_section": "A section of its own.",
+    # pyproject.toml
+    "ruff_per_file_ignores": (
+        "Entries of [tool.ruff.lint.per-file-ignores]: the rules its own "
+        "files' format breaks by design."
+    ),
 }
 
 # The macros every offered component of a category must define - the
