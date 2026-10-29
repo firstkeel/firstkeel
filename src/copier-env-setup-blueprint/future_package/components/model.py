@@ -169,6 +169,9 @@ class Component:
     # Named volumes on the workspace service, by name (the project acronym
     # goes in front): what must survive a rebuild, like a login.
     named_volumes: Mapping[str, str] = field(default_factory=dict)
+    # Anonymous volumes on the workspace service, by path under /workspace:
+    # what it generates that must not sync back to the host, like a cache.
+    anonymous_volumes: tuple[str, ...] = ()
     # As devcontainer.json's `extensions` names them - published by the
     # tool's own vendor, never a community wrapper.
     vscode_extensions: tuple[str, ...] = ()

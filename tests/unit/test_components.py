@@ -167,6 +167,13 @@ def test_named_volumes_keep_to_their_own_path() -> None:
     assert all(path.startswith("/") for path in paths)
 
 
+def test_anonymous_volumes_keep_to_the_workspace() -> None:
+    # They hide a directory of the bind-mounted repo from the host.
+    paths = [path for item in CATALOG for path in item.anonymous_volumes]
+    assert len(set(paths)) == len(paths)
+    assert all(path.startswith("/workspace/") for path in paths)
+
+
 def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
     # Everything at once: no two components claim the same port or volume.
     answers = {
@@ -348,6 +355,7 @@ def test_the_stack_adds_up_the_facts() -> None:
                 apt_packages=("zsh", "bash"),
                 image_copies=(ImageCopy("db", "/db", "/usr/local/bin/db"),),
                 named_volumes={"db-home": "/root/.db"},
+                anonymous_volumes=("/workspace/db",),
                 gitignore=(Ignore("db/", "Its files"),),
                 package_sets=("db",),
                 example=True,
@@ -361,6 +369,7 @@ def test_the_stack_adds_up_the_facts() -> None:
                     ImageCopy("cache", "/c", "/usr/local/bin/c"),
                 ),
                 vscode_extensions=("vendor.cache",),
+                anonymous_volumes=("/workspace/db", "/workspace/cache"),
                 gitignore=(Ignore("db/", "Its files"),),
             ),
         )
@@ -379,6 +388,7 @@ def test_the_stack_adds_up_the_facts() -> None:
     assert stack.images == ("db", "cache")
     assert stack.apt_packages == ("bash", "zsh")
     assert stack.named_volumes == {"db-home": "/root/.db"}
+    assert stack.anonymous_volumes == ("/workspace/db", "/workspace/cache")
     assert stack.volumes == ("db-home", "db-data")
     assert stack.vscode_extensions == ("vendor.cache",)
     assert stack.ports == (Port(80, "App"),)

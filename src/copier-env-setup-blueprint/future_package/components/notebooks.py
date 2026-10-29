@@ -17,6 +17,7 @@ COMPONENTS: tuple[Component, ...] = (
         package_sets=("marimo",),
         vscode_extensions=("marimo-team.vscode-marimo",),
         ports=(Port(2718, "marimo"),),
+        anonymous_volumes=("/workspace/notebooks/__marimo__",),
         gitignore=(
             Ignore(
                 "__marimo__/",

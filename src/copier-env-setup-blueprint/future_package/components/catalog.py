@@ -348,6 +348,12 @@ class Stack:
         }
 
     @cached_property
+    def anonymous_volumes(self) -> tuple[str, ...]:
+        return _first_seen(
+            path for spec in self.components for path in spec.anonymous_volumes
+        )
+
+    @cached_property
     def volumes(self) -> tuple[str, ...]:
         """Every named volume compose declares - the services' data volumes too."""
         return (

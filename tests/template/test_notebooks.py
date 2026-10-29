@@ -59,6 +59,9 @@ def test_notebooks_decide_the_setup(
         (project_dir / ".devcontainer/docker-compose.yml").read_text()
     )
     assert "ports" not in compose["services"]["workspace"]
+    # Its snapshots and caches stay in the container, off the host.
+    volumes = compose["services"]["workspace"]["volumes"]
+    assert ("/workspace/notebooks/__marimo__" in volumes) is marimo
     gitignore = (project_dir / ".gitignore").read_text().splitlines()
     assert ("__marimo__/" in gitignore) is marimo
     # The production image takes src/ only - never the notebooks.
