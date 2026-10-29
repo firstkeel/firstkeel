@@ -34,6 +34,7 @@ config:
             lineColor: '#BBBEBF'
 ---
 treeView-beta
+    scratchpad/ ## Quick, dirty experiments - exempt from every check
     shared_folder/ ## Shared data between host-machine and docker-container
 ```
 

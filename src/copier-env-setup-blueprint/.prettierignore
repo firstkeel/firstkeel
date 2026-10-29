@@ -1,2 +1,4 @@
 # Copier manages this machine-generated file.
 .copier-answers.yml
+# Experiments, exempt from every check (scratchpad/README.md).
+scratchpad/

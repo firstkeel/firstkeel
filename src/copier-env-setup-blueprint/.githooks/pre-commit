@@ -19,12 +19,17 @@ require_hadolint
 # modified or renamed) files matching pathspec appended, or not at all if
 # none match. NUL-separated, as template paths contain spaces. The ./ prefix
 # keeps a path that starts with a dash from reading as an option.
+# scratchpad/ is exempt from every check (scratchpad/README.md) - left out
+# here once, rather than relying on each tool to honour its exclude for a
+# file named outright.
 staged() {
   pathspec="$1"
   shift
-  [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- "$pathspec")" ] ||
+  [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- "$pathspec" \
+    ':(exclude)scratchpad/')" ] ||
     return 0
-  git diff --cached --name-only --diff-filter=ACMR -z -- "$pathspec" |
+  git diff --cached --name-only --diff-filter=ACMR -z -- "$pathspec" \
+    ':(exclude)scratchpad/' |
     xargs -0 printf './%s\0' |
     xargs -0 "$@"
 }
