@@ -2,7 +2,8 @@
 # One-off start for the project's git repository, with the answers copier
 # was given. Git-ignored, so it never lands in a commit - delete it once it
 # has run. Never overwrites anything: it refuses to `git init` an existing
-# repository, and leaves a user.email or user.name git already has alone.
+# repository, and leaves a user.email, user.name or origin git already has
+# alone.
 set -eu
 cd "$(dirname -- "$0")/.."
 script_name="$(basename -- "$0")"
@@ -45,5 +46,16 @@ set_unless_configured() {
 
 set_unless_configured user.email {{ target_email | shell_quote }}
 set_unless_configured user.name {{ target_name | shell_quote }}
+
+# Only the remote, not main's upstream: the GitHub repository may not exist
+# yet, and an upstream with no branch behind it makes `git status` report it
+# as gone. The first `git push -u origin main` sets the upstream.
+origin={{ ("https://github.com/" ~ target_name ~ "/" ~ repo_name) | shell_quote }}
+if existing="$(git remote get-url origin 2>/dev/null)"; then
+  echo "$script_name: keeping remote origin - already points to $existing."
+else
+  git remote add origin "$origin"
+  echo "$script_name: set remote origin to '$origin'."
+fi
 
 echo "$script_name: done - delete scripts/$script_name, it has no further use."

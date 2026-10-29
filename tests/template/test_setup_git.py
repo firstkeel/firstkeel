@@ -1,4 +1,4 @@
-"""Run scripts/setup_git on a copy of a render - git init and identity, never overwriting."""
+"""Run scripts/setup_git on a copy of a render - git init, identity and origin, never overwriting."""
 
 import os
 import shutil
@@ -11,6 +11,7 @@ from tests.rendering import Rendered
 
 EMAIL = "owner@example.com"  # tests.rendering's target_email answer
 NAME = "sample-owner"  # and its target_name
+ORIGIN = "https://github.com/sample-owner/sample-project"  # and its repo_name
 
 
 @pytest.fixture
@@ -81,6 +82,7 @@ def test_initializes_main_with_the_answers(
     assert run(["git", "symbolic-ref", "--short", "HEAD"], project, git_env) == "main"
     assert local_config(project, git_env, "user.email") == EMAIL
     assert local_config(project, git_env, "user.name") == NAME
+    assert local_config(project, git_env, "remote.origin.url") == ORIGIN
     # Never committed: it only holds the answers, for a one-off run.
     run(["git", "check-ignore", "--quiet", "scripts/setup_git"], project, git_env)
     assert (project / "README.md").read_text().count("scripts/setup_git") == 1
@@ -105,6 +107,8 @@ def test_keeps_an_existing_repository_and_identity(
     run(["git", "init", "--initial-branch=trunk"], project, git_env)
     run(["git", "config", "user.email", "local@example.com"], project, git_env)
     run(["git", "config", "--global", "user.name", "Global Name"], project, git_env)
+    fork = "https://github.com/someone-else/fork"
+    run(["git", "remote", "add", "origin", fork], project, git_env)
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
     assert run(["git", "symbolic-ref", "--short", "HEAD"], project, git_env) == "trunk"
@@ -112,6 +116,7 @@ def test_keeps_an_existing_repository_and_identity(
     # The global name wins: none is written into the repository.
     assert local_config(project, git_env, "user.name") == ""
     assert "keeping user.name - already set in file:" in result.stdout
+    assert local_config(project, git_env, "remote.origin.url") == fork
 
 
 def test_refuses_a_project_inside_another_repository(
