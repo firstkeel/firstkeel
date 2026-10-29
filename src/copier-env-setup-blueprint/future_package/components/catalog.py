@@ -35,6 +35,7 @@ from future_package.components import (
     app,
     databases,
     harnesses,
+    notebooks,
     web_automation,
 )
 from future_package.components.model import (
@@ -54,6 +55,7 @@ CATALOG: tuple[Component, ...] = (
     *harnesses.COMPONENTS,
     *databases.COMPONENTS,
     *web_automation.COMPONENTS,
+    *notebooks.COMPONENTS,
 )
 
 
@@ -344,6 +346,12 @@ class Stack:
             for spec in self.components
             for volume, path in spec.named_volumes.items()
         }
+
+    @cached_property
+    def anonymous_volumes(self) -> tuple[str, ...]:
+        return _first_seen(
+            path for spec in self.components for path in spec.anonymous_volumes
+        )
 
     @cached_property
     def volumes(self) -> tuple[str, ...]:

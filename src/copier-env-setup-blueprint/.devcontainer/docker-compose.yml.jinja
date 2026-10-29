@@ -48,6 +48,9 @@ services:
       - /workspace/.venv
       - /workspace/.hypothesis
       - /workspace/node_modules
+      {%- for path in stack.anonymous_volumes %}
+      - {{ path }}
+      {%- endfor %}
     environment:
       # No "${PYTHONPATH}:" prefix: an empty leading entry would put the
       # current working directory on sys.path.

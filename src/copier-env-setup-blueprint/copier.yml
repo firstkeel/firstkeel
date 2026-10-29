@@ -193,6 +193,14 @@ web_automation:
   multiselect: true
   default: "[]"
 
+notebooks:
+  type: str
+  help: >-
+    Which interactive notebook tools should be configured?
+  choices: "{{ component_choices('notebooks') | items | list | tojson }}"
+  multiselect: true
+  default: "[]"
+
 # Computed: every component the project gets - the project type's, the
 # answers above, what they require and what they select together - in
 # catalog order. Templates switch on this list and the facts
@@ -202,7 +210,8 @@ components:
   type: yaml
   default: >-
     {{ resolve_components(app=project_type_spec(project_type).components,
-    harnesses=harnesses, databases=databases, web_automation=web_automation)
+    harnesses=harnesses, databases=databases, web_automation=web_automation,
+    notebooks=notebooks)
     | list | tojson }}
   when: false
 

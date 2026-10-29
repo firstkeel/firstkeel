@@ -119,6 +119,12 @@ python.runtime = ["crawlee[playwright]"]
 [sets.playwright_cli]
 npm.agents = ["@playwright/cli"]
 
+# The notebook editor of the `notebooks` components (see
+# ../components/notebooks.py) - a dev tool: the notebooks import the package,
+# never the other way round, so the production image goes without it.
+[sets.marimo]
+python.dev = ["marimo"]
+
 # The CLIs of the `harnesses` components (see
 # ../components/harnesses.py) - the vendors' official npm packages.
 [sets.claude_code]
@@ -152,6 +158,7 @@ zizmor = "zizmor lints the GitHub Actions, Dependabot and pre-commit configs for
 uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
 psycopg = "psycopg[binary] bundles libpq, so no system PostgreSQL libraries are needed"
 crawlee = "crawlee crawls sites: request queue, retries, robots.txt and autoscaled concurrency"
+marimo = "marimo edits and runs the notebooks in notebooks/ - reactive, saved as plain Python"
 playwright = "playwright pins its Chromium too - the Dockerfile and CI install the build it names"
 pyjokes = "Example of an `all`-only package: one-liner programmer jokes"
 

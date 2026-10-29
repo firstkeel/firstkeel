@@ -215,6 +215,9 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+{%- for entries in contributions("ruff_per_file_ignores") %}
+{{ entries }}
+{%- endfor %}
 "tests/*" = ["S"]
 
 [tool.ruff.lint.pydocstyle]

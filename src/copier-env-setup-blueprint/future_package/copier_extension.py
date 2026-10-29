@@ -23,6 +23,7 @@ from future_package.pins.catalog import (
     docker_image_major,
     docker_image_name,
     github_action,
+    python_package_version,
 )
 from future_package.project_types.catalog import (
     project_dependencies,
@@ -65,6 +66,7 @@ class CopierExtension(Extension):
         environment.globals["docker_image_major"] = docker_image_major
         environment.globals["docker_image_name"] = docker_image_name
         environment.globals["github_action"] = github_action
+        environment.globals["python_package_version"] = python_package_version
         environment.globals["dependencies"] = project_dependencies
         environment.globals["package_set_choices"] = package_set_choices
         environment.globals["component_choices"] = component_choices

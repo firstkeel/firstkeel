@@ -113,6 +113,7 @@ def test_choices_offer_a_category_in_catalog_order() -> None:
         "crawlee",
         "playwright",
     ]
+    assert list(component_choices("notebooks").values()) == ["marimo"]
     assert list(component_choices("harnesses")) == [
         "Claude Code",
         "OpenAI Codex",
@@ -164,6 +165,13 @@ def test_named_volumes_keep_to_their_own_path() -> None:
     paths = [path for item in CATALOG for path in item.named_volumes.values()]
     assert len(set(paths)) == len(paths)
     assert all(path.startswith("/") for path in paths)
+
+
+def test_anonymous_volumes_keep_to_the_workspace() -> None:
+    # They hide a directory of the bind-mounted repo from the host.
+    paths = [path for item in CATALOG for path in item.anonymous_volumes]
+    assert len(set(paths)) == len(paths)
+    assert all(path.startswith("/workspace/") for path in paths)
 
 
 def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
@@ -347,6 +355,7 @@ def test_the_stack_adds_up_the_facts() -> None:
                 apt_packages=("zsh", "bash"),
                 image_copies=(ImageCopy("db", "/db", "/usr/local/bin/db"),),
                 named_volumes={"db-home": "/root/.db"},
+                anonymous_volumes=("/workspace/db",),
                 gitignore=(Ignore("db/", "Its files"),),
                 package_sets=("db",),
                 example=True,
@@ -360,6 +369,7 @@ def test_the_stack_adds_up_the_facts() -> None:
                     ImageCopy("cache", "/c", "/usr/local/bin/c"),
                 ),
                 vscode_extensions=("vendor.cache",),
+                anonymous_volumes=("/workspace/db", "/workspace/cache"),
                 gitignore=(Ignore("db/", "Its files"),),
             ),
         )
@@ -378,6 +388,7 @@ def test_the_stack_adds_up_the_facts() -> None:
     assert stack.images == ("db", "cache")
     assert stack.apt_packages == ("bash", "zsh")
     assert stack.named_volumes == {"db-home": "/root/.db"}
+    assert stack.anonymous_volumes == ("/workspace/db", "/workspace/cache")
     assert stack.volumes == ("db-home", "db-data")
     assert stack.vscode_extensions == ("vendor.cache",)
     assert stack.ports == (Port(80, "App"),)
@@ -591,3 +602,21 @@ def test_project_dependencies_add_the_components_packages(
     assert with_components["npm"]["dev"] == plain["npm"]["dev"]
     for group in ("build", "lint", "release", "dev"):
         assert with_components["python"][group] == plain["python"][group]
+
+
+def test_the_notebook_editor_is_a_dev_tool() -> None:
+    # The notebooks import the package, never the reverse: marimo stays out
+    # of the runtime dependencies, so the production image goes without it.
+    plain = project_catalog.project_dependencies(
+        "python-project", "essential", "minimum"
+    )
+    with_marimo = project_catalog.project_dependencies(
+        "python-project",
+        "essential",
+        "minimum",
+        resolve_components(notebooks=["marimo"]),
+    )
+    assert names(with_marimo, "python", "dev") - names(plain, "python", "dev") == {
+        "marimo"
+    }
+    assert with_marimo["python"]["runtime"] == plain["python"]["runtime"]

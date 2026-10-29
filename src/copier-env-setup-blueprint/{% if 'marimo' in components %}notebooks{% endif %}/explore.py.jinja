@@ -1,0 +1,37 @@
+import marimo
+
+__generated_with = "{{ python_package_version('marimo') }}"
+app = marimo.App()
+
+with app.setup:
+    import marimo as mo
+
+    from {{ package_name }}.core import greet
+
+
+@app.cell
+def _():
+    mo.md("""
+    # Explore {{ project_name }}
+
+    A starter notebook: change the name and the greeting below follows. Run
+    `uv run marimo edit notebooks` to edit it, and replace it with your own.
+    """)
+    return
+
+
+@app.cell
+def _():
+    name = mo.ui.text(value="Ada", label="Name")
+    name
+    return (name,)
+
+
+@app.cell
+def _(name):
+    mo.md(greet(name.value))
+    return
+
+
+if __name__ == "__main__":
+    app.run()

@@ -66,8 +66,8 @@ package = "ghcr.io/astral-sh/uv"
 # Releases only: no pre-releases, no `0.13.1-python3.14-trixie` variants.
 track = '\d+\.\d+\.\d+'
 floating = "latest"
-version = "0.13.5"
-digest = "sha256:32a7bb39b496babbd997b0a39a4d66c126bdaf5661b302bf6f06abda8deca6ff"
+version = "0.13.6"
+digest = "sha256:af22a52f5eafef3d78e551599d405c02df61919d18028f0cea8eda93bc9986d0"
 
 [docker.node]
 package = "node"
@@ -76,7 +76,7 @@ package = "node"
 track = false
 floating = "slim"
 version = "26-slim"
-digest = "sha256:36793bcbb160a6a16cede1e62b93f84e26b78a972a8a4c0b879c1c12f22761ec"
+digest = "sha256:94816674c62774da0d099a947bf4613b9e1972a2733abd0d0cd80e795f8411d0"
 
 # hadolint, the Dockerfile linter in scripts/lint - the Dockerfile copies the
 # binary out of it, like uv's, and CI does the same with the image it names.
@@ -109,14 +109,14 @@ package = "python"
 track = false
 floating = "slim"
 version = "3.15-slim"
-digest = "sha256:533b0b2f9b5d46fd097091cf826f27902f1d6c3bca714b6dc74551356aa97a51"
+digest = "sha256:80cd82871b55326f05d4c3a3b714b371b0e9833891de4be4eb4b99d3092e0029"
 
 [docker.python-previous]
 package = "python"
 track = false
 floating = false
 version = "3.14-slim"
-digest = "sha256:35caba83af2fe6da9a5d922f9b0156f21d1246a48278c58a08bd253303ba42e8"
+digest = "sha256:cf227e683df8f316c4f637f33b1c4cb8fe821e8e1ede8e766096ef19f41f7526"
 
 # The services .devcontainer/docker-compose.yml runs, one per component with
 # a service, keyed after it - the official images. Each data
@@ -137,7 +137,7 @@ package = "postgres"
 track = '18\.\d+-trixie'
 floating = "{major}-trixie"
 version = "18.6-trixie"
-digest = "sha256:edb0c08dc33befd0262ab3b5cf1c4f3f8cfd8b09e88c05b45adee29d6761ddb6"
+digest = "sha256:bc8d7bdd54dc38115ef954fef07f30a96bb2b5b080effa692e0093f03eabac8f"
 
 [docker.mongodb]
 package = "mongo"
@@ -158,14 +158,14 @@ package = "neo4j"
 track = '2026\.\d+\.\d+-community-trixie'
 floating = "{major}-community-trixie"
 version = "2026.10.1-community-trixie"
-digest = "sha256:f238979f3c80da6f383f2e4fe91be4dc3580d7ee3b7edec83d0b8783c53b74a4"
+digest = "sha256:86f8e01402fd0d5fd23e8968375fefdc21284a5c1751fa3fa3de8091a08b6dd6"
 
 [docker.redis]
 package = "redis"
 track = '8\.\d+\.\d+-trixie'
 floating = "{major}-trixie"
-version = "8.10.2-trixie"
-digest = "sha256:97ec88159e6d7cfb5ddef9015386087d58a912de80112f06ebdfa78fa5989901"
+version = "8.10.3-trixie"
+digest = "sha256:298641b35ac51aa999f9bb85707d6681fe635ce59cda51886a0b6adc1da37b8e"
 
 # --- github-tags --------------------------------------------------------------
 
@@ -218,9 +218,10 @@ crawlee = { version = "1.11.0" }
 duckdb = { version = "2.0.0" }
 fastapi = { version = "0.162.0" }
 hatch-vcs = { version = "0.5.0" }
-hatchling = { version = "1.32.4" }
+hatchling = { version = "1.33.0" }
 httpx2 = { version = "2.16.0" }
-hypothesis = { version = "6.170.11" }
+hypothesis = { version = "6.170.12" }
+marimo = { version = "0.25.2" }
 mypy = { version = "2.4.0" }
 neo4j = { version = "6.4.1" }
 pip-audit = { version = "2.10.1" }
@@ -229,15 +230,15 @@ psycopg = { version = "3.3.6" }
 pydantic = { version = "2.14.1" }
 pyjokes = { version = "0.8.3" }
 pymongo = { version = "4.19.0" }
-pytest = { version = "9.1.1" }
+pytest = { version = "9.2.0" }
 pytest-cov = { version = "7.1.0" }
 pytest-xdist = { version = "3.8.0" }
 pyyaml = { version = "6.0.3" }
 qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
-ruff = { version = "0.17.2" }
-rumdl = { version = "0.3.0" }
-tombi = { version = "1.9.6" }
+ruff = { version = "0.17.3" }
+rumdl = { version = "0.3.1" }
+tombi = { version = "1.9.7" }
 types-pyyaml = { version = "6.0.12.20260906" }
 typos = { version = "1.51.1" }
 uvicorn = { version = "0.54.0" }
@@ -245,9 +246,9 @@ validate-pyproject = { version = "0.27" }
 zizmor = { version = "1.31.1" }
 
 [npm]
-"@anthropic-ai/claude-code" = { version = "2.1.310" }
-"@openai/codex" = { version = "0.164.0" }
-"@opencode/cli" = { version = "2.1.4" }
+"@anthropic-ai/claude-code" = { version = "2.1.312" }
+"@openai/codex" = { version = "0.165.0" }
+"@opencode/cli" = { version = "2.2.0" }
 "@playwright/cli" = { version = "0.1.22" }
 is-odd = { version = "3.0.1" }
 prettier = { version = "3.9.10" }
