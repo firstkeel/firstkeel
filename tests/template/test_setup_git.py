@@ -1,6 +1,7 @@
 """Run scripts/setup_git on a copy of a render - git init, identity, origin, initial commit, GitHub repository and push, never overwriting."""
 
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -136,7 +137,11 @@ def test_initializes_main_with_the_answers(
     assert local_config(project, git_env, "remote.origin.url") == ORIGIN
     # Never committed: it only holds the answers, for a one-off run.
     run(["git", "check-ignore", "--quiet", "scripts/setup_git"], project, git_env)
-    assert (project / "README.md").read_text().count("scripts/setup_git") == 1
+    # Counted in what the README shows - HTML comments render as nothing.
+    readme = re.sub(
+        r"<!--.*?-->", "", (project / "README.md").read_text(), flags=re.DOTALL
+    )
+    assert readme.count("scripts/setup_git") == 1
 
 
 def test_commits_creates_a_private_repository_and_pushes(
