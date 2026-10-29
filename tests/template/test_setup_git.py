@@ -1,4 +1,4 @@
-"""Run scripts/setup_git on a copy of a render - git init, identity and origin, never overwriting."""
+"""Run scripts/setup_git on a copy of a render - git init, identity, origin, initial commit, GitHub repository and push, never overwriting."""
 
 import os
 import shutil
@@ -11,16 +11,53 @@ from tests.rendering import Rendered
 
 EMAIL = "owner@example.com"  # tests.rendering's target_email answer
 NAME = "sample-owner"  # and its target_name
-ORIGIN = "https://github.com/sample-owner/sample-project"  # and its repo_name
+REPOSITORY = "sample-owner/sample-project"  # and its repo_name
+ORIGIN = f"https://github.com/{REPOSITORY}"
+TOKEN = "forwarded-token"  # what the credential helper hands git
+
+# Stands in for gh: GitHub is a directory of bare repositories, and every call
+# is logged with the token it ran with.
+FAKE_GH = """#!/bin/sh
+printf '%s|%s\\n' "$GH_TOKEN" "$*" >> "$FAKE_GH_LOG"
+case "$1 $2" in
+  "repo view") test -d "$FAKE_GITHUB/$3" ;;
+  "repo create")
+    if [ -n "${FAKE_GH_REFUSE-}" ]; then echo "HTTP 403" >&2; exit 1; fi
+    git init --quiet --bare "$FAKE_GITHUB/$3" ;;
+  *) exit 2 ;;
+esac
+"""
+
+# Stands in for the Dev Containers credential helper.
+CREDENTIAL_HELPER = f"""#!/bin/sh
+[ "$1" = get ] && printf 'username=sample-owner\\npassword={TOKEN}\\n'
+exit 0
+"""
+
+
+def executable(path: Path, content: str) -> None:
+    path.write_text(content)
+    path.chmod(0o755)
 
 
 @pytest.fixture
 def git_env(tmp_path: Path) -> dict[str, str]:
-    """An environment whose global git config is an empty file of the test's own."""
+    """An environment of the test's own: empty global git config, fake GitHub."""
     home = tmp_path / "home"
     home.mkdir()
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    executable(bin_dir / "gh", FAKE_GH)
+    executable(bin_dir / "credential-helper", CREDENTIAL_HELPER)
+    (tmp_path / "github").mkdir()
     global_config = home / ".gitconfig"
-    global_config.touch()
+    # https://github.com/ pushes land in the fake GitHub's bare repositories.
+    global_config.write_text(
+        f'[url "{tmp_path / "github"}/"]\n'
+        "\tinsteadOf = https://github.com/\n"
+        "[credential]\n"
+        f"\thelper = {bin_dir / 'credential-helper'}\n"
+    )
     env = {
         key: value for key, value in os.environ.items() if not key.startswith("GIT_")
     }
@@ -29,6 +66,11 @@ def git_env(tmp_path: Path) -> dict[str, str]:
         "HOME": str(home),
         "GIT_CONFIG_GLOBAL": str(global_config),
         "GIT_CONFIG_NOSYSTEM": "1",
+        "PATH": f"{bin_dir}{os.pathsep}{env['PATH']}",
+        # The agents' read-only token: gh must never run with it.
+        "GH_TOKEN": "agents-token",
+        "FAKE_GH_LOG": str(tmp_path / "gh.log"),
+        "FAKE_GITHUB": str(tmp_path / "github"),
     }
 
 
@@ -72,6 +114,15 @@ def local_config(project: Path, env: dict[str, str], key: str) -> str:
     return result.stdout.strip()
 
 
+def gh_calls(env: dict[str, str]) -> list[str]:
+    log = Path(env["FAKE_GH_LOG"])
+    return log.read_text().splitlines() if log.exists() else []
+
+
+def github_repository(env: dict[str, str]) -> Path:
+    return Path(env["FAKE_GITHUB"]) / REPOSITORY
+
+
 def test_initializes_main_with_the_answers(
     rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
@@ -88,16 +139,46 @@ def test_initializes_main_with_the_answers(
     assert (project / "README.md").read_text().count("scripts/setup_git") == 1
 
 
+def test_commits_creates_a_private_repository_and_pushes(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path, "repository_visibility=public")
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    assert run(["git", "log", "--format=%s"], project, git_env) == "Initial commit"
+    # Everything but the git-ignored script is in it.
+    assert run(["git", "status", "--porcelain"], project, git_env) == ""
+    assert "scripts/setup_git" not in run(["git", "ls-files"], project, git_env)
+    view, create = gh_calls(git_env)
+    # gh ran with git's credential, never the agents' GH_TOKEN.
+    assert view == f"{TOKEN}|repo view {REPOSITORY}"
+    # Private although the answer was public, for now.
+    assert create.startswith(f"{TOKEN}|repo create {REPOSITORY} --private ")
+    head = run(["git", "rev-parse", "HEAD"], project, git_env)
+    remote = github_repository(git_env)
+    assert run(["git", "rev-parse", "main"], remote, git_env) == head
+    upstream = ["git", "rev-parse", "--abbrev-ref", "@{upstream}"]
+    assert run(upstream, project, git_env) == "origin/main"
+
+
 def test_a_second_run_changes_nothing(
     rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
     project = copy_of(rendered, tmp_path)
     assert setup_git(project, git_env).returncode == 0
     config = (project / ".git/config").read_text()
+    head = run(["git", "rev-parse", "HEAD"], project, git_env)
+    calls = len(gh_calls(git_env))
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
     assert "skipping 'git init'" in result.stdout
+    assert "the repository has commits already" in result.stdout
+    assert "not pushing" in result.stdout
     assert (project / ".git/config").read_text() == config
+    assert run(["git", "rev-parse", "HEAD"], project, git_env) == head
+    assert [call.split("|")[1] for call in gh_calls(git_env)[calls:]] == [
+        f"repo view {REPOSITORY}"
+    ]
 
 
 def test_keeps_an_existing_repository_and_identity(
@@ -117,6 +198,75 @@ def test_keeps_an_existing_repository_and_identity(
     assert local_config(project, git_env, "user.name") == ""
     assert "keeping user.name - already set in file:" in result.stdout
     assert local_config(project, git_env, "remote.origin.url") == fork
+    # Somebody else's origin: nothing created on GitHub, nothing pushed.
+    assert "creating and pushing to GitHub left to you" in result.stdout
+    assert gh_calls(git_env) == []
+    assert not (Path(git_env["FAKE_GITHUB"]) / "someone-else").exists()
+
+
+def test_keeps_an_existing_github_repository(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    remote = github_repository(git_env)
+    run(["git", "init", "--quiet", "--bare", str(remote)], tmp_path, git_env)
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    assert "it exists already" in result.stdout
+    assert [call.split("|")[1] for call in gh_calls(git_env)] == [
+        f"repo view {REPOSITORY}"
+    ]
+    head = run(["git", "rev-parse", "HEAD"], project, git_env)
+    assert run(["git", "rev-parse", "main"], remote, git_env) == head
+
+
+def test_without_a_credential_fails_loudly_and_reruns(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    run(
+        ["git", "config", "--global", "--unset", "credential.helper"], tmp_path, git_env
+    )
+    result = setup_git(project, git_env)
+    assert result.returncode == 1
+    assert "git has no GitHub credential" in result.stderr
+    assert "sign in to GitHub in VS Code" in result.stderr
+    assert gh_calls(git_env) == []
+    # The local steps landed: once signed in, a rerun finishes the job.
+    assert run(["git", "log", "--format=%s"], project, git_env) == "Initial commit"
+    helper = str(tmp_path / "bin/credential-helper")
+    run(["git", "config", "--global", "credential.helper", helper], tmp_path, git_env)
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    assert github_repository(git_env).exists()
+
+
+def test_a_refused_creation_fails_loudly(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    result = setup_git(project, {**git_env, "FAKE_GH_REFUSE": "1"})
+    assert result.returncode == 1
+    assert "HTTP 403" in result.stderr  # gh's own error, then the fix
+    assert f"could not create {REPOSITORY} on GitHub" in result.stderr
+    assert "https://github.com/new" in result.stderr
+    assert local_config(project, git_env, "branch.main.remote") == ""
+
+
+def test_without_gh_fails_loudly(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    # A PATH with what the script needs except gh.
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for tool in ["git", "sed", "dirname", "basename", "cut"]:
+        found = shutil.which(tool)
+        assert found, tool
+        (tools / tool).symlink_to(found)
+    result = setup_git(project, {**git_env, "PATH": str(tools)})
+    assert result.returncode == 1
+    assert "gh not on PATH - run this script from the dev container" in result.stderr
 
 
 def test_refuses_a_project_inside_another_repository(
@@ -137,8 +287,15 @@ def test_answers_reach_git_verbatim(
 ) -> None:
     # is_email lets shell syntax through: quoted, it must stay inert text.
     email = "o'brien$(touch${IFS}pwned)`touch${IFS}pwned`@example.com"
-    project = copy_of(rendered, tmp_path, f"target_email={email}")
+    description = "It's $(touch pwned) `touch pwned`"
+    project = copy_of(
+        rendered,
+        tmp_path,
+        f"target_email={email}",
+        f"project_description={description}",
+    )
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
     assert local_config(project, git_env, "user.email") == email
+    assert gh_calls(git_env)[1].endswith(f"--description {description}")
     assert not (project / "pwned").exists()

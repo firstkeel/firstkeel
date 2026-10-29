@@ -3,12 +3,20 @@
 import json
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 from future_package.components.catalog import component_choices
 from future_package.pins.catalog import docker_image
 
-from tests.rendering import ACTION_LOCKS, IMAGE_LOCKS, PROJECT_TYPES, Rendered
+from tests.rendering import (
+    ACTION_LOCKS,
+    IMAGE_LOCKS,
+    PROJECT_TYPES,
+    Rendered,
+    render,
+    write_dirty_files,
+)
 
 # Nothing optional, and everything: every database and web tool - the CI
 # service containers, the image job and every Dockerfile stage they add.
@@ -144,3 +152,34 @@ def test_long_names_keep_toml_formatted(
         gate, cwd=project_dir, capture_output=True, text=True, check=False
     )
     assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+# The generated project's offline, whole-project gates that read their
+# excludes from its own config - pyproject.toml and .prettierignore.
+EXCLUDING_GATES = [
+    ["ruff", "check", "."],
+    ["ruff", "format", "--check", "."],
+    ["typos", "."],
+    ["prettier", "--check", "."],
+    ["rumdl", "check", "."],
+    ["tombi", "format", "--check", "--offline", "."],
+]
+
+
+@pytest.mark.parametrize("gate", EXCLUDING_GATES, ids=" ".join)
+def test_scratchpad_is_exempt_from_the_linters(tmp_path: Path, gate: list[str]) -> None:
+    # Dirty files in scratchpad/ pass the gate; the same files in any other
+    # folder fail it - so the pass is the exclude's doing, not the files'.
+    result = render(tmp_path)
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "scratchpad/README.md").is_file()
+    write_dirty_files(tmp_path / "scratchpad")
+    run = subprocess.run(
+        gate, cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+    write_dirty_files(tmp_path / "experiments")
+    run = subprocess.run(
+        gate, cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    assert run.returncode != 0, f"{' '.join(gate)} passed files outside scratchpad/"

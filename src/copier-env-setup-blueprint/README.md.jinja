@@ -7,6 +7,7 @@
 
 ## Getting started
 
+<!--
 1. Initialize the generated project's git repository with `scripts/setup_git`
    (on `main`, with your copier answers as the commit identity unless git
    already has one), then delete the script.
@@ -18,6 +19,21 @@
    - Update the data paths & database credentials (Optional).
 4. Open the project in its devcontainer.
 5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
+-->
+1. Update the data paths & database credentials in `.devcontainer/.env`
+   (Optional), then open the project in its devcontainer.
+2. Run `scripts/setup_git` there: it initializes the git repository on
+   `main` (your copier answers as the commit identity unless git already has
+   one), commits the project, creates the **private** GitHub repository with
+   your VS Code GitHub sign-in and pushes to it. Then delete the script.
+3. Grant your development agents the necessary GitHub access
+   [by following these steps](#github-pat-for-agents) - the repository
+   exists now, so the token can select it.
+   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable in
+     `.devcontainer/.env` with your
+     [GitHub Personal Access Token (PAT)](#github-pat-for-agents), then
+     rebuild the devcontainer.
+4. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
    to verify the code's accuracy.
 
 ## Development
@@ -36,6 +52,10 @@ pytest both put it on the path).
 Replace the starter greeting and validation examples and their tests as your
 {{ 'package' if 'distributable' in features else 'project' }} grows. The logging configuration supports `LOG_LEVEL` and
 `LOG_FORMAT=text` or `json`.
+
+`scratchpad/` is for quick, dirty experiments: no linter, formatter, type
+checker or test applies to it - locally, in the git hooks or in CI. Nothing
+outside it may import from it; see [scratchpad/README.md](scratchpad/README.md).
 
 <!-- prettier-ignore -->
 | Command | Purpose |

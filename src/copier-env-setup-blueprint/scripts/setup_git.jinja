@@ -1,9 +1,11 @@
 #!/bin/sh
 # One-off start for the project's git repository, with the answers copier
-# was given. Git-ignored, so it never lands in a commit - delete it once it
-# has run. Never overwrites anything: it refuses to `git init` an existing
-# repository, and leaves a user.email, user.name or origin git already has
-# alone.
+# was given: init, identity, origin, the initial commit, the private GitHub
+# repository and the first push. Git-ignored, so it never lands in a commit -
+# delete it once it has run. Never overwrites anything: it refuses to
+# `git init` an existing repository, leaves a user.email, user.name, origin,
+# history, GitHub repository or upstream that exists already alone, and
+# never force-pushes. Safe to rerun after fixing whatever stopped it.
 set -eu
 cd "$(dirname -- "$0")/.."
 script_name="$(basename -- "$0")"
@@ -47,15 +49,93 @@ set_unless_configured() {
 set_unless_configured user.email {{ target_email | shell_quote }}
 set_unless_configured user.name {{ target_name | shell_quote }}
 
-# Only the remote, not main's upstream: the GitHub repository may not exist
-# yet, and an upstream with no branch behind it makes `git status` report it
-# as gone. The first `git push -u origin main` sets the upstream.
-origin={{ ("https://github.com/" ~ target_name ~ "/" ~ repo_name) | shell_quote }}
-if existing="$(git remote get-url origin 2>/dev/null)"; then
+repository={{ (target_name ~ "/" ~ repo_name) | shell_quote }}
+origin="https://github.com/$repository"
+# `git config`, not `git remote get-url`: the URL as written, before any
+# url.<base>.insteadOf rewrites it.
+if existing="$(git config --get remote.origin.url)"; then
   echo "$script_name: keeping remote origin - already points to $existing."
 else
   git remote add origin "$origin"
   echo "$script_name: set remote origin to '$origin'."
+fi
+
+# The render as one commit, and only as the first one. .gitignore keeps the
+# .env files and this script out of it.
+if git rev-parse --verify --quiet HEAD >/dev/null; then
+  echo "$script_name: keeping the history - the repository has commits already."
+else
+  git add --all
+  git commit --quiet --message "Initial commit"
+  echo "$script_name: committed the project as 'Initial commit'."
+fi
+
+# The credential git pushes with - in the dev container, your VS Code GitHub
+# sign-in, forwarded by the Dev Containers credential helper. gh borrows it
+# for its one call, so creating the repository needs no `gh auth login`,
+# and GH_TOKEN (the agents' read-only token, when .env sets one) is never
+# used. GIT_TERMINAL_PROMPT=0: fail instead of asking for a password.
+github_token() {
+  printf 'protocol=https\nhost=github.com\n\n' |
+    GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null |
+    sed -n 's/^password=//p'
+}
+
+# A prefix assignment, never an argument: the token stays out of `ps`.
+github() {
+  GH_TOKEN="$token" GH_HOST=github.com GH_PROMPT_DISABLED=1 gh "$@"
+}
+
+create_repository() {
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "$script_name: gh not on PATH - run this script from the dev" \
+      "container, which has it, or install it (https://cli.github.com)." >&2
+    exit 1
+  fi
+  token="$(github_token)"
+  if [ -z "$token" ]; then
+    echo "$script_name: git has no GitHub credential to create $repository" \
+      "with - sign in to GitHub in VS Code (Accounts menu) and rerun from" \
+      "the dev container." >&2
+    exit 1
+  fi
+  if github repo view "$repository" >/dev/null 2>&1; then
+    echo "$script_name: keeping the GitHub repository $repository - it" \
+      "exists already."
+    return
+  fi
+  # Always private for now, whatever repository_visibility says: going
+  # public is a step to take on purpose, in the repository's settings.
+  if ! github repo create "$repository" --private \
+    --description {{ project_description | shell_quote }} >/dev/null; then
+    echo "$script_name: could not create $repository on GitHub (gh's error" \
+      "is above) - your GitHub sign-in needs the 'repo' scope and, for an" \
+      "organization, the right to create its repositories. Or create it at" \
+      "https://github.com/new, empty, and rerun." >&2
+    exit 1
+  fi
+  echo "$script_name: created the private GitHub repository $repository."
+}
+
+# GitHub only for the origin these answers name: an origin that was already
+# set is somebody's deliberate choice, not this script's to publish to.
+if [ "$(git config --get remote.origin.url)" != "$origin" ]; then
+  echo "$script_name: origin is not $origin - creating and pushing to" \
+    "GitHub left to you."
+else
+  create_repository
+  if ! branch="$(git symbolic-ref --quiet --short HEAD)"; then
+    echo "$script_name: HEAD is detached - check out a branch and rerun." >&2
+    exit 1
+  fi
+  if upstream="$(git rev-parse --abbrev-ref --symbolic-full-name \
+    '@{upstream}' 2>/dev/null)"; then
+    echo "$script_name: keeping $branch's upstream $upstream - not pushing."
+  else
+    # Never --force: a GitHub branch with other history rejects the push.
+    git push --quiet --set-upstream origin "$branch"
+    echo "$script_name: pushed $branch to origin and tracking it."
+  fi
 fi
 
 echo "$script_name: done - delete scripts/$script_name, it has no further use."

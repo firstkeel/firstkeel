@@ -166,10 +166,12 @@ markers = [
 pythonpath = ["src"]
 {%- endif %}
 strict = true
+# Never scratchpad/ - its experiments are exempt from the suite.
 testpaths = ["tests"]
 
 [tool.ruff]
-extend-exclude = [".claude/"]
+# scratchpad/ is exempt from every check (scratchpad/README.md).
+extend-exclude = [".claude/", "scratchpad/"]
 
 [tool.ruff.lint]
 extend-select = [
@@ -226,6 +228,7 @@ convention = "google"
 [tool.rumdl]
 # run as plain `rumdl check .` (skips everything .gitignore skips)
 include = ["**/*.md"]
+exclude = ["scratchpad/"]
 line-length = 88
 
 [tool.rumdl.MD013]
@@ -243,11 +246,14 @@ tables = false
 # a warning - a failure under --error-on-warnings
 toml-version = "v1.0.0"
 
+[tool.tombi.files]
+exclude = ["scratchpad/**"]
+
 [tool.tombi.format.rules]
 line-width = 88
 
 [tool.typos.files]
-extend-exclude = [".git"]
+extend-exclude = [".git", "scratchpad/"]
 ignore-hidden = false
 {%- if 'distributable' in features %}
 

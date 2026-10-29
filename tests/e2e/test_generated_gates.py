@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from future_package.components.catalog import component, component_choices
 
-from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render
+from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render, write_dirty_files
 
 pytestmark = pytest.mark.online
 
@@ -162,3 +162,21 @@ def test_notebook_project_passes_every_gate(tmp_path: Path) -> None:
     init_git(tmp_path)
     marimo_check = ["uv", "run", "marimo", "check", "--strict", "notebooks"]
     assert_gates_pass(tmp_path, *STATIC_GATES, marimo_check, PYTEST_GATE)
+
+
+def test_scratchpad_is_exempt_from_every_gate(tmp_path: Path) -> None:
+    # The real entry points over a scratchpad/ full of dirty files: the
+    # pre-commit hook with them staged, then scripts/lint and scripts/test -
+    # what the pre-push hook and CI run.
+    result = render(tmp_path, tasks=True)
+    assert result.returncode == 0, result.stderr
+    init_git(tmp_path)
+    write_dirty_files(tmp_path / "scratchpad")
+    subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
+    assert_gates_pass(
+        tmp_path,
+        ["uv", "sync", "--locked"],
+        [".githooks/pre-commit"],
+        ["scripts/lint"],
+        ["scripts/test"],
+    )

@@ -68,3 +68,26 @@ def python_requirements(project: dict[str, Any]) -> list[str]:
         *project["dependency-groups"].values(),
     ]
     return [entry for group in groups for entry in group if isinstance(entry, str)]
+
+
+# A misspelling typos knows, spelled out at runtime - written whole, it would
+# fail this repository's own typos gate.
+TYPO = "te" + "h"
+# Files that break every check the generated project runs - lint, format,
+# spelling, Markdown, TOML, Dockerfile and the test suite. scratchpad/ is
+# exempt from all of them, so a project holding these there still passes.
+DIRTY_FILES = {
+    "hack.py": f'import os,sys\ndef f( x ):\n  print( "{TYPO}",x )\n  return eval(x)\n',
+    "test_dirty.py": "def test_dirty():\n    assert False\n",
+    "notes/notes.md": f"#Notes\n{TYPO}  {'very ' * 20}long line\n",
+    "data.toml": f'a=1\n[b]\nc   =   "{TYPO}"\n',
+    "data.json": '{"a":1,\n "b":  2}\n',
+    "Dockerfile": "FROM python\nRUN apt-get install curl\n",
+}
+
+
+def write_dirty_files(folder: Path) -> None:
+    for name, content in DIRTY_FILES.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
