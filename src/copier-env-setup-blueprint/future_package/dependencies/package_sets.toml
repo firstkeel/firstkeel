@@ -125,6 +125,27 @@ npm.agents = ["@playwright/cli"]
 [sets.marimo]
 python.dev = ["marimo"]
 
+# The libraries of the `dataframes` components (see
+# ../components/dataframes.py): dev tools for the notebooks, and with a
+# database a `_runtime` set each, for the package that reads it.
+[sets.pandas]
+python.dev = ["pandas", "pandas-stubs"]
+
+[sets.pandas_runtime]
+python.runtime = ["pandas"]
+
+[sets.polars]
+python.dev = ["polars"]
+
+[sets.polars_runtime]
+python.runtime = ["polars"]
+
+[sets.pyarrow]
+python.dev = ["pyarrow"]
+
+[sets.pyarrow_runtime]
+python.runtime = ["pyarrow"]
+
 # The CLIs of the `harnesses` components (see
 # ../components/harnesses.py) - the vendors' official npm packages.
 [sets.claude_code]
@@ -159,6 +180,7 @@ uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
 psycopg = "psycopg[binary] bundles libpq, so no system PostgreSQL libraries are needed"
 crawlee = "crawlee crawls sites: request queue, retries, robots.txt and autoscaled concurrency"
 marimo = "marimo edits and runs the notebooks in notebooks/ - reactive, saved as plain Python"
+pandas-stubs = "pandas-stubs is pandas' own type information, which pandas doesn't ship"
 playwright = "playwright pins its Chromium too - the Dockerfile and CI install the build it names"
 pyjokes = "Example of an `all`-only package: one-liner programmer jokes"
 

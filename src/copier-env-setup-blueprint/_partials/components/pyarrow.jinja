@@ -1,0 +1,14 @@
+{#- PyArrow - Apache Arrow's columnar tables.
+    Which macro renders what, and where: future_package/components/model.py. -#}
+
+{%- macro readme_row() -%}
+| [PyArrow](https://arrow.apache.org/docs/python/) | Arrow tables, Parquet files and moving data between libraries without copying it |
+{%- endmacro %}
+
+{%- macro mypy_overrides() -%}
+# PyArrow ships no type information, and its community stubs trail it by
+# several majors: its values are Any.
+[[tool.mypy.overrides]]
+module = "pyarrow.*"
+ignore_missing_imports = true
+{%- endmacro %}

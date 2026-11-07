@@ -160,6 +160,25 @@ def test_building_blocks_are_merged_but_not_offered(tmp_path: Path) -> None:
     assert merged["dev"] == [Package("httpx")]
 
 
+def test_a_runtime_package_is_not_repeated_in_dev(tmp_path: Path) -> None:
+    path = write_sets(
+        tmp_path,
+        """
+        [sets.base]
+        label = "Base"
+        python.dev = ["one[dev]", "two"]
+
+        [sets.runtime]
+        python.runtime = ["one[prod]"]
+        """,
+    )
+    packages = catalog.load_catalog(path).packages(["base", "runtime"])
+    python = packages[Ecosystem.PYTHON]
+    # Its extras stay: runtime is what dev gets too.
+    assert python["runtime"] == [Package("one", ("dev", "prod"))]
+    assert python["dev"] == [Package("two")]
+
+
 def test_shipped_building_blocks_are_not_offered() -> None:
     sets = catalog.catalog().sets
     assert {"packaging", "fastapi"} <= set(sets)

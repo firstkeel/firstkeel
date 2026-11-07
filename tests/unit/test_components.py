@@ -114,6 +114,11 @@ def test_choices_offer_a_category_in_catalog_order() -> None:
         "playwright",
     ]
     assert list(component_choices("notebooks").values()) == ["marimo"]
+    assert list(component_choices("dataframes").values()) == [
+        "pandas",
+        "polars",
+        "pyarrow",
+    ]
     assert list(component_choices("harnesses")) == [
         "Claude Code",
         "OpenAI Codex",
@@ -620,3 +625,43 @@ def test_the_notebook_editor_is_a_dev_tool() -> None:
         "marimo"
     }
     assert with_marimo["python"]["runtime"] == plain["python"]["runtime"]
+
+
+@pytest.mark.parametrize(
+    ("library", "typing"),
+    [("pandas", {"pandas-stubs"}), ("polars", set()), ("pyarrow", set())],
+)
+def test_a_dataframe_library_is_at_runtime_only_with_a_database(
+    library: str, typing: set[str]
+) -> None:
+    # A notebook is a dev tool, so production goes without what only it uses;
+    # the package reads a database, so production needs what it reads it with.
+    plain = project_catalog.project_dependencies(
+        "python-project", "essential", "minimum"
+    )
+
+    def added(group: str, **answers: list[str]) -> set[str]:
+        chosen = project_catalog.project_dependencies(
+            "python-project",
+            "essential",
+            "minimum",
+            resolve_components(dataframes=[library], **answers),
+        )
+        return names(chosen, "python", group) - names(plain, "python", group)
+
+    notebook = {"notebooks": ["marimo"]}
+    assert added("runtime", **notebook) == set()
+    assert added("dev", **notebook) == {"marimo", library, *typing}
+    database = {"databases": ["sqlite"]}
+    assert added("runtime", **database) == {library}
+    assert added("dev", **database) == typing
+    both = notebook | database
+    assert added("runtime", **both) == {library}
+    assert added("dev", **both) == {"marimo", *typing}
+
+
+def test_dataframes_need_a_notebook_or_a_database() -> None:
+    # `--data` reaches past the question's `when:`: it fails, naming the fix,
+    # rather than installing what nothing asked for.
+    with pytest.raises(ComponentError, match="pandas needs one of databases or"):
+        resolve_components(dataframes=["pandas"])

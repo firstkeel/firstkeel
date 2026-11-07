@@ -164,6 +164,47 @@ def test_notebook_project_passes_every_gate(tmp_path: Path) -> None:
     assert_gates_pass(tmp_path, *STATIC_GATES, marimo_check, PYTEST_GATE)
 
 
+def test_dataframe_project_passes_every_gate(tmp_path: Path) -> None:
+    # Every library imported, so strict mypy has to accept each - pandas
+    # through its stubs, PyArrow through its override, Polars by itself - and
+    # run, on the project's own suite, where a warning fails the test.
+    result = render(
+        tmp_path,
+        'databases=["sqlite"]',
+        f"dataframes={json.dumps(list(component_choices('dataframes').values()))}",
+        tasks=True,
+    )
+    assert result.returncode == 0, result.stderr
+    init_git(tmp_path)
+    (tmp_path / "src/sample_project/frames.py").write_text(
+        '''"""Use every dataframe library."""
+
+import pandas as pd
+import polars as pl
+import pyarrow as pa
+
+
+def rows() -> int:
+    """Count a row in each of them."""
+    frame = pd.DataFrame({"a": [1]})
+    # PyArrow's values are Any: strict mypy wants them narrowed.
+    arrow_rows = int(pa.table(frame).num_rows)
+    return len(frame) + pl.DataFrame({"a": [1]}).height + arrow_rows
+'''
+    )
+    (tmp_path / "tests/test_frames.py").write_text(
+        '''"""Run every dataframe library."""
+
+from sample_project.frames import rows
+
+
+def test_rows() -> None:
+    assert rows() == 3
+'''
+    )
+    assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
+
+
 def test_scratchpad_is_exempt_from_every_gate(tmp_path: Path) -> None:
     # The real entry points over a scratchpad/ full of dirty files: the
     # pre-commit hook with them staged, then scripts/lint and scripts/test -

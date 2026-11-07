@@ -25,7 +25,9 @@
 #
 # Adding a category: a member of Category and ASKED (model.py), a module here
 # with its COMPONENTS, and a question of the same name in copier.yml whose
-# answer resolve_components() is passed there.
+# answer resolve_components() is passed there. One that only means something
+# next to another's components also goes in ASKED_WITH, its question gets the
+# matching `when:`.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -34,12 +36,14 @@ from functools import cache, cached_property
 from future_package.components import (
     app,
     databases,
+    dataframes,
     harnesses,
     notebooks,
     web_automation,
 )
 from future_package.components.model import (
     ASKED,
+    ASKED_WITH,
     Category,
     Component,
     Ignore,
@@ -56,6 +60,7 @@ CATALOG: tuple[Component, ...] = (
     *databases.COMPONENTS,
     *web_automation.COMPONENTS,
     *notebooks.COMPONENTS,
+    *dataframes.COMPONENTS,
 )
 
 
@@ -221,11 +226,19 @@ def check_selection(selected: list[Component]) -> None:
     Validate a choice of components - the rules that depend on the choice.
 
     Raises:
-        ComponentError: If two of them conflict, or claim what only one can
-            have - the message names them and the fix.
+        ComponentError: If two of them conflict, claim what only one can have,
+            or lack the category they are asked with - the message names them
+            and the fix.
     """
     names = {spec.name for spec in selected}
+    categories = {spec.category for spec in selected}
     for spec in selected:
+        needed = ASKED_WITH.get(spec.category, frozenset())
+        if needed and not needed & categories:
+            raise ComponentError(
+                f"{spec.name} needs one of {' or '.join(sorted(needed))} to be "
+                f"used with - choose one, or leave {spec.category} empty"
+            )
         for other in spec.conflicts:
             if other in names:
                 raise ComponentError(

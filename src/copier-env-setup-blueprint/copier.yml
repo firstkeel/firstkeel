@@ -201,6 +201,16 @@ notebooks:
   multiselect: true
   default: "[]"
 
+# Only asked with something to use them on - model.ASKED_WITH.
+dataframes:
+  type: str
+  help: >-
+    Which dataframe libraries should be installed?
+  choices: "{{ component_choices('dataframes') | items | list | tojson }}"
+  multiselect: true
+  default: "[]"
+  when: "{{ (databases + notebooks) | length > 0 }}"
+
 # Computed: every component the project gets - the project type's, the
 # answers above, what they require and what they select together - in
 # catalog order. Templates switch on this list and the facts
@@ -211,7 +221,7 @@ components:
   default: >-
     {{ resolve_components(app=project_type_spec(project_type).components,
     harnesses=harnesses, databases=databases, web_automation=web_automation,
-    notebooks=notebooks)
+    notebooks=notebooks, dataframes=dataframes)
     | list | tojson }}
   when: false
 

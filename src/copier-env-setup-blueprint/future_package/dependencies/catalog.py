@@ -212,6 +212,13 @@ class Catalog:
                         by_name[package.name] = (
                             package if known is None else known.merge(package)
                         )
+        # What production needs is installed for development too: one entry,
+        # the one production reads.
+        python = merged[Ecosystem.PYTHON]
+        for name in python["runtime"].keys() & python["dev"].keys():
+            python["runtime"][name] = python["runtime"][name].merge(
+                python["dev"].pop(name)
+            )
         return {
             ecosystem: {
                 group: sorted(by_name.values()) for group, by_name in groups.items()
