@@ -1,0 +1,47 @@
+"""
+Connect to the project's SQLite database through SQLAlchemy.
+
+The alternative to sqlite_db.py, on the same file: sqlite_db.py talks to
+Python's sqlite3 module directly, while the engine here is where SQLAlchemy
+starts - Core's `engine.connect()`, or the ORM's `Session(engine)`. Keep the
+one that suits the project and delete the other, with its test. Once nothing
+imports it, `uv remove sqlalchemy` takes the package out too.
+
+Run it - `uv run python -m {{ package_name }}.sqlite_sqlalchemy` - to log the
+database version and see the connection work.
+"""
+
+import logging
+import os
+
+from sqlalchemy import URL, Engine, create_engine, text
+
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+def make_engine() -> Engine:
+    """
+    Create the engine for the database file SQLITE_PATH names.
+
+    Returns:
+        Engine: The connection pool - one per process. It connects on first
+            use, creating the file if it is missing; `dispose()` closes it.
+    """
+    return create_engine(URL.create("sqlite", database=os.environ["SQLITE_PATH"]))
+
+
+def database_version() -> str:
+    """Ask the database for its version - a query that proves the connection."""
+    engine = make_engine()
+    try:
+        with engine.connect() as connection:
+            return str(connection.scalar(text("SELECT sqlite_version()")))
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    configure_logging()
+    logger.info("Database version: %s", database_version())

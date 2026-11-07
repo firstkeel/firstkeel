@@ -26,6 +26,7 @@ from tests.rendering import render
         ("databases", lambda: component_choices("databases")),
         ("web_automation", lambda: component_choices("web_automation")),
         ("notebooks", lambda: component_choices("notebooks")),
+        ("dataframes", lambda: component_choices("dataframes")),
     ],
 )
 def test_computed_choices_keep_the_catalog_order(
@@ -48,6 +49,7 @@ INVALID_ANSWERS = [
     ('databases=["nope"]', "databases"),
     ('web_automation=["nope"]', "web_automation"),
     ('notebooks=["nope"]', "notebooks"),
+    ('dataframes=["nope"]', "dataframes"),
     ("package_set=nope", "package_set"),
     ("python_version=nope", "python_version"),
     ("license_type=gpl", "license_type"),

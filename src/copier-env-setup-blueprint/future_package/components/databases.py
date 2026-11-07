@@ -1,7 +1,9 @@
 # The databases - the `databases` question. SQLite and DuckDB are files on
 # the workspace service, in the data folder; the servers run as services of
 # their own. Each has src/<package>/<name>_db.py and tests/test_<name>_db.py,
-# a connection module and a test that connects for real.
+# a connection module and a test that connects for real. The two that use
+# SQLAlchemy also have <name>_sqlalchemy.py and its test: the same connection
+# through SQLAlchemy's engine, to choose between.
 
 from future_package.components.model import Category, Component, ImageCopy, Service
 
@@ -12,6 +14,7 @@ COMPONENTS: tuple[Component, ...] = (
         name="sqlite",
         category=Category.DATABASES,
         label="SQLite (Embedded Relational Database)",
+        package_sets=("sqlalchemy",),
         apt_packages=("sqlite3",),
     ),
     # The shell comes out of DuckDB's image: it links only glibc and
@@ -28,7 +31,7 @@ COMPONENTS: tuple[Component, ...] = (
         name="postgresql",
         category=Category.DATABASES,
         label="PostgreSQL (Relational OLTP Database)",
-        package_sets=("postgresql",),
+        package_sets=("postgresql", "sqlalchemy"),
         service=Service(
             port=5432,
             # The parent of PGDATA, as the image (18+) expects.

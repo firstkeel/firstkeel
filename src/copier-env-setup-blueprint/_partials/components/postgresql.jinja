@@ -33,7 +33,7 @@ POSTGRES_DB="{{ package_name }}"
 {%- endmacro %}
 
 {%- macro readme_row() -%}
-| PostgreSQL | The `postgresql` service, from the official `postgres` image | `{{ package_name }}.postgresql_db.connect()` |
+| PostgreSQL | The `postgresql` service, from the official `postgres` image | `{{ package_name }}.postgresql_db.connect()` for SQL, `{{ package_name }}.postgresql_sqlalchemy.make_engine()` for SQLAlchemy |
 {%- endmacro %}
 
 {%- macro upgrade_note() -%}

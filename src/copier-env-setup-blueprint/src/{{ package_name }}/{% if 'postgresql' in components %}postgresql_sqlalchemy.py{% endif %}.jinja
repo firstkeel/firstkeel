@@ -1,0 +1,51 @@
+"""
+Connect to PostgreSQL through SQLAlchemy - the postgresql service.
+
+The alternative to postgresql_db.py, on the same server: postgresql_db.py
+talks to psycopg directly, while the engine here is where SQLAlchemy starts -
+Core's `engine.connect()`, or the ORM's `Session(engine)`. Keep the one that
+suits the project and delete the other, with its test. Once nothing imports
+it, `uv remove sqlalchemy` takes the package out too.
+
+Both connect through psycopg with libpq's PG* environment variables, so no
+address or password appears here either.
+
+Run it - `uv run python -m {{ package_name }}.postgresql_sqlalchemy` - to log
+the database version and see the connection work.
+"""
+
+import logging
+
+from sqlalchemy import URL, Engine, create_engine, text
+
+from {{ package_name }}.logging_config import configure_logging
+
+logger = logging.getLogger(__name__)
+
+
+def make_engine() -> Engine:
+    """
+    Create the engine for the server the PG* environment variables name.
+
+    The URL names only the driver, so libpq fills in the rest.
+
+    Returns:
+        Engine: The connection pool - one per process. It connects on first
+            use; `dispose()` closes it.
+    """
+    return create_engine(URL.create("postgresql+psycopg"))
+
+
+def database_version() -> str:
+    """Ask the server for its version - a round trip that proves the connection."""
+    engine = make_engine()
+    try:
+        with engine.connect() as connection:
+            return str(connection.scalar(text("SHOW server_version")))
+    finally:
+        engine.dispose()
+
+
+if __name__ == "__main__":
+    configure_logging()
+    logger.info("Database version: %s", database_version())

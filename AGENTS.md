@@ -29,3 +29,9 @@ renders a script that can't be run.
 
 A Copier Playground.
 See [README.md](README.md) for the full feature description.
+
+## Architecture decisions
+
+[docs/architecture/](docs/architecture/README.md) records why things are the way they
+are. Read the page for the area you are changing before you change it. If you make a
+decision that would look wrong without its reason, add it there.

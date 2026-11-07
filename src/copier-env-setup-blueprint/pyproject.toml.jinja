@@ -147,6 +147,10 @@ strict = true
 # The tests are held to strict too: a typed test catches a fixture or helper
 # used wrong before it runs.
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+{%- for overrides in contributions("mypy_overrides") %}
+
+{{ overrides }}
+{%- endfor %}
 
 [tool.pytest]
 # importlib (pytest's advice for new projects): test files are imported

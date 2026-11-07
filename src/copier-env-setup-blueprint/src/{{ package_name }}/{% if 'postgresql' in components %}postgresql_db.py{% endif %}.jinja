@@ -6,6 +6,8 @@ variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE), which
 docker-compose.yml sets from .devcontainer/.env - so no address or password
 appears in the code.
 
+postgresql_sqlalchemy.py is the alternative: the same server through SQLAlchemy.
+
 Run it - `uv run python -m {{ package_name }}.postgresql_db` - to log the
 database version and see the connection work.
 """

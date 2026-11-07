@@ -8,5 +8,5 @@ SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
 {%- endmacro %}
 
 {%- macro readme_row() -%}
-| SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()`, or `sqlite3 "$SQLITE_PATH"` |
+| SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()` for SQL, `{{ package_name }}.sqlite_sqlalchemy.make_engine()` for SQLAlchemy, or `sqlite3 "$SQLITE_PATH"` |
 {%- endmacro %}

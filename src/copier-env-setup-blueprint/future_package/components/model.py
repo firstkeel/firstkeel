@@ -39,6 +39,7 @@ class Category(StrEnum):
     DATABASES = "databases"
     WEB_AUTOMATION = "web_automation"
     NOTEBOOKS = "notebooks"
+    DATAFRAMES = "dataframes"
 
 
 # The categories copier.yml asks about, in the questionnaire's order.
@@ -47,7 +48,15 @@ ASKED: tuple[Category, ...] = (
     Category.DATABASES,
     Category.WEB_AUTOMATION,
     Category.NOTEBOOKS,
+    Category.DATAFRAMES,
 )
+
+# The asked categories that only mean something next to another's components:
+# the question's `when:` in copier.yml skips it without one of these, and an
+# answer given anyway (`--data`) fails the render instead of being dropped.
+ASKED_WITH: Mapping[Category, frozenset[Category]] = {
+    Category.DATAFRAMES: frozenset({Category.DATABASES, Category.NOTEBOOKS}),
+}
 
 
 @dataclass(frozen=True)
@@ -217,6 +226,7 @@ MACROS: Mapping[str, str] = {
     # AGENTS.md
     "agents_section": "A section of its own.",
     # pyproject.toml
+    "mypy_overrides": "[[tool.mypy.overrides]] tables: what strict mypy can't check.",
     "ruff_per_file_ignores": (
         "Entries of [tool.ruff.lint.per-file-ignores]: the rules its own "
         "files' format breaks by design."
@@ -227,5 +237,6 @@ MACROS: Mapping[str, str] = {
 # README's table for the category has a row per component.
 REQUIRED_MACROS: Mapping[Category, frozenset[str]] = {
     Category.DATABASES: frozenset({"workspace_env", "readme_row"}),
+    Category.DATAFRAMES: frozenset({"readme_row"}),
     Category.WEB_AUTOMATION: frozenset({"readme_row"}),
 }

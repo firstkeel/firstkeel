@@ -170,6 +170,27 @@ Starter examples are in `src/{{ package_name }}/examples/<tool>/`, tested in
 are done with them, delete both folders.
 {%- endif %}
 {%- endif %}
+{%- set chosen_dataframes = stack.in_category("dataframes") %}
+{%- if chosen_dataframes %}
+
+## Dataframes
+
+{% if stack.in_category("databases") -%}
+These are runtime dependencies, so the `{{ package_name }}` package can use them
+in production.
+{%- else -%}
+These are dev dependencies, for the notebooks: a production install goes without
+them. Move one to `[project.dependencies]` before importing it from
+`src/{{ package_name }}/`.
+{%- endif %}
+
+<!-- prettier-ignore -->
+| Library | Use it for |
+| --- | --- |
+{%- for row in contributions("readme_row", only=chosen_dataframes) %}
+{{ row }}
+{%- endfor %}
+{%- endif %}
 {%- for section in contributions("readme_section") %}
 
 {{ section }}
