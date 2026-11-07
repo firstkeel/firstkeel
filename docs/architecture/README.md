@@ -1,0 +1,41 @@
+# Architecture
+
+Why this repository is the way it is, for people and AI agents changing it. This is a
+starting point, not a full description: the code says what happens, these pages say why,
+and they name the traps that are easy to fall into again.
+
+Read the page for the area you are about to change:
+
+- [Components](components.md) - how optional features of the template are modelled.
+- [Dependencies](dependencies.md) - packages, pins, and how they meet strict mypy.
+- [Testing](testing.md) - what the gates catch, and what a passing run does not prove.
+
+## Principles
+
+These settle most questions the pages leave open.
+
+- **Single source of truth.** No duplication nor any room for drift.
+- **Security comes first.** It outranks convenience.
+- **Fail loudly.** An error names the cause and the fix. Nothing degrades silently.
+- **Use the modern choice.** The template exists to show current ways of working, so
+  which library it picks matters as much as how it is wired in.
+- **No backwards compatibility.** No generated project relies on `copier update`, so
+  questions, answers and file layout can change freely, without `_migrations`.
+
+## Adding a decision
+
+Add one when a change would look wrong, or be tempting to "fix", without its reason. Skip
+anything the code or a comment already explains.
+
+```markdown
+## The decision, as a statement
+
+**Decision:** What we do, including the alternatives we turned down.
+
+**Why:** What goes wrong otherwise. Say so if the reason was never recorded.
+
+**Revisit when:** What would make this obsolete, if anything.
+```
+
+Keep entries short. Delete one when its reason stops holding, and date any fact that will
+go stale, such as a version number.

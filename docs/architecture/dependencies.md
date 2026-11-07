@@ -1,0 +1,86 @@
+# Dependencies
+
+## Package sets hold names, pins hold versions
+
+**Decision:** `dependencies/package_sets.toml` names packages only. Versions live in
+`pins/pins.toml`, updated by `scripts/update_cached_versions`. Never hand-patch that file,
+even to touch only a new entry. Lockfiles are never templates: `copier.yml`'s tasks
+generate them after rendering.
+
+**Why:** Any number of sets can share a package without repeating or disagreeing on its
+version. The script bumping unrelated pins along the way is expected and fine.
+
+**Revisit when:** Not expected to change.
+
+## Packages without type information fail strict mypy
+
+**Decision:** Generated projects run `strict = true`, so check whether a new package
+ships a `py.typed` marker before adding it. If it does not, it needs one of these:
+
+1. Stubs published by the project itself, in the same dev set.
+2. A scoped override through the component's `mypy_overrides` macro.
+
+As of 2026-11:
+
+| Package | Ships `py.typed` | What we do                              |
+| ------- | ---------------- | --------------------------------------- |
+| Polars  | Yes              | Nothing                                 |
+| pandas  | No               | `pandas-stubs`, from the pandas project |
+| PyArrow | No               | mypy override                           |
+
+**Why:** Without one of these, a plain `import` of the package fails mypy with
+`import-untyped` in the generated project. Nothing fails until someone writes that
+import, because the template itself imports none of them.
+
+**Revisit when:** A package starts shipping `py.typed`. Remove its workaround then.
+
+## PyArrow uses a mypy override, not pyarrow-stubs
+
+**Decision:** The PyArrow partial sets `ignore_missing_imports` for `pyarrow.*`, and we
+do not depend on `pyarrow-stubs`.
+
+**Why:** `pyarrow-stubs` is third-party and trails PyArrow badly: stubs at 20 against
+PyArrow 26 as of 2026-11. Stubs that far behind would report errors about an API that
+has moved on. The override is silent in projects that never import PyArrow.
+
+**The cost:** Every PyArrow value is `Any`, so mypy checks nothing about them, and strict
+mypy rejects returning one from a typed function (`no-any-return`). Narrow at the
+boundary:
+
+```python
+rows = int(table.num_rows)  # not: return table.num_rows
+```
+
+**Revisit when:** PyArrow ships `py.typed`, or `pyarrow-stubs` catches up. Then delete the
+macro from `_partials/components/pyarrow.jinja`.
+
+## Compiled packages need wheels for every Python line
+
+**Decision:** Before adding a compiled package, check it has wheels for each line in
+`future_package/python/versions.toml`.
+
+**Why:** The default answer is the newest Python line, where wheels arrive last. Without
+one, the install falls back to building from source. pandas, NumPy and PyArrow all had
+3.14 and 3.15 wheels on 2026-11-07, and Polars ships a stable-ABI wheel.
+
+**Revisit when:** A new Python line ships each October, so recheck then.
+
+## Editor extensions come from the tool's own publisher
+
+**Decision:** Only add an extension published by the owner of the tool it supports. If
+there is none, add none.
+
+**Why:** Extensions run with the workspace's trust, so a community one is a supply-chain
+risk.
+
+**Revisit when:** Not expected to change.
+
+## Renovate is for this repository only
+
+**Decision:** Renovate stays out of the templates under `src/copier-env-setup-blueprint/`.
+Generated projects use Dependabot.
+
+**Why:** The owner's explicit call on 2026-10-23. The reason was not recorded, so ask
+before changing it.
+
+**Revisit when:** The owner decides to.

@@ -1,0 +1,85 @@
+# Components
+
+Every optional feature of the template is a component: a spec in
+`future_package/components/<category>.py` plus an optional partial in
+`_partials/components/<name>.jinja`. The steps for adding one are in the header of
+`future_package/components/catalog.py`.
+
+## Shared templates never name a component
+
+**Decision:** Shared templates loop over `component_stack(components)` and
+`contributions("<macro>")`. A test enforces this. A component's own files are gated on
+its name in their paths instead.
+
+**Why:** The template is expected to grow by about 50 more features. A feature-specific
+`{% if %}` in shared files would not scale to that.
+
+**Revisit when:** Not expected to change.
+
+## Extension points are added only when a component needs one
+
+**Decision:** `model.MACROS` grows on demand. `ruff_per_file_ignores` arrived with marimo
+and `mypy_overrides` with PyArrow.
+
+**Why:** An extension point nobody fills is untested surface.
+
+**Revisit when:** The last component using a macro goes away. Remove the macro with it.
+
+## Only app components own the production image
+
+**Decision:** A project builds one production image and the project type decides what it
+is, so only `app` components can own the image or the console script. That is why the
+`crawler-service` project type exists.
+
+**Why:** Otherwise two answers could each claim the image, and neither would be the
+project's obvious purpose.
+
+**Revisit when:** A project needs to build more than one production image.
+
+## Ports are forwarded, never published
+
+**Decision:** Ports go in `devcontainer.json`'s `forwardPorts`, never in compose `ports:`.
+
+**Why:** VS Code forwards to the host's localhost. Compose would publish the port on the
+host's network interfaces by default.
+
+**Revisit when:** Not expected to change.
+
+## A skipped question can still receive an answer
+
+**Decision:** `dataframes` is asked only with a notebook or a database, and that rule is
+stated twice: the question's `when:` in `copier.yml` and `model.ASKED_WITH`. Change both
+together. `check_selection()` makes the render fail if the rule is broken.
+
+**Why:** `when:` only stops Copier asking. A value passed with `--data` still reaches
+`resolve_components()`, so without the check the packages would install with nothing to
+use them on. On `copier update`, Copier does drop the stale answer of a skipped question,
+so removing the last notebook removes the libraries cleanly.
+
+**Revisit when:** Copier applies `when:` to `--data` answers itself. Until then, any new
+conditional category needs its own `ASKED_WITH` entry.
+
+## Dataframe libraries change group with the answers
+
+**Decision:** Each library is a pair of components: `pandas`, which adds it to the dev
+group, and `pandas-runtime`, which `selected_with` adds at runtime once there is a
+database. `Catalog.packages()` then drops a dev entry that runtime already has.
+
+**Why:** Dev-only would pass every test and then crash in production as soon as `src/`
+imported the library to read a database. Runtime-only would put it in production for
+projects that only use it from a notebook. The pair looks redundant, but `selected_with`
+is the existing mechanism for this, so no new concept was needed.
+
+**Revisit when:** Components can declare a dependency group conditionally. That would
+replace the three `-runtime` specs.
+
+## Notebooks are linted, but not type-checked
+
+**Decision:** Notebooks stay under ruff, with `B018` and `PLR1711` ignored. mypy
+leaves them out. The marimo editor is a dev dependency.
+
+**Why:** Those rules clash with marimo's own format, and its cells are untyped
+functions. Everything else in a notebook is ordinary Python worth linting. Notebooks
+import the package and never the reverse, so production needs no editor.
+
+**Revisit when:** When more lint rules clash with notebook formats.
