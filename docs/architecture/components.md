@@ -73,6 +73,17 @@ is the existing mechanism for this, so no new concept was needed.
 **Revisit when:** Components can declare a dependency group conditionally. That would
 replace the three `-runtime` specs.
 
+## SQLite and PostgreSQL ship a native and a SQLAlchemy connection module
+
+**Decision:** Each gets `<name>_db.py` on its native driver and `<name>_sqlalchemy.py`
+returning a SQLAlchemy engine, side by side and of equal standing. The developer
+deletes the one they don't want. Both only connect and read the server version. They
+define no tables and write nothing.
+
+**Why:** They are files the project builds on, not starter examples.
+
+**Revisit when:** SQLAlchemy stops being worth a default dependency.
+
 ## Notebooks are linted, but not type-checked
 
 **Decision:** Notebooks stay under ruff, with `B018` and `PLR1711` ignored. mypy

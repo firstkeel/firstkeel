@@ -33,9 +33,21 @@ def service(database: str) -> Service:
     return found
 
 
-def database_files(database: str) -> tuple[str, str]:
+def has_sqlalchemy_module(database: str) -> bool:
+    return "sqlalchemy" in component(database).package_sets
+
+
+def database_files(database: str) -> list[str]:
     """The files a database brings - and that a project without it must not get."""
-    return (f"src/sample_project/{database}_db.py", f"tests/test_{database}_db.py")
+    modules = ["db", "sqlalchemy"] if has_sqlalchemy_module(database) else ["db"]
+    return [
+        path
+        for module in modules
+        for path in (
+            f"src/sample_project/{database}_{module}.py",
+            f"tests/test_{database}_{module}.py",
+        )
+    ]
 
 
 def database_drivers(database: str) -> set[str]:
@@ -160,9 +172,10 @@ def test_databases_decide_the_setup(rendered: Rendered, databases: list[str]) ->
 
     project = tomllib.loads((project_dir / "pyproject.toml").read_text())
     runtime = [r.split(">=")[0] for r in project["project"]["dependencies"]]
-    for database in DATABASES:
-        for driver in database_drivers(database):
-            assert (driver in runtime) is (database in databases), driver
+    # Databases can share a package, so it goes with any of them that names it.
+    offered = set[str]().union(*map(database_drivers, DATABASES))
+    chosen = set[str]().union(*map(database_drivers, databases))
+    assert offered.intersection(runtime) == chosen
 
     assert_ci_tests_against_the_servers(project_dir, compose, servers)
     dependabot = yaml.safe_load((project_dir / ".github/dependabot.yml").read_text())
@@ -179,6 +192,10 @@ def test_databases_decide_the_setup(rendered: Rendered, databases: list[str]) ->
     for database in DATABASES:
         row = f"`sample_project.{database}_db.connect()`"
         assert (row in readme) is (database in databases)
+        engine = f"`sample_project.{database}_sqlalchemy.make_engine()`"
+        assert (engine in readme) is (
+            database in databases and has_sqlalchemy_module(database)
+        )
 
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
     assert answers["databases"] == databases

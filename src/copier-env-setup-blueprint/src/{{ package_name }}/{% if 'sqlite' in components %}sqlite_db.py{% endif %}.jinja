@@ -5,6 +5,8 @@ Python's sqlite3 module needs nothing installed, and the devcontainer adds
 the `sqlite3` shell for a look at the file by hand: `sqlite3 "$SQLITE_PATH"`.
 SQLITE_PATH comes from .devcontainer/docker-compose.yml.
 
+sqlite_sqlalchemy.py is the alternative: the same file through SQLAlchemy.
+
 Run it - `uv run python -m {{ package_name }}.sqlite_db` - to log the
 database version and see the connection work.
 """

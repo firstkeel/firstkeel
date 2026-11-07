@@ -1,0 +1,30 @@
+"""Tests for {{ package_name }}.sqlite_sqlalchemy."""
+
+import sqlite3
+from pathlib import Path
+
+import pytest
+
+from {{ package_name }}.sqlite_sqlalchemy import database_version, make_engine
+
+
+@pytest.fixture(autouse=True)
+def database_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Point SQLITE_PATH at a fresh file - never the developer's database."""
+    path = tmp_path / "test.sqlite3"
+    monkeypatch.setenv("SQLITE_PATH", str(path))
+    return path
+
+
+def test_make_engine_opens_the_configured_file(database_file: Path) -> None:
+    engine = make_engine()
+    with engine.connect():
+        pass
+    engine.dispose()
+
+    assert engine.url.database == str(database_file)
+    assert database_file.is_file()
+
+
+def test_database_version_is_the_linked_library() -> None:
+    assert database_version() == sqlite3.sqlite_version

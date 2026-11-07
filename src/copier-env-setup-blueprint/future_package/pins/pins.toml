@@ -165,7 +165,7 @@ package = "redis"
 track = '8\.\d+\.\d+-trixie'
 floating = "{major}-trixie"
 version = "8.10.3-trixie"
-digest = "sha256:f245f4c83b84a9e9a0588da1c9456e579455310f0945d5db52cd2ba27f2000cc"
+digest = "sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53"
 
 # --- github-tags --------------------------------------------------------------
 
@@ -242,6 +242,7 @@ qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
 ruff = { version = "0.17.4" }
 rumdl = { version = "0.3.2" }
+sqlalchemy = { version = "2.1.8" }
 tombi = { version = "1.10.0" }
 types-pyyaml = { version = "6.0.12.20261103" }
 typos = { version = "1.52.0" }

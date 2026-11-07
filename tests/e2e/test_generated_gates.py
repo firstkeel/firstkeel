@@ -105,6 +105,7 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
             "-p",
             "no:cacheprovider",
             "tests/test_sqlite_db.py",
+            "tests/test_sqlite_sqlalchemy.py",
             "tests/test_duckdb_db.py",
             "tests/examples/",
         ],

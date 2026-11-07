@@ -22,11 +22,12 @@ ships a `py.typed` marker before adding it. If it does not, it needs one of thes
 
 As of 2026-11:
 
-| Package | Ships `py.typed` | What we do                              |
-| ------- | ---------------- | --------------------------------------- |
-| Polars  | Yes              | Nothing                                 |
-| pandas  | No               | `pandas-stubs`, from the pandas project |
-| PyArrow | No               | mypy override                           |
+| Package    | Ships `py.typed` | What we do                              |
+| ---------- | ---------------- | --------------------------------------- |
+| Polars     | Yes              | Nothing                                 |
+| SQLAlchemy | Yes              | Nothing                                 |
+| pandas     | No               | `pandas-stubs`, from the pandas project |
+| PyArrow    | No               | mypy override                           |
 
 **Why:** Without one of these, a plain `import` of the package fails mypy with
 `import-untyped` in the generated project. Nothing fails until someone writes that

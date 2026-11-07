@@ -562,8 +562,12 @@ def names(dependencies: Any, ecosystem: str, group: str) -> set[str]:
     ("chosen", "runtime", "agents"),
     [
         ((), set(), set()),
-        (("sqlite",), set(), set()),
-        (("duckdb", "postgresql"), {"duckdb", "psycopg[binary]"}, set()),
+        (("sqlite",), {"sqlalchemy"}, set()),
+        (
+            ("duckdb", "postgresql"),
+            {"duckdb", "psycopg[binary]", "sqlalchemy"},
+            set(),
+        ),
         (
             ("claude_code", "opencode"),
             set(),
@@ -653,10 +657,10 @@ def test_a_dataframe_library_is_at_runtime_only_with_a_database(
     assert added("runtime", **notebook) == set()
     assert added("dev", **notebook) == {"marimo", library, *typing}
     database = {"databases": ["sqlite"]}
-    assert added("runtime", **database) == {library}
+    assert added("runtime", **database) == {library, "sqlalchemy"}
     assert added("dev", **database) == typing
     both = notebook | database
-    assert added("runtime", **both) == {library}
+    assert added("runtime", **both) == {library, "sqlalchemy"}
     assert added("dev", **both) == {"marimo", *typing}
 
 
