@@ -2,12 +2,12 @@
 
 # uv installs the locked dependencies below. A named stage rather than a
 # direct COPY --from=<image>: Dependabot only bumps FROM lines.
-FROM ghcr.io/astral-sh/uv:0.13.4@sha256:9f130421e930bfbdc563c00740466603f8723158e90297d07957c2294640262b AS uv
+FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 AS uv
 
 # Same Debian release (trixie) as the Python image, so the copied binary finds
 # matching shared libraries. The major must match engines.node in package.json
 # (tests/repo/test_node_version_consistency.py).
-FROM node:26-slim@sha256:e556a144463cc8dc53afe8de6d2fa0db5c132fd39ffa232c17641bd40df2bf11 AS node
+FROM node:26-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072 AS node
 
 # hadolint, the Dockerfile linter in scripts/lint - same as uv, a named stage
 # so Dependabot bumps it. CI copies the binary out of the image this line
@@ -17,7 +17,7 @@ FROM hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bf
 # The major and minor Python version must match requires-python in pyproject.toml
 # (tests/repo/test_python_version_consistency.py). It moves by hand: Dependabot
 # only bumps the digest (see .github/dependabot.yml).
-FROM python:3.14-slim@sha256:fbecd461fc72d21b2143c6eaba25143738079154a6d0ea3da3aec724f50eed4a AS base
+FROM python:3.14-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
