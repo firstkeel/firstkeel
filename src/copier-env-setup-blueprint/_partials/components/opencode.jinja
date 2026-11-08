@@ -1,0 +1,8 @@
+{#- OpenCode - a coding-agent CLI in the devcontainer image. Which macro
+    renders what, and where: future_package/components/model.py. -#}
+
+{%- macro dev_steps() -%}
+# .devcontainer/agents/package-lock.json moves OpenCode's version, not its
+# self-updater - whose copy would land behind the locked one on PATH.
+ENV OPENCODE_DISABLE_AUTOUPDATE=1
+{%- endmacro %}

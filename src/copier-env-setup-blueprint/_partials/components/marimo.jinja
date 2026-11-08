@@ -6,7 +6,7 @@
 {%- endmacro %}
 
 {%- macro readme_security_note() -%}
-That includes the notebooks: `marimo edit` runs their code as root. It serves
+That includes the notebooks: `marimo edit` runs their code as `{{ dev_user.name }}`. It serves
 the editor on the container's localhost only, behind an access token in the
 URL it prints - keep that URL to yourself.
 {%- endmacro %}

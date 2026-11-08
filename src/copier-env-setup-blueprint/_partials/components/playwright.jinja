@@ -11,11 +11,22 @@
 | `uv run python -m {{ package_name }}.browser https://example.com` | Open a page in headless Chromium |
 {%- endmacro %}
 
+{%- macro workspace_env(host, credential) -%}
+# Chromium runs with its sandbox here, as production should run it - see
+# security_opt below and the README's Running Chromium sandboxed.
+CHROMIUM_SANDBOX: 1
+{%- endmacro %}
+
+{%- macro workspace_security_opt() -%}
+# Docker's default seccomp profile plus the one rule Chromium's sandbox
+# needs: creating user namespaces. Without it, CHROMIUM_SANDBOX=1 makes
+# every launch fail, naming this file.
+- seccomp=./chromium-seccomp.json
+{%- endmacro %}
+
 {%- macro readme_security_note() -%}
-That includes the pages Chromium opens: as root it runs without its
-sandbox, so a page that exploits a browser bug gets whatever the container
-holds. Point it at sites you trust here; crawl the open web from a
-production image, sandboxed.
+The pages Chromium opens are the exception: it runs in its sandbox here, so a
+page that exploits a browser bug stays inside the browser.
 {%- endmacro %}
 
 {%- macro readme_note() -%}
@@ -29,7 +40,8 @@ bump of `playwright` brings its browser along. Elsewhere, run
 ## Running Chromium sandboxed
 
 Chromium's sandbox keeps a page that exploits a browser bug away from the
-rest of the container. In a production image it is opt-in, because the host
+rest of the container. The devcontainer runs it - `docker-compose.yml` does
+steps 1 and 2 for it. In a production image it is opt-in, because the host
 has to allow it:
 
 1. Set `CHROMIUM_SANDBOX=1`.
@@ -45,7 +57,8 @@ has to allow it:
      {%- for argument in service_image.example_arguments if service_image %} {{ argument }}{% endfor %}
    ```
 
-3. On Ubuntu 23.10 and later hosts, AppArmor blocks those namespaces as well:
+3. On Ubuntu 23.10 and later hosts - not WSL or Docker Desktop, whose Linux
+   is their own - AppArmor blocks those namespaces as well:
    run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, and
    persist it in `/etc/sysctl.d/`.
 
@@ -63,9 +76,11 @@ the newer Docker default it is rebuilt from.
 # the one the playwright package in uv.lock names, so a Dependabot bump of it
 # brings its browser along - nothing to pin twice. --only-shell: headless
 # only, half the size of the full browser. A fixed path rather than root's
-# cache, so the service's unprivileged user finds it too.
+# cache, so the service's unprivileged user finds it too - under /usr/local,
+# so the devcontainer's user can install a newer build after bumping
+# playwright, as it installs packages.
 ARG DEBIAN_FRONTEND=noninteractive
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/lib/ms-playwright
 RUN playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 {%- endmacro %}

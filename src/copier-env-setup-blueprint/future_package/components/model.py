@@ -23,6 +23,30 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Final
+
+
+@dataclass(frozen=True)
+class DevUser:
+    """
+    The devcontainer's user - never root.
+
+    The Dockerfile's dev stage creates it and ends on its UID, devcontainer.json
+    makes it VS Code's remoteUser, and its home holds every named volume.
+    Only the UID crosses the bind mount: 1000 is the first user's on WSL and
+    most Linux distros, and VS Code renumbers it to the host user's when that
+    is another one (updateRemoteUserUID).
+    """
+
+    name: str
+    uid: int
+
+    @property
+    def home(self) -> str:
+        return f"/home/{self.name}"
+
+
+DEV_USER: Final = DevUser("dev", 1000)
 
 
 class Category(StrEnum):
@@ -176,7 +200,9 @@ class Component:
     # component at most - the script is named after the project.
     console_script: str | None = None
     # Named volumes on the workspace service, by name (the project acronym
-    # goes in front): what must survive a rebuild, like a login.
+    # goes in front): what must survive a rebuild, like a login. Each path is
+    # relative to DEV_USER's home - where a tool keeps that - so the
+    # Dockerfile can create its mount point owned by that user.
     named_volumes: Mapping[str, str] = field(default_factory=dict)
     # Anonymous volumes on the workspace service, by path under /workspace:
     # what it generates that must not sync back to the host, like a cache.
@@ -200,6 +226,10 @@ MACROS: Mapping[str, str] = {
         "variable the way that file needs it."
     ),
     "service_env": "(credential) Its service's environment: compose and CI.",
+    "workspace_security_opt": (
+        "Entries of the workspace service's security_opt, after "
+        "no-new-privileges - a seccomp profile, at most one component's."
+    ),
     "service_keys": (
         "Its service's comments, and the compose keys CI's service containers "
         "can't have (`command`)."
@@ -219,7 +249,7 @@ MACROS: Mapping[str, str] = {
     # README.md
     "readme_development": "A paragraph under Development.",
     "readme_commands": "Rows of the command table.",
-    "readme_security_note": "Sentences after the one on running as root.",
+    "readme_security_note": "Sentences after the one on what the devcontainer can reach.",
     "readme_row": "Its row in its category's table.",
     "readme_note": "Text under its category's table - no headings.",
     "readme_section": "A section of its own, after the categories' sections.",

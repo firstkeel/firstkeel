@@ -93,6 +93,10 @@ RUN --mount=type=cache,target=/root/.npm \
 ENV PATH="/opt/npm-tools/node_modules/.bin:${PATH}"
 # Let Node-based config files resolve packages from the baked-in prefix.
 ENV NODE_PATH=/opt/npm-tools/node_modules
+# package-lock.json moves Claude Code's version. Its self-updater would
+# `npm install -g` a second copy into /usr/local, behind this one on PATH -
+# never run, and gone on a rebuild.
+ENV DISABLE_AUTOUPDATER=1
 
 # Install the dev Python packages (pytest, mypy, ruff, etc.) at the
 # exact versions in uv.lock.

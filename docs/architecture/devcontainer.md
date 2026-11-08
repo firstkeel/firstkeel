@@ -4,7 +4,9 @@
 
 **Decision:** The dev image creates `dev` with UID and GID 1000 and ends on `USER 1000`.
 `devcontainer.json` sets `remoteUser: dev` and `updateRemoteUserUID: true`. Its volumes
-mount in `/home/dev`.
+mount in `/home/dev`. This holds for the playground and for every generated project: in
+the template, `DEV_USER` in `future_package/components/model.py` names the user once, and
+the templates read it as `dev_user`.
 
 **Why:** On a Linux filesystem, such as a WSL checkout, root's files in the bind-mounted
 repository belong to root on the host too, and git refuses a repository its user doesn't
@@ -23,17 +25,30 @@ the same image works there.
 by `dev`, group `devtools`, mode `2775`. `tests/repo/test_devcontainer_volumes.py` checks
 that list against `docker-compose.yml`.
 
+In the template, the Dockerfile renders that list from the same `Stack` lists compose
+does: `WORKSPACE_CACHES` plus the components' anonymous volumes, and the components'
+named volumes. A component gives a named volume's path relative to `dev`'s home, and
+`check_catalog` refuses anything else, so every one can be created for `dev`. The home's
+directories are created by root, parents included (`~/.config/opencode`), then handed
+over with `chown -R`: a parent left to root would break every tool that writes next to
+it. `tests/template/test_devcontainer.py` checks the render.
+
 **Why:** A new, empty volume copies its owner and mode from the image's directory at its
 mount point. Without that directory the volume belongs to root, and `dev` can't write its
 caches or the agents' logins.
 
 Docker copies the owner only into a new volume. A volume created while the container
 still ran as root stays root's: change its owner once, from the host, rather than delete
-it and lose its history:
+it and lose its history. With the devcontainer open, one command covers every named
+volume - `docker ps` lists the container's name:
 
 ```sh
-docker run --rm --user root -v <volume>:/v <the dev image> chown -R 1000:1000 /v
+docker exec --user root <container> chown -R dev:dev /home/dev
 ```
+
+`docker exec --user root` starts a new root process from the host, so the container's
+`no-new-privileges` doesn't stop it. `/home/dev` holds every named volume, so none is
+missed.
 
 **Revisit when:** Not expected to change.
 
@@ -63,6 +78,48 @@ would copy each one into a new image layer. The group is `devtools` rather than 
 own: renumbering changes `dev`'s UID and primary group, never this one.
 
 **Revisit when:** Not expected to change.
+
+## Chromium runs in its sandbox in the devcontainer
+
+**Decision:** A generated project with Playwright sets `CHROMIUM_SANDBOX=1` on the
+workspace service and starts it with `.devcontainer/chromium-seccomp.json`, the same
+profile production uses. `.playwright/cli.config.json` sets
+`launchOptions.chromiumSandbox`, so the agents' browser is sandboxed too. Playwright's
+browsers live under `/usr/local/lib/ms-playwright`, which `devtools` can write. The
+generated `test_browser.py` launches Chromium the way the environment says, so a
+devcontainer whose sandbox can't start fails its own tests.
+
+**Why:** The sandbox was off only because the container ran as root, which Chromium's
+sandbox refuses. Without it, a page that exploits a browser bug gets everything the
+container holds, which here includes the agents' logins. playwright-cli turns the sandbox
+off for a `chromium` browser on Linux unless the config says otherwise (checked in
+`@playwright/cli` 0.1.23, 2026-11). The browsers sit under `/usr/local` so `dev` can
+install the build a newer `playwright` names without a rebuild.
+
+Docker's default seccomp profile blocks the user namespaces the sandbox is built from.
+The WSL2 kernel allows them, and Docker Desktop's VM has no AppArmor restriction. A
+native Ubuntu 23.10+ host needs the `sysctl` the README names, and a missing piece fails
+loudly with `SandboxUnavailableError`.
+
+**Revisit when:** Chromium's sandbox no longer needs user namespaces, or Docker's default
+profile allows them.
+
+## The coding-agent CLIs don't update themselves
+
+**Decision:** The CLIs are pinned in a lockfile (`.devcontainer/agents/` in generated
+projects, `package.json` here) and updated by Dependabot or Renovate. The image sets
+`DISABLE_AUTOUPDATER=1` for Claude Code and `OPENCODE_DISABLE_AUTOUPDATE=1` for OpenCode.
+We turned down making `/opt/npm-tools` writable by `devtools` so the updaters work.
+
+**Why:** Making it writable wouldn't help. Claude Code treats any copy under
+`node_modules/@anthropic-ai/` as an npm-global install and updates with
+`npm install -g`. That writes to npm's global prefix, `/usr/local`, behind the locked copy
+on PATH, so the new version never runs and a rebuild drops it. The lockfile is the one
+version source, and its updates go through `strict-allow-scripts` review. Codex has no
+switch: it only prints a notice.
+
+**Revisit when:** The updaters can update the copy they run from, or the CLIs leave the
+lockfile.
 
 ## Copier's settings file sits in `/etc`, not in `dev`'s home
 

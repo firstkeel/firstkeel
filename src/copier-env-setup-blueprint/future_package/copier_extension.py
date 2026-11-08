@@ -14,6 +14,7 @@ from future_package.components.catalog import (
     component_stack,
     resolve_components,
 )
+from future_package.components.model import DEV_USER
 from future_package.components.partials import contributions
 from future_package.dependencies.catalog import package_set_choices
 from future_package.github.token.url_generation import get_pat_url_for_ai_agents
@@ -73,6 +74,7 @@ class CopierExtension(Extension):
         environment.globals["resolve_components"] = resolve_components
         environment.globals["component_stack"] = component_stack
         environment.globals["component"] = component
+        environment.globals["dev_user"] = DEV_USER
         environment.globals["contributions"] = contributions
         environment.globals["project_type_choices"] = project_type_choices
         environment.globals["project_type_spec"] = project_type_spec

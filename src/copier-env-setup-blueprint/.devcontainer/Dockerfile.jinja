@@ -203,3 +203,50 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --inexact --no-install-project
+{%- set user = dev_user.name %}
+
+# The devcontainer's user: {{ user }}, never root - the README's Development section
+# says what it can and can't do. UID and GID {{ dev_user.uid }} are the first user's on WSL
+# and most Linux desktops, so what {{ user }} writes into the bind-mounted repository
+# belongs to you on the host. Only the number crosses the bind mount; when the
+# host user's is another one, VS Code renumbers {{ user }} to it as it creates the
+# container (updateRemoteUserUID in devcontainer.json).
+# The devtools group may write every directory under /usr/local - the system
+# interpreter's site-packages and scripts, npm's global prefix, Playwright's
+# browsers - so `uv add`, `pip install` and `npm install -g` work without
+# root. Directories only: adding, replacing or deleting a file needs write
+# access to its directory, not to the file, and a recursive chgrp of the files
+# would copy every one of them into a new layer. setgid, so what gets
+# installed later inherits the group. A group of its own rather than {{ user }}'s:
+# the renumbering changes {{ user }}'s UID and primary group, never this one.
+# Last in the stage, so it covers everything installed above.
+RUN groupadd --gid {{ dev_user.uid }} {{ user }} \
+    && useradd --uid {{ dev_user.uid }} --gid {{ user }} --create-home --shell /bin/bash {{ user }} \
+    && groupadd --system devtools \
+    && usermod --append --groups devtools {{ user }} \
+    && find /usr/local -type d -exec chgrp devtools {} + -exec chmod g+ws {} +
+
+# The mount points of docker-compose.yml's volumes, from the same lists. A new
+# volume takes its owner and mode from the image's directory, so these start
+# out writable by {{ user }}: the workspace's through devtools, which survives a
+# renumbering
+{%- if stack.named_volumes %}, and the home's through {{ user }}, whose home the
+# renumbering re-owns{% endif %}.
+RUN install --directory --owner={{ user }} --group=devtools --mode=2775 \
+{%- for path in stack.anonymous_volumes %}
+    {{ path }}{% if not loop.last or stack.named_volumes %} \{% endif %}
+{%- endfor %}
+{%- if stack.named_volumes %}
+    && install --directory \
+{%- for path in stack.named_volumes.values() %}
+    {{ path }} \
+{%- endfor %}
+    && chown -R {{ user }}:{{ user }} {{ dev_user.home }}
+{%- endif %}
+
+# Where `pip install --user`, `uv tool install` and `uvx` put their commands.
+ENV PATH="{{ dev_user.home }}/.local/bin:${PATH}"
+
+# By UID rather than name: tools that check for a non-root user can only
+# verify a number.
+USER {{ dev_user.uid }}

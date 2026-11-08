@@ -8,7 +8,11 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
-from future_package.components.catalog import component, component_choices
+from future_package.components.catalog import (
+    component,
+    component_choices,
+    component_stack,
+)
 from future_package.components.model import Category
 from future_package.dependencies.catalog import Ecosystem
 from future_package.dependencies.catalog import catalog as dependency_catalog
@@ -112,14 +116,19 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert "install.sh" not in dockerfile
     assert "opencode.ai" not in dockerfile
+    # The lockfile moves the agents' versions - never their self-updaters.
+    assert ("ENV DISABLE_AUTOUPDATER=1\n" in dockerfile) is ("claude_code" in harnesses)
+    assert ("ENV OPENCODE_DISABLE_AUTOUPDATE=1\n" in dockerfile) is (
+        "opencode" in harnesses
+    )
     compose_text = (project_dir / ".devcontainer/docker-compose.yml").read_text()
     compose = yaml.safe_load(compose_text)
     # Each harness's login and settings survive a rebuild in named volumes.
     harness_volumes = {
         f"sp-{volume}": path
-        for harness in harnesses
-        for volume, path in component(harness).named_volumes.items()
+        for volume, path in component_stack(harnesses).named_volumes.items()
     }
+    assert all(path.startswith("/home/dev/.") for path in harness_volumes.values())
     assert set(compose.get("volumes", {})) == set(harness_volumes)
     mounts = compose["services"]["workspace"]["volumes"]
     assert {f"{v}:{p}" for v, p in harness_volumes.items()} <= set(mounts)

@@ -32,6 +32,7 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from functools import cache, cached_property
+from pathlib import PurePosixPath
 
 from future_package.components import (
     app,
@@ -44,6 +45,7 @@ from future_package.components import (
 from future_package.components.model import (
     ASKED,
     ASKED_WITH,
+    DEV_USER,
     Category,
     Component,
     Ignore,
@@ -61,6 +63,19 @@ CATALOG: tuple[Component, ...] = (
     *web_automation.COMPONENTS,
     *notebooks.COMPONENTS,
     *dataframes.COMPONENTS,
+)
+
+
+# The anonymous volumes every project's workspace service has, before the
+# components' own: the caches and environments its tools write into the repo.
+WORKSPACE_CACHES: tuple[str, ...] = (
+    "/workspace/.pytest_cache",
+    "/workspace/.ruff_cache",
+    "/workspace/.rumdl_cache",
+    "/workspace/.mypy_cache",
+    "/workspace/.venv",
+    "/workspace/.hypothesis",
+    "/workspace/node_modules",
 )
 
 
@@ -93,6 +108,18 @@ def _check_references(component: Component, known: Mapping[str, Component]) -> N
             )
 
 
+def _check_named_volumes(component: Component) -> None:
+    # Under the dev user's home, so the Dockerfile can create each mount point
+    # owned by that user.
+    for volume, path in component.named_volumes.items():
+        relative = PurePosixPath(path)
+        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+            raise ComponentError(
+                f"component {component.name!r}: named volume {volume!r} mounts at "
+                f"{path!r} - give the path relative to {DEV_USER.home}, like '.tool'"
+            )
+
+
 def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
     """
     Validate a catalog - the rules that hold whatever is chosen.
@@ -116,6 +143,7 @@ def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
     for component in known.values():
         where = f"component {component.name!r}"
         _check_references(component, known)
+        _check_named_volumes(component)
         if component.category is not Category.APP:
             # The project type decides what the project is: one production
             # image, one console script.
@@ -354,16 +382,21 @@ class Stack:
 
     @cached_property
     def named_volumes(self) -> dict[str, str]:
+        """Each named volume's mount point, in DEV_USER's home."""
         return {
-            volume: path
+            volume: f"{DEV_USER.home}/{path}"
             for spec in self.components
             for volume, path in spec.named_volumes.items()
         }
 
     @cached_property
     def anonymous_volumes(self) -> tuple[str, ...]:
+        """WORKSPACE_CACHES, then the components' own."""
         return _first_seen(
-            path for spec in self.components for path in spec.anonymous_volumes
+            (
+                *WORKSPACE_CACHES,
+                *(path for spec in self.components for path in spec.anonymous_volumes),
+            )
         )
 
     @cached_property

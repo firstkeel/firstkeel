@@ -1,0 +1,115 @@
+"""Render the devcontainer and verify it runs as the non-root dev user."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+from future_package.components.catalog import component_choices
+from future_package.components.model import DEV_USER
+
+from tests.rendering import Rendered
+
+EVERYTHING = (
+    f"harnesses={json.dumps(list(component_choices('harnesses').values()))}",
+    'notebooks=["marimo"]',
+    'web_automation=["crawlee", "playwright"]',
+)
+ANSWERS = [(), ("harnesses=[]",), EVERYTHING]
+
+
+def workspace(project_dir: Path) -> dict[str, object]:
+    compose = yaml.safe_load(
+        (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    )
+    service: dict[str, object] = compose["services"]["workspace"]
+    return service
+
+
+def volume_targets(project_dir: Path) -> set[str]:
+    """The workspace's volumes - named or anonymous, not bind mounts."""
+    volumes = workspace(project_dir)["volumes"]
+    assert isinstance(volumes, list)
+    targets = set()
+    for volume in volumes:
+        source, _, target = volume.rpartition(":")
+        # A bind mount's source is a host path: relative, absolute or from .env.
+        if not source.startswith((".", "/", "$")):
+            targets.add(target or source)
+    return targets
+
+
+def mount_points(dockerfile: str) -> dict[str, set[str]]:
+    """The directories each `install --directory` creates, by its options."""
+    block = re.search(
+        r"^RUN install --directory .*?(?=^\S|\Z)", dockerfile, re.DOTALL | re.MULTILINE
+    )
+    assert block is not None, "no `RUN install --directory ...` in the Dockerfile"
+    created: dict[str, set[str]] = {}
+    for command in re.split(r"&&|^RUN ", block.group(0), flags=re.MULTILINE):
+        words = command.replace("\\", " ").split()
+        if words[:2] == ["install", "--directory"]:
+            options = " ".join(word for word in words[2:] if word.startswith("--"))
+            created[options] = {word for word in words[2:] if word.startswith("/")}
+    return created
+
+
+@pytest.mark.parametrize("answers", ANSWERS, ids=["defaults", "bare", "everything"])
+def test_every_volume_has_a_mount_point_the_dev_user_owns(
+    rendered: Rendered, answers: tuple[str, ...]
+) -> None:
+    project_dir = rendered(*answers)
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    created = mount_points(dockerfile)
+    workspace_dirs = created.pop(
+        f"--owner={DEV_USER.name} --group=devtools --mode=2775"
+    )
+    home_dirs = created.pop("", set())
+    assert not created
+    assert workspace_dirs | home_dirs == volume_targets(project_dir)
+    assert all(path.startswith("/workspace/") for path in workspace_dirs)
+    assert all(path.startswith(f"{DEV_USER.home}/") for path in home_dirs)
+    # The home's are created by root, parents included: handed over after.
+    chown = f"&& chown -R {DEV_USER.name}:{DEV_USER.name} {DEV_USER.home}\n"
+    assert (chown in dockerfile) is bool(home_dirs)
+
+
+@pytest.mark.parametrize("answers", ANSWERS, ids=["defaults", "bare", "everything"])
+def test_the_devcontainer_never_runs_as_root(
+    rendered: Rendered, answers: tuple[str, ...]
+) -> None:
+    project_dir = rendered(*answers)
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    # The dev stage is the last one, and ends on the user - after every
+    # install, so the devtools group covers what they put in /usr/local.
+    dev_stage = dockerfile.split(" AS dev\n")[-1]
+    assert "\nFROM " not in dev_stage
+    assert dev_stage.rstrip().endswith(f"\nUSER {DEV_USER.uid}")
+    assert dev_stage.count("\nUSER ") == 1
+    assert "find /usr/local -type d -exec chgrp devtools {} +" in dev_stage
+    assert (
+        "\nRUN "
+        not in dev_stage.split("&& find /usr/local")[1].split(
+            "RUN install --directory"
+        )[0]
+    )
+
+    devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
+    assert f'"remoteUser": "{DEV_USER.name}",' in devcontainer
+    assert '"updateRemoteUserUID": true,' in devcontainer
+
+    service = workspace(project_dir)
+    environment = service["environment"]
+    assert isinstance(environment, dict)
+    # Somewhere the dev user can write, outside the bind-mounted repository.
+    assert environment["COVERAGE_FILE"] == "/tmp/.coverage"
+    assert "no-new-privileges:true" in service["security_opt"]  # type: ignore[operator]
+    compose = (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    assert "/root" not in compose
+
+    agents = (project_dir / "AGENTS.md").read_text()
+    assert f"You run as `{DEV_USER.name}`, not root" in agents
+    readme = (project_dir / "README.md").read_text()
+    assert f"The devcontainer runs as `{DEV_USER.name}`" in readme
+    assert "runs as root" not in readme

@@ -12,7 +12,7 @@ COMPONENTS: tuple[Component, ...] = (
         label="Claude Code",
         package_sets=("claude_code",),
         vscode_extensions=("anthropic.claude-code",),
-        named_volumes={"claude-home": "/root/.claude"},
+        named_volumes={"claude-home": ".claude"},
     ),
     Component(
         name="openai_codex",
@@ -20,7 +20,7 @@ COMPONENTS: tuple[Component, ...] = (
         label="OpenAI Codex",
         package_sets=("openai_codex",),
         vscode_extensions=("openai.chatgpt",),
-        named_volumes={"codex-home": "/root/.codex"},
+        named_volumes={"codex-home": ".codex"},
     ),
     Component(
         name="opencode",
@@ -31,8 +31,8 @@ COMPONENTS: tuple[Component, ...] = (
         # XDG: settings under ~/.config, the login (auth.json) and sessions
         # under ~/.local/share.
         named_volumes={
-            "opencode-config": "/root/.config/opencode",
-            "opencode-data": "/root/.local/share/opencode",
+            "opencode-config": ".config/opencode",
+            "opencode-data": ".local/share/opencode",
         },
     ),
 )
