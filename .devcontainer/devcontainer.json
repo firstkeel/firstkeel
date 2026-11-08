@@ -3,6 +3,11 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "master",
   "workspaceFolder": "/workspace",
+  // The Dockerfile's non-root user (UID 1000). On a Linux host whose user has
+  // another UID, VS Code renumbers dev to it when it creates the container,
+  // so the files on the bind mount keep matching their owner on the host.
+  "remoteUser": "dev",
+  "updateRemoteUserUID": true,
   "customizations": {
     "vscode": {
       "settings": {

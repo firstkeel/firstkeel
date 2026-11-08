@@ -108,4 +108,47 @@ RUN playwright install-deps chromium-headless-shell \
     && rm -rf /var/lib/apt/lists/*
 
 # https://copier.readthedocs.io/en/stable/settings/
-COPY .devcontainer/copier_settings.yml /root/.config/copier/settings.yml
+ENV COPIER_SETTINGS_PATH=/etc/copier/settings.yml
+COPY .devcontainer/copier_settings.yml /etc/copier/settings.yml
+
+# The developer's user: the devcontainer runs as dev, not root - see
+# docs/architecture/devcontainer.md. UID and GID 1000 are the first user's on
+# WSL and most Linux desktops, so what dev writes into the bind-mounted
+# repository belongs to you on the host. Only the number crosses the bind
+# mount; when the host user's is another one, VS Code renumbers dev to it as
+# it creates the container (updateRemoteUserUID in devcontainer.json).
+# The devtools group may write every directory under /usr/local - the system
+# interpreter's site-packages and scripts, npm's global prefix - so `uv add`,
+# `pip install` and `npm install -g` work without root. Directories only:
+# adding, replacing or deleting a file needs write access to its directory,
+# not to the file, and a recursive chgrp of the files would copy every one of
+# them into a new layer. setgid, so what gets installed later inherits the
+# group. A group of its own rather than dev's: the renumbering changes dev's
+# UID and primary group, never this one, so the access survives it.
+RUN groupadd --gid 1000 dev \
+    && useradd --uid 1000 --gid dev --create-home --shell /bin/bash dev \
+    && groupadd --system devtools \
+    && usermod --append --groups devtools dev \
+    && find /usr/local -type d -exec chgrp devtools {} + -exec chmod g+ws {} +
+
+# The mount points of docker-compose.yml's volumes - keep the two lists in
+# step (tests/repo/test_devcontainer_volumes.py). A new volume takes its owner
+# and mode from the image's directory, so these start out writable by dev -
+# through devtools after a renumbering, too.
+RUN install --directory --owner=dev --group=devtools --mode=2775 \
+    /workspace/.pytest_cache \
+    /workspace/.ruff_cache \
+    /workspace/.rumdl_cache \
+    /workspace/.mypy_cache \
+    /workspace/.venv \
+    /workspace/.hypothesis \
+    /workspace/node_modules \
+    /home/dev/.claude \
+    /home/dev/.codex
+
+# Where `pip install --user`, `uv tool install` and `uvx` put their commands.
+ENV PATH="/home/dev/.local/bin:${PATH}"
+
+# By UID rather than name: tools that check for a non-root user can only
+# verify a number.
+USER 1000
