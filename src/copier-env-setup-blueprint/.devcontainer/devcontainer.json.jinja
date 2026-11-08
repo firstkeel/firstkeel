@@ -4,6 +4,11 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "workspaceFolder": "/workspace",
+  // The Dockerfile's non-root user. On a Linux host whose user has another
+  // UID, VS Code renumbers it to that one as it creates the container, so the
+  // files on the bind mount keep matching their owner on the host.
+  "remoteUser": "{{ dev_user.name }}",
+  "updateRemoteUserUID": true,
   {%- if stack.ports %}
   // The components' ports, forwarded by VS Code to the host's localhost -
   // never published in docker-compose.yml, which would open them to every

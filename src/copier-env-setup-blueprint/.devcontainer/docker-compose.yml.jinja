@@ -34,20 +34,14 @@ services:
       - ..:/workspace
       - ${DATA_PATH_HOST:-../shared_folder/data}:${DATA_PATH_DOCKER:?set it in .devcontainer/.env, see .env.example}
       {%- if stack.named_volumes %}
-      # persistent virtual drive mappings
+      # persistent virtual drive mappings - in the home of {{ dev_user.name }}, the user
+      # the container runs as (the Dockerfile creates their mount points)
       {%- endif %}
       {%- for volume, path in stack.named_volumes.items() %}
       - {{ prefix }}-{{ volume }}:{{ path }}
       {%- endfor %}
       # Anonymous volumes: keep these container-generated directories from
       # syncing back to the host.
-      - /workspace/.pytest_cache
-      - /workspace/.ruff_cache
-      - /workspace/.rumdl_cache
-      - /workspace/.mypy_cache
-      - /workspace/.venv
-      - /workspace/.hypothesis
-      - /workspace/node_modules
       {%- for path in stack.anonymous_volumes %}
       - {{ path }}
       {%- endfor %}
@@ -61,14 +55,14 @@ services:
       # Empty when .env leaves it unset - scripts/test then uses its default.
       MAX_TEST_WORKERS: ${MAX_TEST_WORKERS:-}
       DATA_PATH: ${DATA_PATH_DOCKER}
-      # gh's token: its own login lives in /root/.config, which no volume
+      # gh's token: its own login lives in ~/.config, which no volume
       # persists, so it wouldn't survive a rebuild. Empty falls back to
       # `gh auth login`. Git authenticates separately, through the Dev
       # Containers credential helper.
       GH_TOKEN: ${GH_TOKEN_{{ repo_name | acronym }}:-}
-      # coverage.py's data file (`scripts/test`) - at the container root, so it
-      # doesn't land in /workspace and sync back to the host.
-      COVERAGE_FILE: /.coverage
+      # coverage.py's data file (`scripts/test`) - in /tmp, so it doesn't land
+      # in /workspace and sync back to the host.
+      COVERAGE_FILE: /tmp/.coverage
       {#- `host`: a component's service is reached by its name. #}
       {%- for name in stack.names %}
       {%- for env in contributions("workspace_env", name, env_value, only=[name]) %}
@@ -83,9 +77,14 @@ services:
         condition: service_healthy
       {%- endfor %}
     {%- endif %}
-    # No privilege escalation via setuid binaries, and drop the raw-socket capability.
+    # No privilege escalation via setuid binaries - so no sudo or su, and
+    # {{ dev_user.name }} never becomes root (see the README's Development section) - and
+    # drop the raw-socket capability.
     security_opt:
       - no-new-privileges:true
+      {%- for options in contributions("workspace_security_opt") %}
+      {{ options | indent(6) }}
+      {%- endfor %}
     cap_drop:
       - NET_RAW
     networks: *main_network

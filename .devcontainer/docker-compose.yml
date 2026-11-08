@@ -18,9 +18,10 @@ services:
       # persistent host dir mappings
       - ..:/workspace
       - ${DATA_PATH_HOST:-../shared_folder/data}:${DATA_PATH_DOCKER:?set it in .devcontainer/.env, see .env.example}
-      # persistent virtual drive mappings
-      - cp-claude-home:/root/.claude
-      - cp-codex-home:/root/.codex
+      # persistent virtual drive mappings - in the home of dev, the user the
+      # container runs as (see the end of the Dockerfile)
+      - cp-claude-home:/home/dev/.claude
+      - cp-codex-home:/home/dev/.codex
       # Anonymous volumes: keep these container-generated directories from
       # syncing back to the host.
       - /workspace/.pytest_cache
@@ -39,15 +40,17 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-text}
       DATA_PATH: ${DATA_PATH_DOCKER}
-      # gh's token: its own login lives in /root/.config, which no volume
+      # gh's token: its own login lives in ~/.config, which no volume
       # persists, so it wouldn't survive a rebuild. Empty falls back to
       # `gh auth login`. Git authenticates separately, through the Dev
       # Containers credential helper.
       GH_TOKEN: ${GH_TOKEN_CP:-}
-      # coverage.py's data file (`scripts/test`) - at the container root, so it
-      # doesn't land in /workspace and sync back to the host.
-      COVERAGE_FILE: /.coverage
-    # No privilege escalation via setuid binaries, and drop the raw-socket capability.
+      # coverage.py's data file (`scripts/test`) - in /tmp, so it doesn't land
+      # in /workspace and sync back to the host.
+      COVERAGE_FILE: /tmp/.coverage
+    # No privilege escalation via setuid binaries, and drop the raw-socket
+    # capability. no-new-privileges is what keeps dev - and the coding agents
+    # running as it - from becoming root: see docs/architecture/devcontainer.md.
     security_opt:
       - no-new-privileges:true
     cap_drop:

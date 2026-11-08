@@ -8,6 +8,7 @@ Read the page for the area you are about to change:
 
 - [Components](components.md) - how optional features of the template are modelled.
 - [Dependencies](dependencies.md) - packages, pins, and how they meet strict mypy.
+- [Devcontainer](devcontainer.md) - the non-root `dev` user, its volumes and installs.
 - [Testing](testing.md) - what the gates catch, and what a passing run does not prove.
 
 ## Principles

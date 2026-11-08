@@ -84,15 +84,25 @@ CLIs have a manifest of their own, which only the devcontainer image installs:
 `npm install --prefix .devcontainer/agents --package-lock-only` locks it.
 {%- endif %}
 
-The devcontainer runs as root, on purpose: the bind-mounted workspace, the
-named volumes and the tools baked into the image need no user mapping or
-permission fixes. The container is the boundary - `no-new-privileges` and a
-dropped `NET_RAW` capability in `.devcontainer/docker-compose.yml` - but root
-inside it can read and write everything mounted into it: the repository{{ ',' if stack.named_volumes else ' and' }} the
-data folder{{ ' and the named volumes' if stack.named_volumes }}.
-On a Linux host, files it creates in the repository are owned by root there
-too. Mount nothing else into it, and run nothing in it you wouldn't run
-against the repository on the host.
+{%- set user = dev_user.name %}
+
+The devcontainer runs as `{{ user }}`, a user with UID {{ dev_user.uid }} - the first user's on
+WSL and most Linux desktops - never as root. Only the UID crosses the bind
+mount, so what `{{ user }}` creates in the repository belongs to you on the host,
+and git trusts the repository. On a Linux host whose user has another UID,
+VS Code renumbers `{{ user }}` to it as it creates the container.
+`{{ user }}` installs packages without root: `uv add`, `pip install` and
+`npm install -g` write to `/usr/local` through its `devtools` group, and
+`uv tool install`, `uvx` and `pip install --user` to its home. It can't
+become root - `no-new-privileges` in `.devcontainer/docker-compose.yml`
+disables `sudo` and `su` - so neither can a coding agent running as it: a
+system package goes in `.devcontainer/Dockerfile`, or for a one-off, from the
+host: `docker exec --user root <container> sh -c 'apt-get update && apt-get install -y <package>'`.
+The container is the boundary - `no-new-privileges` and a dropped `NET_RAW`
+capability - but `{{ user }}` can read and write everything mounted into it: the
+repository{{ ',' if stack.named_volumes else ' and' }} the data folder{{ ' and the named volumes' if stack.named_volumes }}. Mount nothing else
+into it, and run nothing in it you wouldn't run against the repository on the
+host.
 {%- for note in contributions("readme_security_note") %}
 {{ note }}
 {%- endfor %}

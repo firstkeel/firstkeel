@@ -44,10 +44,13 @@ def init_git(project_dir: Path) -> None:
 def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
     # Its own .venv: UV_PROJECT_ENVIRONMENT would otherwise point uv sync at
     # this devcontainer's system interpreter, PYTHONPATH at this repo's code.
+    # Its own coverage data too: with this devcontainer's COVERAGE_FILE, the
+    # projects tested in parallel would all write into one file.
     env = {
         key: value
         for key, value in os.environ.items()
-        if key not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH"}
+        if key
+        not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH", "COVERAGE_FILE"}
     }
     for gate in gates:
         run = subprocess.run(

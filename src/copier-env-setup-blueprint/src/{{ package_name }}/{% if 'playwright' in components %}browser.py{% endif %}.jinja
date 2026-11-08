@@ -6,12 +6,12 @@ package names: .devcontainer/Dockerfile installs it into the image, CI's test
 job onto its runner - `uv run playwright install --only-shell chromium`
 fetches it anywhere else.
 
-Chromium's sandbox - which keeps a page that exploits a browser bug away from
-everything else - can't run as root, as the devcontainer does, so there the
-browser runs without it. Everywhere else it is opt-in: CHROMIUM_SANDBOX=1
-turns it on, and needs the container started with the seccomp profile in
-.devcontainer/chromium-seccomp.json (see the README). Without it, each launch
-logs a warning, so a production crawl never runs unsandboxed unnoticed.
+Chromium's sandbox keeps a page that exploits a browser bug away from
+everything else. It is opt-in: CHROMIUM_SANDBOX=1 turns it on, and needs a
+non-root user and the container started with the seccomp profile in
+.devcontainer/chromium-seccomp.json - the devcontainer has all three (see the
+README). Without it, each launch logs a warning, so a production crawl never
+runs unsandboxed unnoticed.
 
 Run it - `uv run python -m {{ package_name }}.browser https://example.com` - to
 log the page's title and see the browser work.
@@ -47,8 +47,8 @@ def sandbox_requested() -> bool:
     """
     Decide whether to launch Chromium with its sandbox - CHROMIUM_SANDBOX=1.
 
-    Logs a warning when the answer is no for a user that could have one: only
-    root (the devcontainer) can never run it.
+    Logs a warning when the answer is no for a user that could have one -
+    anyone but root, which can never run it.
 
     Returns:
         bool: Whether CHROMIUM_SANDBOX is "1".

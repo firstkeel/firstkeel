@@ -10,6 +10,7 @@ import yaml
 from future_package.components import catalog
 from future_package.components.catalog import (
     CATALOG,
+    WORKSPACE_CACHES,
     ComponentError,
     Stack,
     check_catalog,
@@ -22,6 +23,7 @@ from future_package.components.catalog import (
 )
 from future_package.components.model import (
     ASKED,
+    DEV_USER,
     MACROS,
     REQUIRED_MACROS,
     Category,
@@ -167,16 +169,25 @@ def test_services_keep_to_their_own_port_and_volume() -> None:
 
 
 def test_named_volumes_keep_to_their_own_path() -> None:
+    # Relative to the dev user's home - check_catalog refuses anything else.
     paths = [path for item in CATALOG for path in item.named_volumes.values()]
     assert len(set(paths)) == len(paths)
-    assert all(path.startswith("/") for path in paths)
+    assert not any(path.startswith("/") for path in paths)
 
 
 def test_anonymous_volumes_keep_to_the_workspace() -> None:
     # They hide a directory of the bind-mounted repo from the host.
-    paths = [path for item in CATALOG for path in item.anonymous_volumes]
+    paths = [
+        *WORKSPACE_CACHES,
+        *(path for item in CATALOG for path in item.anonymous_volumes),
+    ]
     assert len(set(paths)) == len(paths)
     assert all(path.startswith("/workspace/") for path in paths)
+
+
+def test_the_dev_user_is_never_root() -> None:
+    assert DEV_USER.uid != 0
+    assert DEV_USER.home == f"/home/{DEV_USER.name}"
 
 
 def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
@@ -222,6 +233,15 @@ def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
             (spec("a", Category.APP, selected_with=("databases",)),),
             "app components are picked by project types",
         ),
+        (
+            (spec("a", named_volumes={"home": "/root/.a"}),),
+            r"named volume 'home' mounts at '/root/\.a' - give the path relative",
+        ),
+        (
+            (spec("a", named_volumes={"home": "../.a"}),),
+            "named volume 'home' mounts at",
+        ),
+        ((spec("a", named_volumes={"home": ""}),), "named volume 'home' mounts at"),
     ],
 )
 def test_a_broken_catalog_is_refused(specs: tuple[Component, ...], error: str) -> None:
@@ -321,13 +341,13 @@ def test_conflicting_components_are_refused(use_catalog: Any) -> None:
         ),
         (
             [
-                spec("a", named_volumes={"home": "/a"}),
-                spec("b", named_volumes={"home": "/b"}),
+                spec("a", named_volumes={"home": ".a"}),
+                spec("b", named_volumes={"home": ".b"}),
             ],
             "a and b both claim volume home",
         ),
         (
-            [spec("a", named_volumes={"b-data": "/a"}), spec("b", service=SERVICE)],
+            [spec("a", named_volumes={"b-data": ".a"}), spec("b", service=SERVICE)],
             "a and b both claim volume b-data",
         ),
     ],
@@ -359,7 +379,7 @@ def test_the_stack_adds_up_the_facts() -> None:
                 service=SERVICE,
                 apt_packages=("zsh", "bash"),
                 image_copies=(ImageCopy("db", "/db", "/usr/local/bin/db"),),
-                named_volumes={"db-home": "/root/.db"},
+                named_volumes={"db-home": ".db"},
                 anonymous_volumes=("/workspace/db",),
                 gitignore=(Ignore("db/", "Its files"),),
                 package_sets=("db",),
@@ -392,8 +412,14 @@ def test_the_stack_adds_up_the_facts() -> None:
     )
     assert stack.images == ("db", "cache")
     assert stack.apt_packages == ("bash", "zsh")
-    assert stack.named_volumes == {"db-home": "/root/.db"}
-    assert stack.anonymous_volumes == ("/workspace/db", "/workspace/cache")
+    # In the dev user's home, whatever the component calls it.
+    assert stack.named_volumes == {"db-home": f"{DEV_USER.home}/.db"}
+    # Every project's caches first, then each component's paths once.
+    assert stack.anonymous_volumes == (
+        *WORKSPACE_CACHES,
+        "/workspace/db",
+        "/workspace/cache",
+    )
     assert stack.volumes == ("db-home", "db-data")
     assert stack.vscode_extensions == ("vendor.cache",)
     assert stack.ports == (Port(80, "App"),)
@@ -535,8 +561,8 @@ def test_contributions_pass_the_arguments_on() -> None:
 
 
 def test_a_component_without_a_partial_contributes_nothing() -> None:
-    assert not (TEMPLATE / partial_name("claude_code")).exists()
-    assert render('{{ contributions("readme_row") }}', components=["claude_code"]) == (
+    assert not (TEMPLATE / partial_name("openai_codex")).exists()
+    assert render('{{ contributions("readme_row") }}', components=["openai_codex"]) == (
         "[]"
     )
 

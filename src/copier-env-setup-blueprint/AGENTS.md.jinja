@@ -28,6 +28,13 @@ shows `100755`.
 {{ project_description }}
 See [README.md](README.md) for the full feature description.
 
+## Installing packages
+
+You run as `{{ dev_user.name }}`, not root, and can't become root: no `sudo`, no
+`apt-get`. `uv add`, `pip install` and `npm install -g` work. A system package
+belongs in `.devcontainer/Dockerfile` - propose the change rather than look for
+a way around the missing root. The README's Development section says why.
+
 ## Scratchpad
 
 `scratchpad/` is the developers' space for quick, dirty experiments - no

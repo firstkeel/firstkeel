@@ -68,12 +68,23 @@ def test_web_automation_decides_the_setup(
     assert environment.get("CRAWLEE_STORAGE_DIR") == (
         "${DATA_PATH_DOCKER}/crawlee" if crawlee else None
     )
+    # Chromium runs sandboxed in the devcontainer too: the variable that asks
+    # for it, and the profile, next to the compose file, that allows it.
+    assert environment.get("CHROMIUM_SANDBOX") == (1 if playwright else None)
+    assert compose["services"]["workspace"]["security_opt"] == [
+        "no-new-privileges:true",
+        *(["seccomp=./chromium-seccomp.json"] if playwright else []),
+    ]
 
     # Chromium comes from the locked playwright, into a stage the dev and
     # service stages build on; the agents' own Chromium only into dev.
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     install = "RUN playwright install --with-deps --only-shell chromium \\\n"
     assert (install in dockerfile) is playwright
+    # Under /usr/local, which the dev user may write, so it can install the
+    # build a newer playwright names.
+    browsers = "ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/lib/ms-playwright\n"
+    assert (browsers in dockerfile) is playwright
     assert ("\nFROM base AS runtime\n" in dockerfile) is playwright
     stage = "runtime" if playwright else "base"
     assert f"\nFROM {stage} AS dev\n" in dockerfile
@@ -91,8 +102,13 @@ def test_web_automation_decides_the_setup(
     config = project_dir / ".playwright/cli.config.json"
     assert config.is_file() is agents
     if agents:
+        # playwright-cli turns the sandbox off for a `chromium` browser unless
+        # told otherwise.
         assert json.loads(config.read_text()) == {
-            "browser": {"browserName": "chromium"}
+            "browser": {
+                "browserName": "chromium",
+                "launchOptions": {"chromiumSandbox": True},
+            }
         }
 
     ci = (project_dir / ".github/workflows/ci.yml").read_text()
