@@ -13,7 +13,6 @@
   "engines": {
     "node": "{{ docker_image_major("node") }}.x"
   },
-  "overrides": {},
   "devDependencies": {
 {%- set requirements = dependencies(project_type, package_set, version_constraint, components).npm[group] %}
 {%- for requirement in requirements %}
