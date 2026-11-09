@@ -73,7 +73,7 @@ max_line_length = 88
 [tool.mypy]
 # Run as plain `mypy`. No python_version: mypy uses the running interpreter,
 # whose line requires-python pins - one source of truth.
-files = ["src", "tests"]
+files = ["src", "tests", "scripts/missing_commands"]
 # the template dir, so its `future_package.*` imports resolve
 mypy_path = ["src/copier-env-setup-blueprint"]
 # map files to modules by path (relative to mypy_path) - future_package has no
@@ -115,6 +115,9 @@ testpaths = ["tests"]
 
 [tool.ruff]
 exclude = [".claude/"]
+# The scripts/ written in Python - no .py, so ruff wouldn't find them. The
+# template's copy too.
+extend-include = ["**/scripts/missing_commands"]
 # no target-version: ruff infers it from requires-python - one source of truth
 line-length = 88  # same as black
 

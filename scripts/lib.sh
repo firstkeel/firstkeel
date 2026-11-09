@@ -72,6 +72,11 @@ check() {
 }
 
 summary() {
+  # One line once the devcontainer keeps missing the same command, else
+  # nothing - scripts/missing_commands. Never fails the gate.
+  if command -v python3 >/dev/null 2>&1; then
+    scripts/missing_commands --nudge || true
+  fi
   echo ""
   if [ -n "$failures" ]; then
     echo "$script_name: these commands failed:$failures" >&2

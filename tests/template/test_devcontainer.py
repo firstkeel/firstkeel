@@ -1,6 +1,7 @@
 """Render the devcontainer and verify it runs as the non-root dev user."""
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import yaml
 from future_package.components.catalog import component_choices
 from future_package.components.model import DEV_USER
 
+from tests.paths import ROOT
 from tests.rendering import Rendered
 
 EVERYTHING = (
@@ -113,3 +115,39 @@ def test_the_devcontainer_never_runs_as_root(
     readme = (project_dir / "README.md").read_text()
     assert f"The devcontainer runs as `{DEV_USER.name}`" in readme
     assert "runs as root" not in readme
+
+
+@pytest.mark.parametrize("answers", ANSWERS, ids=["defaults", "bare", "everything"])
+def test_the_devcontainer_logs_missing_commands(
+    rendered: Rendered, answers: tuple[str, ...]
+) -> None:
+    project_dir = rendered(*answers)
+    # The playground's own copies - tests/repo/test_missing_commands.py runs them.
+    hook = project_dir / ".devcontainer/missing-commands.bash"
+    assert (
+        hook.read_bytes() == (ROOT / ".devcontainer/missing-commands.bash").read_bytes()
+    )
+    script = project_dir / "scripts/missing_commands"
+    assert script.read_bytes() == (ROOT / "scripts/missing_commands").read_bytes()
+    assert os.access(script, os.X_OK)
+
+    dev_stage = (
+        (project_dir / ".devcontainer/Dockerfile").read_text().split(" AS dev\n")[-1]
+    )
+    assert (
+        "COPY .devcontainer/missing-commands.bash /etc/missing-commands.bash\n"
+        in dev_stage
+    )
+    assert "RUN echo '. /etc/missing-commands.bash' >> /etc/bash.bashrc\n" in dev_stage
+    # Set after every RUN, so no build step loads it.
+    after = dev_stage.split("ENV BASH_ENV=/etc/missing-commands.bash")[1]
+    assert "MISSING_COMMANDS_LOG=/workspace/.cache/missing-commands.jsonl" in after
+    assert "\nRUN " not in after
+    assert (
+        "!.devcontainer/missing-commands.bash\n"
+        in (project_dir / ".dockerignore").read_text()
+    )
+    assert ".cache\n" in (project_dir / ".gitignore").read_text()
+
+    assert "scripts/missing_commands" in (project_dir / "AGENTS.md").read_text()
+    assert "| `scripts/missing_commands` |" in (project_dir / "README.md").read_text()

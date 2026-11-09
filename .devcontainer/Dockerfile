@@ -56,6 +56,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dos2unix \
     libatomic1 \
     git \
+    procps \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -152,6 +153,17 @@ RUN install --directory --owner=dev --group=devtools --mode=2775 \
 
 # Where `pip install --user`, `uv tool install` and `uvx` put their commands.
 ENV PATH="/home/dev/.local/bin:${PATH}"
+
+# Logs every command bash can't find, and every try at root for a package,
+# so the ones missed often can be baked in above - scripts/missing_commands
+# ranks them (docs/architecture/devcontainer.md). BASH_ENV loads it into the
+# non-interactive shells - the coding agents' command tools, scripts -
+# /etc/bash.bashrc into terminals. Root's file, so dev can't change it. The
+# log is on the bind mount, so it survives a rebuild; .cache is gitignored.
+COPY .devcontainer/missing-commands.bash /etc/missing-commands.bash
+RUN echo '. /etc/missing-commands.bash' >> /etc/bash.bashrc
+ENV BASH_ENV=/etc/missing-commands.bash \
+    MISSING_COMMANDS_LOG=/workspace/.cache/missing-commands.jsonl
 
 # By UID rather than name: tools that check for a non-root user can only
 # verify a number.

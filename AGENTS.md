@@ -29,6 +29,16 @@ shows `100755`. This includes template files: Copier copies each file's mode
 into the rendered project, so a `scripts/*.jinja` committed as `100644`
 renders a script that can't be run.
 
+## Missing commands
+
+Every command bash can't find, and every `sudo` or `apt-get install` tried
+without root, is logged to `/workspace/.cache/missing-commands.jsonl`
+(`.devcontainer/missing-commands.bash`). Work around a missing tool as usual -
+the log is what shows which ones are worth baking into the image.
+`scripts/missing_commands` ranks them by the days they were missed on. When
+asked to review it, propose the Dockerfile packages for the top entries, and
+`scripts/missing_commands --dismiss NAME` the ones the user turns down.
+
 ## What this is
 
 A Copier Playground.

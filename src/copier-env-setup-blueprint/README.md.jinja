@@ -75,6 +75,7 @@ outside it may import from it; see [scratchpad/README.md](scratchpad/README.md).
 | `scripts/test` | Run tests except those marked `online`, in parallel (at most `MAX_TEST_WORKERS` workers), with 100% coverage required |
 | `scripts/test --online` | Run the full suite, including tests marked `online` |
 | `scripts/audit` | Audit dependencies and workflows with network access |
+| `scripts/missing_commands` | Rank the commands the devcontainer lacked, to bake the frequent ones into the image |
 {%- if 'distributable' in features %}
 | `uv build` | Build the sdist and wheel |
 | `scripts/check_build` | Build and test an installed wheel |

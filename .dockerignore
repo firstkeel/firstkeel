@@ -10,3 +10,4 @@
 !src/copier-env-setup-blueprint
 src/copier-env-setup-blueprint/**/__pycache__
 !.devcontainer/copier_settings.yml
+!.devcontainer/missing-commands.bash
