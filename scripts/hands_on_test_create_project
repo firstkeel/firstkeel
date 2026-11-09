@@ -9,11 +9,10 @@
 #   manual  -> copier asks every question interactively
 #   preset  -> copier takes the answers from scripts/hands_on_presets/<preset>.yml
 #
-# AGENTS: DO NOT RUN THIS SCRIPT. It is for the user only. The external
+# AGENTS: always answer 1 (internal) to the location question. The external
 # location is a bind mount of a folder on the host machine, so a project
 # rendered there escapes this container - it survives a rebuild and can
-# overwrite or clutter the user's own files. Run copier directly into a
-# scratch directory instead (see src/commands.md).
+# overwrite or clutter the user's own files.
 . "$(dirname -- "$0")/lib.sh"
 
 template="$PWD/src/copier-env-setup-blueprint"

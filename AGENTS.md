@@ -14,9 +14,12 @@ You are in a dev container - do as you please. Just make sure that anything
 you change without permission stays inside the container. The container is
 ephemeral, so any changes outside `/workspace` may be lost on a rebuild!
 
-Never run `scripts/user_hands_on_test_create_project` - it is for the user
-only. Its external option writes into `$DATA_PATH`, a folder mounted from the
-host, so the result escapes the container.
+If you run `scripts/hands_on_test_create_project`, always answer `1`
+(internal) to the first question. The external option writes into
+`$DATA_PATH`, a folder mounted from the host, so the result escapes the
+container. Pick a preset project type, not manual: copier's interactive
+prompts need a terminal. For example:
+`printf '1\nmy-test\n2\n' | scripts/hands_on_test_create_project`.
 
 ## Executable files (WSL)
 

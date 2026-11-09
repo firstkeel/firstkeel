@@ -1,7 +1,7 @@
 """
 Keeps scripts/hands_on_presets/ valid against copier.yml.
 
-scripts/user_hands_on_test_create_project hands a preset to copier with
+scripts/hands_on_test_create_project hands a preset to copier with
 --data-file. Template answers change freely, so a renamed question or a
 dropped choice would otherwise surface only when the user picks the preset.
 """
