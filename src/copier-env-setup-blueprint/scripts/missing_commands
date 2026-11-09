@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""
+Rank the commands the devcontainer lacked - the candidates for its Dockerfile.
+
+.devcontainer/missing-commands.bash logs every miss to $MISSING_COMMANDS_LOG,
+one JSON line each. This adds them up by the number of days each was missed
+on - a retry loop that misses a tool ten times in a minute counts once - and
+leaves out what the image has since gained.
+
+  scripts/missing_commands                still missing, most days first
+  scripts/missing_commands --all          installed ones too
+  scripts/missing_commands --nudge        one line, once something was missed
+                                          on MISSING_COMMANDS_THRESHOLD days
+                                          (default 3), else nothing - the end
+                                          of every scripts/ gate prints it
+  scripts/missing_commands --dismiss NAME forget NAME's misses so far - for a
+                                          tool you decided against
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import sys
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import NoReturn
+
+# The names missing-commands.bash logs - and all --dismiss takes.
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}")
+KINDS = {"not-found", "apt", "root"}
+DISMISSED = "dismissed"
+DEFAULT_THRESHOLD = 3
+DPKG_INFO = Path("/var/lib/dpkg/info")
+
+
+@dataclass
+class Missed:
+    kind: str
+    name: str
+    times: int = 0
+    days: set[str] = field(default_factory=set)
+    last: str = ""
+    by: Counter[str] = field(default_factory=Counter)
+
+    def installed(self) -> bool:
+        """Whether the image has it now - a root miss never resolves."""
+        if self.kind == "not-found":
+            return shutil.which(self.name) is not None
+        if self.kind == "apt":
+            # dpkg's file list per installed package, architecture-qualified
+            # for multi-arch ones (libc6:amd64.list).
+            return any(DPKG_INFO.glob(f"{self.name}.list")) or any(
+                DPKG_INFO.glob(f"{self.name}:*.list")
+            )
+        return False
+
+
+def fail(message: str) -> NoReturn:
+    sys.stderr.write(f"missing_commands: {message}\n")
+    sys.exit(2)
+
+
+def log_path() -> Path | None:
+    value = os.environ.get("MISSING_COMMANDS_LOG", "")
+    return Path(value) if value else None
+
+
+def threshold() -> int:
+    value = os.environ.get("MISSING_COMMANDS_THRESHOLD", str(DEFAULT_THRESHOLD))
+    if not value.isdigit() or int(value) < 1:
+        fail(
+            f"MISSING_COMMANDS_THRESHOLD must be a whole number from 1 up, not "
+            f"'{value}' - fix it, or unset it for the default of "
+            f"{DEFAULT_THRESHOLD}."
+        )
+    return int(value)
+
+
+def read_events(log: Path) -> list[dict[str, str]]:
+    """The log's well-formed lines; the others are named on stderr and skipped."""
+    events = []
+    bad = []
+    for number, line in enumerate(log.read_text().splitlines(), start=1):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            event = None
+        if (
+            isinstance(event, dict)
+            and event.get("kind") in KINDS | {DISMISSED}
+            and all(isinstance(event.get(key), str) for key in ("ts", "name", "by"))
+        ):
+            events.append(event)
+        else:
+            bad.append(str(number))
+    if bad:
+        sys.stderr.write(
+            f"missing_commands: skipped malformed line(s) {', '.join(bad)} of "
+            f"{log} - delete them if this repeats.\n"
+        )
+    return events
+
+
+def tally(events: list[dict[str, str]]) -> list[Missed]:
+    """One entry per kind and name, misses before its latest dismissal left out."""
+    dismissed: dict[str, str] = {}
+    for event in events:
+        if event["kind"] == DISMISSED:
+            dismissed[event["name"]] = max(
+                event["ts"], dismissed.get(event["name"], "")
+            )
+    missed: dict[tuple[str, str], Missed] = {}
+    for event in events:
+        kind, name, ts = event["kind"], event["name"], event["ts"]
+        if kind == DISMISSED or ts <= dismissed.get(name, ""):
+            continue
+        entry = missed.setdefault((kind, name), Missed(kind, name))
+        entry.times += 1
+        entry.days.add(ts[:10])
+        entry.last = max(entry.last, ts)
+        entry.by[event["by"]] += 1
+    return sorted(
+        missed.values(), key=lambda entry: (-len(entry.days), -entry.times, entry.name)
+    )
+
+
+def report(log: Path, entries: list[Missed]) -> str:
+    if not entries:
+        return (
+            f"Nothing missing - no misses logged in {log} that the image still lacks.\n"
+        )
+    rows = [("days", "times", "last seen", "kind", "name", "by")]
+    rows += [
+        (
+            str(len(entry.days)),
+            str(entry.times),
+            entry.last[:10],
+            entry.kind,
+            entry.name,
+            ", ".join(f"{who} {count}" for who, count in entry.by.most_common()),
+        )
+        for entry in entries
+    ]
+    widths = [max(len(row[column]) for row in rows) for column in range(5)]
+    lines = [
+        "  ".join(
+            [
+                *(row[column].rjust(widths[column]) for column in range(2)),
+                *(row[column].ljust(widths[column]) for column in range(2, 5)),
+                row[5],
+            ]
+        ).rstrip()
+        for row in rows
+    ]
+    return (
+        f"Missed in {log}, most days first:\n\n"
+        + "\n".join(lines)
+        + "\n\nBake the frequent ones into .devcontainer/Dockerfile, or drop one"
+        " you decided against: scripts/missing_commands --dismiss NAME\n"
+    )
+
+
+def nudge(entries: list[Missed], days: int) -> str:
+    due = [entry for entry in entries if len(entry.days) >= days]
+    if not due:
+        return ""
+    names = ", ".join(
+        f"{entry.name}{'' if entry.kind == 'not-found' else f' [{entry.kind}]'}"
+        f" ({len(entry.days)})"
+        for entry in due
+    )
+    return (
+        f"missing_commands: missed on {days}+ days: {names} - "
+        "scripts/missing_commands for details.\n"
+    )
+
+
+def dismiss(log: Path, name: str) -> str:
+    if not NAME.fullmatch(name):
+        fail(f"'{name}' isn't a command or package name the log could hold.")
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("a") as file:
+        file.write(
+            json.dumps({"ts": now, "kind": DISMISSED, "name": name, "by": "dismiss"})
+            + "\n"
+        )
+    return f"Dismissed {name}: its misses so far no longer count.\n"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--all", action="store_true", help="installed ones too")
+    mode.add_argument("--nudge", action="store_true", help="one line, or nothing")
+    mode.add_argument("--dismiss", metavar="NAME", help="forget NAME's misses so far")
+    arguments = parser.parse_args()
+
+    log = log_path()
+    if arguments.nudge:
+        # Quiet wherever nothing is logged - CI, a clone outside the devcontainer.
+        days = threshold()
+        if log is not None and log.is_file():
+            entries = [
+                entry for entry in tally(read_events(log)) if not entry.installed()
+            ]
+            sys.stdout.write(nudge(entries, days))
+        return
+    if log is None:
+        fail(
+            "MISSING_COMMANDS_LOG is not set - the devcontainer sets it "
+            "(.devcontainer/Dockerfile); outside it nothing is logged."
+        )
+    if arguments.dismiss is not None:
+        sys.stdout.write(dismiss(log, arguments.dismiss))
+        return
+    if not log.is_file():
+        sys.stdout.write(f"No misses logged yet - {log} doesn't exist.\n")
+        return
+    entries = tally(read_events(log))
+    if not arguments.all:
+        entries = [entry for entry in entries if not entry.installed()]
+    sys.stdout.write(report(log, entries))
+
+
+if __name__ == "__main__":
+    main()

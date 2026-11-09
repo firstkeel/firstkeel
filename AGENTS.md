@@ -14,6 +14,10 @@ You are in a dev container - do as you please. Just make sure that anything
 you change without permission stays inside the container. The container is
 ephemeral, so any changes outside `/workspace` may be lost on a rebuild!
 
+Never run `scripts/user_hands_on_test_create_project` - it is for the user
+only. Its external option writes into `$DATA_PATH`, a folder mounted from the
+host, so the result escapes the container.
+
 ## Executable files (WSL)
 
 The repo may live on a WSL/Windows checkout where git has
@@ -24,6 +28,16 @@ file must be executable, record the mode in git explicitly with
 shows `100755`. This includes template files: Copier copies each file's mode
 into the rendered project, so a `scripts/*.jinja` committed as `100644`
 renders a script that can't be run.
+
+## Missing commands
+
+Every command bash can't find, and every `sudo` or `apt-get install` tried
+without root, is logged to `/workspace/.cache/missing-commands.jsonl`
+(`.devcontainer/missing-commands.bash`). Work around a missing tool as usual -
+the log is what shows which ones are worth baking into the image.
+`scripts/missing_commands` ranks them by the days they were missed on. When
+asked to review it, propose the Dockerfile packages for the top entries, and
+`scripts/missing_commands --dismiss NAME` the ones the user turns down.
 
 ## What this is
 

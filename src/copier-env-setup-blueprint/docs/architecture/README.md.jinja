@@ -1,0 +1,38 @@
+{#- A .jinja file only so this repository's rumdl skips it: its link to
+    development.md resolves once that file renders. -#}
+# Architecture
+
+Why this repository is the way it is, for people and AI agents changing it. The code says
+what happens. These pages say why, and they name the traps that are easy to fall into
+again.
+
+Read the page for the area you are about to change:
+
+- [Development](development.md) - the devcontainer, dependencies and the quality gates.
+
+## Principles
+
+These settle most questions the pages leave open.
+
+- **Single source of truth.** State each fact once. A copy drifts.
+- **Security comes first.** It outranks convenience.
+- **Fail loudly.** An error names the cause and the fix. Nothing degrades silently.
+
+## Adding a decision
+
+Add one when a change would look wrong, or tempting to "fix", without its reason. Skip
+anything the code or a comment already explains. Add it to the page for its area, or
+start a new page and list it above.
+
+```markdown
+## The decision, as a statement
+
+**Decision:** What we do, including the alternatives we turned down.
+
+**Why:** What goes wrong otherwise. Say so if the reason was never recorded.
+
+**Revisit when:** What would make this obsolete, if anything.
+```
+
+Keep entries short. Delete one when its reason stops holding, and date any fact that will
+go stale, such as a version number.

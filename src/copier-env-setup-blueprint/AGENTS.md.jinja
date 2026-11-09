@@ -28,12 +28,29 @@ shows `100755`.
 {{ project_description }}
 See [README.md](README.md) for the full feature description.
 
+## Documentation
+
+[docs/](docs/README.md) holds the documentation standards every change follows.
+[docs/architecture/](docs/architecture/README.md) records why things are the way they
+are. Read the page for the area you are changing before you change it. If you make a
+decision that would look wrong without its reason, add it there.
+
 ## Installing packages
 
 You run as `{{ dev_user.name }}`, not root, and can't become root: no `sudo`, no
 `apt-get`. `uv add`, `pip install` and `npm install -g` work. A system package
 belongs in `.devcontainer/Dockerfile` - propose the change rather than look for
 a way around the missing root. The README's Development section says why.
+
+## Missing commands
+
+Every command bash can't find, and every `sudo` or `apt-get install` tried
+without root, is logged to `/workspace/.cache/missing-commands.jsonl`
+(`.devcontainer/missing-commands.bash`). Work around a missing tool as usual -
+the log is what shows which ones are worth baking into the image.
+`scripts/missing_commands` ranks them by the days they were missed on. When
+asked to review it, propose the Dockerfile packages for the top entries, and
+`scripts/missing_commands --dismiss NAME` the ones the user turns down.
 
 ## Scratchpad
 

@@ -142,7 +142,7 @@ include = [
 [tool.mypy]
 # Run as plain `mypy`. No python_version: mypy uses the running interpreter,
 # whose line requires-python pins - one source of truth.
-files = ["src", "tests"]
+files = ["src", "tests", "scripts/missing_commands"]
 strict = true
 # The tests are held to strict too: a typed test catches a fixture or helper
 # used wrong before it runs.
@@ -176,6 +176,8 @@ testpaths = ["tests"]
 [tool.ruff]
 # scratchpad/ is exempt from every check (scratchpad/README.md).
 extend-exclude = [".claude/", "scratchpad/"]
+# The scripts/ written in Python - no .py, so ruff wouldn't find them.
+extend-include = ["scripts/missing_commands"]
 
 [tool.ruff.lint]
 extend-select = [

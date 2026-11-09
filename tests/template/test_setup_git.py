@@ -1,4 +1,4 @@
-"""Run scripts/setup_git on a copy of a render - git init, identity, origin, initial commit, GitHub repository and push, never overwriting."""
+"""Run scripts/setup_git on a copy of a render - git init, identity, origin, hooks, initial commit, GitHub repository and push, never overwriting."""
 
 import os
 import re
@@ -135,6 +135,8 @@ def test_initializes_main_with_the_answers(
     assert local_config(project, git_env, "user.email") == EMAIL
     assert local_config(project, git_env, "user.name") == NAME
     assert local_config(project, git_env, "remote.origin.url") == ORIGIN
+    # On now, not only after the dev container's next rebuild.
+    assert local_config(project, git_env, "core.hooksPath") == ".githooks"
     # Never committed: it only holds the answers, for a one-off run.
     run(["git", "check-ignore", "--quiet", "scripts/setup_git"], project, git_env)
     # Counted in what the README shows - HTML comments render as nothing.
@@ -195,6 +197,7 @@ def test_keeps_an_existing_repository_and_identity(
     run(["git", "config", "--global", "user.name", "Global Name"], project, git_env)
     fork = "https://github.com/someone-else/fork"
     run(["git", "remote", "add", "origin", fork], project, git_env)
+    run(["git", "config", "core.hooksPath", "my-hooks"], project, git_env)
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
     assert run(["git", "symbolic-ref", "--short", "HEAD"], project, git_env) == "trunk"
@@ -203,10 +206,49 @@ def test_keeps_an_existing_repository_and_identity(
     assert local_config(project, git_env, "user.name") == ""
     assert "keeping user.name - already set in file:" in result.stdout
     assert local_config(project, git_env, "remote.origin.url") == fork
+    assert local_config(project, git_env, "core.hooksPath") == "my-hooks"
     # Somebody else's origin: nothing created on GitHub, nothing pushed.
     assert "creating and pushing to GitHub left to you" in result.stdout
     assert gh_calls(git_env) == []
     assert not (Path(git_env["FAKE_GITHUB"]) / "someone-else").exists()
+
+
+def test_a_global_hooks_path_does_not_switch_the_hooks_off(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    run(
+        ["git", "config", "--global", "core.hooksPath", "/elsewhere"], tmp_path, git_env
+    )
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    assert local_config(project, git_env, "core.hooksPath") == ".githooks"
+
+
+def test_its_own_commit_and_push_skip_the_hooks(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    # Hooks that always fail: the script's commit and push must not run them.
+    for hook in ["pre-commit", "pre-push"]:
+        executable(project / ".githooks" / hook, "#!/bin/sh\nexit 1\n")
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    head = run(["git", "rev-parse", "HEAD"], project, git_env)
+    remote = github_repository(git_env)
+    assert run(["git", "rev-parse", "main"], remote, git_env) == head
+    # And they are live for the commits after it.
+    (project / "new.txt").write_text("new\n")
+    run(["git", "add", "new.txt"], project, git_env)
+    commit = subprocess.run(
+        ["git", "commit", "--message", "next"],
+        cwd=project,
+        env=git_env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert commit.returncode == 1
 
 
 def test_keeps_an_existing_github_repository(

@@ -13,6 +13,10 @@ PYTHONPATH=./copier-env-setup-blueprint copier copy --trust \
 
 ## For hands-on testing
 
+`scripts/user_hands_on_test_create_project` asks for a location (internal:
+`<name>_template_output` in the repo, external: `$DATA_PATH/<name>`) and a
+project name, then runs the `copier copy` below.
+
 Render into `$DATA_PATH/test`, then re-render it after changing the template:
 
 ```sh

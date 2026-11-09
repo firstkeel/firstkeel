@@ -3,7 +3,9 @@
 
 {{ project_description }}
 
-[Repository](https://github.com/{{ target_name }}/{{ repo_name }})
+[Repository](https://github.com/{{ target_name }}/{{ repo_name }})  
+[Documentation](docs/README.md)  
+[Architecture decisions](docs/architecture/README.md)
 
 ## Getting started
 
@@ -25,8 +27,9 @@
    (Optional), then open the project in its devcontainer.
 2. Run `scripts/setup_git` there: it initializes the git repository on
    `main` (your copier answers as the commit identity unless git already has
-   one), commits the project, creates the **private** GitHub repository with
-   your VS Code GitHub sign-in and pushes to it. Then delete the script.
+   one), turns on the git hooks, commits the project, creates the **private**
+   GitHub repository with your VS Code GitHub sign-in and pushes to it.
+   Then delete the script.
 3. Grant your development agents the necessary GitHub access
    [by following these steps](#github-pat-for-agents) - the repository
    exists now, so the token can select it.
@@ -72,6 +75,7 @@ outside it may import from it; see [scratchpad/README.md](scratchpad/README.md).
 | `scripts/test` | Run tests except those marked `online`, in parallel (at most `MAX_TEST_WORKERS` workers), with 100% coverage required |
 | `scripts/test --online` | Run the full suite, including tests marked `online` |
 | `scripts/audit` | Audit dependencies and workflows with network access |
+| `scripts/missing_commands` | Rank the commands the devcontainer lacked, to bake the frequent ones into the image |
 {%- if 'distributable' in features %}
 | `uv build` | Build the sdist and wheel |
 | `scripts/check_build` | Build and test an installed wheel |
