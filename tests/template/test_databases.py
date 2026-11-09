@@ -13,7 +13,12 @@ from future_package.components.catalog import component, component_choices
 from future_package.components.model import Service
 from future_package.dependencies.catalog import Ecosystem
 from future_package.dependencies.catalog import catalog as dependency_catalog
-from future_package.pins.catalog import Datasource, docker_image, docker_image_name
+from future_package.pins.catalog import (
+    Datasource,
+    docker_image,
+    docker_image_major,
+    docker_image_name,
+)
 
 from tests.rendering import IMAGE_LOCKS, PINS, Rendered
 
@@ -163,6 +168,10 @@ def test_databases_decide_the_setup(rendered: Rendered, databases: list[str]) ->
     assert_env_example_offers_the_credentials(project_dir, compose_text)
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert ("    sqlite3 \\\n" in dockerfile) is ("sqlite" in databases)
+    # psql comes from PGDG's apt repository, on the server image's major.
+    psql = f"postgresql-client-{docker_image_major('postgresql')} \\\n"
+    assert (psql in dockerfile) is ("postgresql" in databases)
+    assert ("apt.postgresql.org" in dockerfile) is ("postgresql" in databases)
     # The DuckDB shell comes out of its image, pinned like the other stages.
     duckdb_stage = f"\nFROM {docker_image('duckdb', 'digest')} AS duckdb\n"
     assert (duckdb_stage in dockerfile) is ("duckdb" in databases)
