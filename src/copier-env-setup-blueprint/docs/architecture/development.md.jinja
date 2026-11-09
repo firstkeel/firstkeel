@@ -1,0 +1,45 @@
+# Development
+
+## The devcontainer runs as `{{ dev_user.name }}`, never as root
+
+**Decision:** Development happens in the devcontainer as `{{ dev_user.name }}`, with
+UID {{ dev_user.uid }}. `no-new-privileges` in `.devcontainer/docker-compose.yml` stops
+it from becoming root, so `sudo` and `su` don't work. A system package goes in
+`.devcontainer/Dockerfile`.
+
+**Why:** Only the UID crosses the bind mount. Files that root creates in the repository
+would belong to root on the host too, and git refuses a repository its user doesn't own.
+A non-root user also limits what a coding agent, or a prompt injected into one, can do.
+
+**Revisit when:** Not expected to change.
+
+## Every dependency is declared once and locked
+
+**Decision:** Python packages go in `pyproject.toml` and `uv.lock`, npm tools in
+`package.json` and `package-lock.json`. Nothing is installed by an unlocked step, such
+as a bare `pip install` in a script or workflow.
+
+**Why:** A lockfile makes a fresh clone, CI and the devcontainer install the same
+versions. An unlocked install can change under a passing build.
+
+**Revisit when:** Not expected to change.
+
+## Local runs, git hooks and CI share the same scripts
+
+**Decision:** `scripts/lint` and `scripts/test` are the gates. The pre-push hook runs
+both, and CI's lint and test jobs call them too, instead of listing their own commands.
+
+**Why:** Each command list kept somewhere else is a copy that drifts. A push that passes
+locally then fails in CI, or the other way round.
+
+**Revisit when:** Not expected to change.
+
+## `scratchpad/` is exempt from every check
+
+**Decision:** No linter, formatter, type checker or test applies to `scratchpad/`, and
+nothing outside it may import from it.
+
+**Why:** Experiments should be quick to try. The import rule keeps that safe: the folder
+is not part of anything the project ships, so an import from it breaks at runtime.
+
+**Revisit when:** Not expected to change.

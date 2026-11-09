@@ -1,0 +1,36 @@
+# {{ project_name }} documentation
+
+Written for the people and AI agents who work on {{ project_name }}. Each fact lives in
+one place. Link to it, don't copy it.
+
+<!-- prettier-ignore -->
+| Where | What it holds |
+| --- | --- |
+| [README.md](../README.md) | What the project is, how to get started, the everyday commands |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | What a pull request needs before it can merge |
+| [SECURITY.md](../SECURITY.md) | Where to raise a security problem, and what is in scope |
+| [AGENTS.md](../AGENTS.md) | Rules for coding agents working in the repository |
+| [architecture/](architecture/README.md) | Why things are the way they are |
+
+## Minimum standards
+
+- **Docs change with the code.** A pull request that changes behavior, a command or a
+  setup step updates the docs that describe it, in the same pull request.
+- **Say why, not what.** The code shows what happens. Docs explain what the code can't:
+  the reason for a choice, the steps around it, the trap that's easy to fall into.
+- **One fact, one place.** Repeated text drifts apart. Link to the page that owns the
+  fact instead.
+- **Links resolve.** Link between files in the repository with relative paths, so the
+  links work on GitHub, in the editor and in a clone. `scripts/lint` fails on a link to
+  a missing file or heading.
+- **Date what goes stale.** Write "as of 2026-01" next to a version number, a price or a
+  limit someone else controls.
+- **Delete what stops being true.** A wrong doc costs more than a missing one.
+- **Docs pass the gates.** `scripts/lint` checks Markdown with rumdl, prettier and
+  typos, the same as the code.
+
+## Adding a page
+
+Add a page here once a topic outgrows its section in the README: a runbook, a deployment
+guide, a data model. Name the file after the topic in lowercase (`deployment.md`), start
+it with one `#` heading, and add it to the table above.

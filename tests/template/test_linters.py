@@ -85,6 +85,61 @@ def test_rendered_project_passes_typos(
 
 
 @pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_rendered_markdown_passes_rumdl(
+    rendered: Rendered,
+    project_type: str,
+    databases: list[str],
+    web_automation: list[str],
+) -> None:
+    # The generated project's own Markdown gate, with its own [tool.rumdl],
+    # over what the answers render - this repository's rumdl skips *.md.jinja,
+    # so a link to a file that only some answers render is checked here.
+    # --no-cache: the render is shared and read-only (tests/template/conftest.py).
+    project_dir = rendered(
+        f"project_type={project_type}",
+        f"databases={json.dumps(databases)}",
+        f"web_automation={json.dumps(web_automation)}",
+    )
+    rumdl = subprocess.run(
+        ["rumdl", "check", "--no-cache", "."],
+        cwd=project_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert rumdl.returncode == 0, rumdl.stdout + rumdl.stderr
+
+
+def test_generated_rumdl_blocks_dead_links(tmp_path: Path) -> None:
+    # docs/README.md promises every relative link resolves, and the generated
+    # project's rumdl is what keeps that promise: MD057 fails a link to a
+    # missing file, MD051 one to a missing heading in another file. This fails
+    # if [tool.rumdl] ever disables them, or rumdl stops enabling them.
+    result = render(tmp_path)
+    assert result.returncode == 0, result.stderr
+    (tmp_path / "docs/links.md").write_text(
+        "# Links\n\n"
+        "- [Gone](gone.md)\n"
+        "- [No such heading](README.md#no-such-heading)\n"
+        "- [Fine](README.md#minimum-standards)\n"
+    )
+    rumdl = subprocess.run(
+        ["rumdl", "check", "."],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = rumdl.stdout + rumdl.stderr
+    assert rumdl.returncode != 0, output
+    findings = [line for line in output.splitlines() if "docs/links.md" in line]
+    assert len(findings) == 2, output
+    assert any("[MD057]" in line and "gone.md" in line for line in findings), output
+    assert any("[MD051]" in line and "no-such-heading" in line for line in findings)
+
+
+@pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
 @pytest.mark.parametrize("lock", IMAGE_LOCKS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_rendered_dockerfile_passes_hadolint(

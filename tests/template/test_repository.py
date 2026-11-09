@@ -64,7 +64,14 @@ def test_docs_describe_the_project_not_the_template(
     rendered: Rendered, project_type: str
 ) -> None:
     project_dir = rendered(f"project_type={project_type}")
-    for name in ("SECURITY.md", "CONTRIBUTING.md", "LICENSE"):
+    for name in (
+        "SECURITY.md",
+        "CONTRIBUTING.md",
+        "LICENSE",
+        "docs/README.md",
+        "docs/architecture/README.md",
+        "docs/architecture/development.md",
+    ):
         text = (project_dir / name).read_text()
         assert "template" not in text.lower(), name
         assert "ka-rb0" not in text, name
