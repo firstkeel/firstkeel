@@ -19,7 +19,9 @@ def test_psql_major_version_matches_the_service() -> None:
 
     dockerfile = (REPO_ROOT / ".devcontainer" / "Dockerfile").read_text()
     client = re.search(r"\bpostgresql-client-(\d+)\b", dockerfile)
-    assert client is not None, "couldn't find postgresql-client-<major> in the Dockerfile"
+    assert client is not None, (
+        "couldn't find postgresql-client-<major> in the Dockerfile"
+    )
 
     assert client.group(1) == server.group(1), (
         f"psql is on {client.group(1)}, the postgresql service on {server.group(1)}: "
