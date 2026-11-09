@@ -68,9 +68,10 @@ def test_web_automation_decides_the_setup(
     assert environment.get("CRAWLEE_STORAGE_DIR") == (
         "${DATA_PATH_DOCKER}/crawlee" if crawlee else None
     )
-    # Chromium runs sandboxed in the devcontainer too: the variable that asks
-    # for it, and the profile, next to the compose file, that allows it.
-    assert environment.get("CHROMIUM_SANDBOX") == (1 if playwright else None)
+    # Chromium runs sandboxed in the devcontainer too: it is the default, so
+    # no variable asks for it - the profile, next to the compose file, allows
+    # it.
+    assert "CHROMIUM_SANDBOX" not in environment
     assert compose["services"]["workspace"]["security_opt"] == [
         "no-new-privileges:true",
         *(["seccomp=./chromium-seccomp.json"] if playwright else []),
@@ -115,6 +116,10 @@ def test_web_automation_decides_the_setup(
     jobs = yaml.safe_load(ci)["jobs"]
     test_steps = [step.get("name") for step in jobs["test"]["steps"]]
     assert ("Install Chromium" in test_steps) is playwright
+    # The tests run Chromium sandboxed on the runner, as production does.
+    test_runs = [step.get("run", "") for step in jobs["test"]["steps"]]
+    sysctl = "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0"
+    assert (sysctl in test_runs) is playwright
     assert "image" not in jobs
 
     project = tomllib.loads((project_dir / "pyproject.toml").read_text())
@@ -192,8 +197,10 @@ def test_the_crawler_service_ships_the_crawler(
     jobs = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     runs = [step.get("run", "") for step in jobs["jobs"]["image"]["steps"]]
     assert "docker run --rm sample-project:ci --help" in runs
-    sandboxed = [run for run in runs if "CHROMIUM_SANDBOX=1" in run]
+    # The sandbox is on by default, so only the profile marks the check.
+    sandboxed = [run for run in runs if "seccomp=" in run]
     assert bool(sandboxed) is playwright
+    assert not any("CHROMIUM_SANDBOX" in run for run in runs)
     if playwright:
         (run,) = sandboxed
         assert f"--security-opt seccomp={SECCOMP_PROFILE}" in run
@@ -222,7 +229,7 @@ def test_an_api_with_a_browser_ships_chromium_in_its_image(rendered: Rendered) -
     jobs = yaml.safe_load(ci)["jobs"]
     runs = " ".join(step.get("run", "") for step in jobs["image"]["steps"])
     assert 'python -c "import sample_project.app"' in runs
-    assert "CHROMIUM_SANDBOX=1" in runs
+    assert f"--security-opt seccomp={SECCOMP_PROFILE}" in runs
 
 
 # include_examples is asked when a chosen database or web tool has a starter

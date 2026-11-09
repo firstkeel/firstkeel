@@ -11,16 +11,11 @@
 | `uv run python -m {{ package_name }}.browser https://example.com` | Open a page in headless Chromium |
 {%- endmacro %}
 
-{%- macro workspace_env(host, credential) -%}
-# Chromium runs with its sandbox here, as production should run it - see
-# security_opt below and the README's Running Chromium sandboxed.
-CHROMIUM_SANDBOX: 1
-{%- endmacro %}
-
 {%- macro workspace_security_opt() -%}
 # Docker's default seccomp profile plus the one rule Chromium's sandbox
-# needs: creating user namespaces. Without it, CHROMIUM_SANDBOX=1 makes
-# every launch fail, naming this file.
+# needs: creating user namespaces. Without it, every launch fails, naming
+# this file - the sandbox is on unless CHROMIUM_SANDBOX=0 (README: Running
+# Chromium sandboxed).
 - seccomp=./chromium-seccomp.json
 {%- endmacro %}
 
@@ -40,11 +35,13 @@ bump of `playwright` brings its browser along. Elsewhere, run
 ## Running Chromium sandboxed
 
 Chromium's sandbox keeps a page that exploits a browser bug away from the
-rest of the container. The devcontainer runs it - `docker-compose.yml` does
-steps 1 and 2 for it. In a production image it is opt-in, because the host
-has to allow it:
+rest of the container. It is on wherever the code runs, so the host has to
+allow it. `docker-compose.yml` does that for the devcontainer; anywhere else:
 
-1. Set `CHROMIUM_SANDBOX=1`.
+1. Run as a non-root user - Chromium refuses its sandbox to root.
+{%- if service_image %}
+   The production image's `USER` already is one.
+{%- endif %}
 2. Start the container with the seccomp profile in
    `.devcontainer/chromium-seccomp.json` - Docker's default profile plus one
    rule that lets Chromium create the user namespaces its sandbox is built
@@ -53,7 +50,7 @@ has to allow it:
 
    ```sh
    docker run --rm --security-opt seccomp=.devcontainer/chromium-seccomp.json \
-     --env CHROMIUM_SANDBOX=1 {{ repo_name if service_image else "<image>" }}
+     {{ repo_name if service_image else "<image>" }}
      {%- for argument in service_image.example_arguments if service_image %} {{ argument }}{% endfor %}
    ```
 
@@ -63,12 +60,15 @@ has to allow it:
    persist it in `/etc/sysctl.d/`.
 
 If the sandbox can't start, the browser fails with an error naming these
-steps. Without `CHROMIUM_SANDBOX=1`, every launch logs a warning - never
-silently unsandboxed.
-{%- if service_image %} CI's `image` job runs Chromium sandboxed in the image on
-every push.
-{%- endif %} Dependabot doesn't update the profile: `copier update` brings
-the newer Docker default it is rebuilt from.
+steps. `CHROMIUM_SANDBOX=0` runs Chromium without it, and every launch then
+logs a warning - never silently unsandboxed. Any other value fails.
+
+CI runs Chromium sandboxed on every push: in its `test` job
+{%- if service_image %},
+and in the production image in its `image` job
+{%- endif %}.
+Dependabot doesn't update the profile: `copier update` brings the newer
+Docker default it is rebuilt from.
 {%- endmacro %}
 
 {%- macro runtime_steps() -%}
@@ -86,16 +86,22 @@ RUN playwright install --with-deps --only-shell chromium \
 {%- endmacro %}
 
 {%- macro service_steps() -%}
-# Chromium comes from the runtime stage. It runs without its sandbox unless
-# CHROMIUM_SANDBOX=1, which needs the container started with
-# .devcontainer/chromium-seccomp.json - see the README.
+# Chromium comes from the runtime stage. It runs in its sandbox, which needs
+# the container started with .devcontainer/chromium-seccomp.json - see the
+# README.
 {%- endmacro %}
 
 {%- macro ci_test_setup() -%}
 # The headless shell the locked playwright names, with its system
 # libraries - what .devcontainer/Dockerfile's runtime stage installs.
+# Not cached: restoring it takes about as long as downloading it, and the
+# system libraries can't be cached (Playwright's CI guide).
 - name: Install Chromium
   run: uv run playwright install --with-deps --only-shell chromium
+# The tests run Chromium sandboxed, as production does. Ubuntu's AppArmor
+# blocks the user namespaces the sandbox needs; this runner is throwaway.
+- name: Allow user namespaces on the runner
+  run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 {%- endmacro %}
 
 {%- macro ci_image_checks() -%}
@@ -109,7 +115,6 @@ RUN playwright install --with-deps --only-shell chromium \
   run: >-
     docker run --rm
     --security-opt seccomp=.devcontainer/chromium-seccomp.json
-    --env CHROMIUM_SANDBOX=1
     --entrypoint python {{ repo_name }}:ci
     -m {{ package_name }}.browser "data:text/html,<title>sandboxed</title>"
 {%- endmacro %}

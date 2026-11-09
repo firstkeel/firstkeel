@@ -11,11 +11,11 @@ database version and see the connection work.
 """
 
 import logging
-import os
 from typing import Any
 
 from pymongo import MongoClient
 
+from {{ package_name }}.environment import required_env, required_env_int
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -32,10 +32,10 @@ def connect() -> MongoClient[dict[str, Any]]:
             which closes it.
     """
     return MongoClient(
-        host=os.environ["MONGODB_HOST"],
-        port=int(os.environ["MONGODB_PORT"]),
-        username=os.environ["MONGODB_USERNAME"],
-        password=os.environ["MONGODB_PASSWORD"],
+        host=required_env("MONGODB_HOST"),
+        port=required_env_int("MONGODB_PORT"),
+        username=required_env("MONGODB_USERNAME"),
+        password=required_env("MONGODB_PASSWORD"),
     )
 
 

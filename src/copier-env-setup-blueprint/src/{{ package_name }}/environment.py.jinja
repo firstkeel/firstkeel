@@ -1,0 +1,56 @@
+"""
+Read the environment variables the code needs, failing with the fix.
+
+`os.environ["X"]` fails with a bare `KeyError: 'X'`, and `int()` of a typo
+with a ValueError that names no variable. These name the variable and where
+it comes from: in the devcontainer, .devcontainer/docker-compose.yml sets
+every variable the code reads, credentials from .devcontainer/.env.
+
+An empty variable counts as unset: `DUCKDB_PATH=` would otherwise open an
+in-memory database and lose everything written to it, without a word.
+"""
+
+import os
+
+
+class EnvironmentVariableError(RuntimeError):
+    """A variable the code needs is unset, empty or malformed."""
+
+
+def required_env(name: str) -> str:
+    """
+    Read a variable that must be set.
+
+    Returns:
+        str: Its value, never empty.
+
+    Raises:
+        EnvironmentVariableError: If it is unset or empty.
+    """
+    value = os.environ.get(name, "")
+    if not value:
+        raise EnvironmentVariableError(
+            f"{name} is not set. The devcontainer sets it in "
+            ".devcontainer/docker-compose.yml - run this inside the devcontainer, "
+            "or set it in the environment."
+        )
+    return value
+
+
+def required_env_int(name: str) -> int:
+    """
+    Read a variable that must hold a whole number, such as a port.
+
+    Returns:
+        int: Its value.
+
+    Raises:
+        EnvironmentVariableError: If it is unset, empty or not a whole number.
+    """
+    value = required_env(name)
+    try:
+        return int(value)
+    except ValueError:
+        raise EnvironmentVariableError(
+            f"{name} must be a whole number, not {value!r}."
+        ) from None

@@ -79,15 +79,21 @@ own: renumbering changes `dev`'s UID and primary group, never this one.
 
 **Revisit when:** Not expected to change.
 
-## Chromium runs in its sandbox in the devcontainer
+## Chromium runs in its sandbox everywhere, unless `CHROMIUM_SANDBOX=0`
 
-**Decision:** A generated project with Playwright sets `CHROMIUM_SANDBOX=1` on the
-workspace service and starts it with `.devcontainer/chromium-seccomp.json`, the same
-profile production uses. `.playwright/cli.config.json` sets
-`launchOptions.chromiumSandbox`, so the agents' browser is sandboxed too. Playwright's
-browsers live under `/usr/local/lib/ms-playwright`, which `devtools` can write. The
-generated `test_browser.py` launches Chromium the way the environment says, so a
-devcontainer whose sandbox can't start fails its own tests.
+**Decision:** A generated project's `browser.py` launches Chromium sandboxed by
+default: in the devcontainer, CI's test job, the production image and anywhere else.
+`CHROMIUM_SANDBOX=0` is the only way out, and logs a warning on every launch. Any other
+value fails, as does the sandbox as root, before Chromium starts. The workspace service
+starts with `.devcontainer/chromium-seccomp.json`, the same profile production uses. CI's
+test job lifts Ubuntu's AppArmor restriction on its throwaway runner.
+`.playwright/cli.config.json` sets `launchOptions.chromiumSandbox`, so the agents'
+browser is sandboxed too. Playwright's browsers live under `/usr/local/lib/ms-playwright`,
+which `devtools` can write. The generated `test_browser.py` launches Chromium
+sandboxed, so a devcontainer or runner whose sandbox can't start fails its own tests.
+
+We switched from opt-in (`CHROMIUM_SANDBOX=1`), which was the rule until 2026-11.
+Opt-out costs a deployment one flag or the seccomp profile, and the error names both.
 
 **Why:** The sandbox was off only because the container ran as root, which Chromium's
 sandbox refuses. Without it, a page that exploits a browser bug gets everything the

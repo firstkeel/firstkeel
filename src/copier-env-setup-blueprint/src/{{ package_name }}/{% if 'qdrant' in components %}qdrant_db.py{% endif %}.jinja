@@ -11,11 +11,11 @@ database version and see the connection work.
 """
 
 import logging
-import os
 from contextlib import closing
 
 from qdrant_client import QdrantClient
 
+from {{ package_name }}.environment import required_env, required_env_int
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -29,8 +29,8 @@ def connect() -> QdrantClient:
         QdrantClient: The client - close it when done.
     """
     return QdrantClient(
-        host=os.environ["QDRANT_HOST"],
-        port=int(os.environ["QDRANT_PORT"]),
+        host=required_env("QDRANT_HOST"),
+        port=required_env_int("QDRANT_PORT"),
     )
 
 

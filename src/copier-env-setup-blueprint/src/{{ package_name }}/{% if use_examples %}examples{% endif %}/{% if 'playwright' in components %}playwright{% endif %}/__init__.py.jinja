@@ -21,7 +21,6 @@ the shop, log what it finds and save a screenshot to the data folder.
 
 import asyncio
 import logging
-import os
 from decimal import Decimal
 from pathlib import Path
 from typing import Final
@@ -31,6 +30,7 @@ from playwright.async_api import BrowserContext, Page, Route
 from pydantic import BaseModel, TypeAdapter
 
 from {{ package_name }}.browser import open_browser
+from {{ package_name }}.environment import required_env
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -116,7 +116,7 @@ async def search_shop(term: str, screenshot: Path) -> tuple[list[Product], list[
 def main() -> None:
     """Search the sample shop for lamps; save a screenshot to DATA_PATH."""
     configure_logging()
-    screenshot = Path(os.environ["DATA_PATH"]) / "shop.png"
+    screenshot = Path(required_env("DATA_PATH")) / "shop.png"
     products, found = asyncio.run(search_shop("lamp", screenshot))
     logger.info("The catalogue lists %d products", len(products))
     logger.info("Searching for 'lamp' found: %s", ", ".join(found))

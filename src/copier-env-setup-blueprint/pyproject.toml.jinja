@@ -18,9 +18,9 @@
 {%- from "_partials/requirements.toml.jinja" import dependency_groups, requirement_lines, version_policy with context -%}
 [project]
 {%- if 'distributable' not in features %}
-# Not a distributable package (no [build-system]): uv installs only the
-# dependencies (uv.lock records a virtual project). The table records
-# metadata for tools that read it.
+# Not a distributable package (no [build-system] and [tool.uv] package = false):
+# uv installs only the dependencies (uv.lock records a virtual project). The table
+# records metadata for tools that read it.
 {%- endif %}
 name = "{{ repo_name }}"
 {%- if 'distributable' not in features %}
@@ -143,14 +143,24 @@ include = [
 # Run as plain `mypy`. No python_version: mypy uses the running interpreter,
 # whose line requires-python pins - one source of truth.
 files = ["src", "tests", "scripts/missing_commands"]
+plugins = ["pydantic.mypy"]
 strict = true
 # The tests are held to strict too: a typed test catches a fixture or helper
 # used wrong before it runs.
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+warn_unreachable = true
 {%- for overrides in contributions("mypy_overrides") %}
 
 {{ overrides }}
 {%- endfor %}
+
+[tool.pydantic-mypy]
+# The settings pydantic's docs recommend. Without the first two, the plugin
+# would loosen what mypy already checks: a model's __init__ would take Any for
+# each field, and any keyword argument at all.
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 [tool.pytest]
 # importlib (pytest's advice for new projects): test files are imported
@@ -261,13 +271,16 @@ line-width = 88
 [tool.typos.files]
 extend-exclude = [".git", "scratchpad/"]
 ignore-hidden = false
-{%- if 'distributable' in features %}
 
 [tool.uv]
+{%- if 'distributable' in features %}
 # uv rebuilds the editable install only when a cache key changes. The version
 # comes from git (hatch-vcs), so a new commit or tag must count as one.
 cache-keys = [
   { file = "pyproject.toml" },
   { git = { commit = true, tags = true } },
 ]
+{%- else %}
+# Stated, rather than inferred from the missing [build-system]
+package = false
 {%- endif %}

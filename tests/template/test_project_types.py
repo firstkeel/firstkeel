@@ -78,6 +78,12 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
         {"file": "pyproject.toml"},
         {"git": {"commit": True, "tags": True}},
     ]
+    assert "package" not in project["tool"]["uv"]
+    # uv sync installs the package in every job, and hatch-vcs reads its
+    # version from the tags - which a shallow clone lacks.
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    for job in ("lint", "test", "build"):
+        assert ci["jobs"][job]["steps"][0]["with"]["fetch-depth"] == 0
     assert project["project"]["scripts"] == {
         "sample-project": "custom_package.cli:main"
     }
@@ -273,9 +279,13 @@ def test_rendered_application_contracts(rendered: Rendered) -> None:
     assert project["project"]["requires-python"] == f"=={line}.*"
     assert "classifiers" not in project["project"]
     assert "hatch" not in project["tool"]
-    assert "uv" not in project["tool"]
+    # Stated, so a [build-system] added later can't make uv install it.
+    assert project["tool"]["uv"] == {"package": False}
     ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
+    # No version from git tags, so no history to fetch.
+    for job in ("lint", "test"):
+        assert "fetch-depth" not in ci["jobs"][job]["steps"][0]["with"]
     init = (project_dir / "src/sample_project/__init__.py").read_text()
     assert "importlib.metadata" not in init
     # Nothing installs an application, so its CLI runs as a module - the
@@ -333,8 +343,9 @@ def test_tool_config_is_shared_between_project_types(rendered: Rendered) -> None
     for project_type in PROJECT_TYPES:
         project_dir = rendered(f"project_type={project_type}")
         tool = tomllib.loads((project_dir / "pyproject.toml").read_text())["tool"]
-        # A distributable package's build config, and the cache keys that
-        # keep its hatch-vcs version current under uv.
+        # A distributable package's build config, and how uv treats the
+        # project: cache keys that keep a package's hatch-vcs version
+        # current, `package = false` for the rest.
         tool.pop("hatch", None)
         tool.pop("uv", None)
         # Only an uninstalled (virtual) project needs src/ on pytest's path.

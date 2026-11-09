@@ -25,13 +25,13 @@ Parquet file as if it were one.
 """
 
 import logging
-import os
 from pathlib import Path
 from typing import Final
 
 import duckdb
 
 from {{ package_name }}.duckdb_db import connect
+from {{ package_name }}.environment import required_env
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -95,7 +95,7 @@ def revenue_by_country(
 def main() -> None:
     """Load the sample files into DUCKDB_PATH and write the report to DATA_PATH."""
     configure_logging()
-    report_path = Path(os.environ["DATA_PATH"]) / "revenue_by_country.parquet"
+    report_path = Path(required_env("DATA_PATH")) / "revenue_by_country.parquet"
 
     with connect() as connection:
         load(connection)

@@ -1,6 +1,6 @@
 # Chromium's seccomp profile - .devcontainer/chromium-seccomp.json in a
 # project that chooses Playwright, which its service image is started with to
-# run Chromium sandboxed (CHROMIUM_SANDBOX=1).
+# run Chromium sandboxed (its default; CHROMIUM_SANDBOX=0 turns it off).
 #
 # A seccomp profile lists the system calls a container may make. Docker's
 # default one refuses those that create user namespaces - and Chromium builds

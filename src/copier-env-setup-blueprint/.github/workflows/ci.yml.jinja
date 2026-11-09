@@ -44,7 +44,11 @@ jobs:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
+{%- if 'distributable' in features %}
+          # Tags too: uv sync installs the package, whose version hatch-vcs
+          # reads from them.
           fetch-depth: 0
+{%- endif %}
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true
@@ -147,7 +151,9 @@ jobs:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
-          fetch-depth: 0
+{%- if 'distributable' in features %}
+          fetch-depth: 0  # tags, for hatch-vcs - see the lint job
+{%- endif %}
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: true
@@ -200,6 +206,10 @@ jobs:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
+      # No layer cache (BuildKit's type=gha): a cached apt or playwright
+      # layer would keep this job testing yesterday's system packages while
+      # a fresh production build gets today's, and pull requests would write
+      # the cache the main branch builds from.
       - name: Build the service image
         run: |
           docker build --file .devcontainer/Dockerfile --target service \

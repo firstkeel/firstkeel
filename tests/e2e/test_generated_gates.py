@@ -52,6 +52,10 @@ def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
         if key
         not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH", "COVERAGE_FILE"}
     }
+    # A generated project runs Chromium sandboxed by default, which needs user
+    # namespaces: its devcontainer's seccomp profile allows them, this one's
+    # Docker default doesn't. Its own CI proves the sandbox; here, opt out.
+    env["CHROMIUM_SANDBOX"] = "0"
     for gate in gates:
         run = subprocess.run(
             gate, cwd=project_dir, env=env, capture_output=True, text=True, check=False
