@@ -141,9 +141,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # gh from GitHub's apt repository: Debian freezes its package per release
-# (2.46 in trixie) while gh talks to a moving API. The one unpinned tool in
-# this image (its vendor only supports the current release); Docker caches
-# this layer, so rebuild with `--no-cache-filter dev` to refresh it.
+# (2.46 in trixie) while gh talks to a moving API. Unpinned, as its vendor
+# only supports the current release; Docker caches this layer, so rebuild
+# with `--no-cache-filter dev` to refresh it.
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
        -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \

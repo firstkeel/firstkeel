@@ -13,9 +13,11 @@ PYTHONPATH=./copier-env-setup-blueprint copier copy --trust \
 
 ## For hands-on testing
 
-`scripts/user_hands_on_test_create_project` asks for a location (internal:
-`<name>_template_output` in the repo, external: `$DATA_PATH/<name>`) and a
-project name, then runs the `copier copy` below.
+`scripts/hands_on_test_create_project` asks for a location (internal:
+`.hands_on_test_template_output/<name>` in the repo, external:
+`$DATA_PATH/<name>`), an output dir name and a project type, then runs the
+`copier copy` below. The manual type asks every question; a preset passes
+`--data-file scripts/hands_on_presets/<preset>.yml` instead.
 
 Render into `$DATA_PATH/test`, then re-render it after changing the template:
 

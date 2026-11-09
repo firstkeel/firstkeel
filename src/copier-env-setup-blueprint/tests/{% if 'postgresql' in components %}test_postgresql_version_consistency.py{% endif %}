@@ -1,0 +1,29 @@
+"""
+Guards a promise made in .devcontainer/Dockerfile's comments.
+
+The devcontainer's psql comes from the PostgreSQL project's apt repository on
+the same major as the postgresql service's image: a psql older than the
+server warns on every start and can misread the newer catalogs.
+"""
+
+import re
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).parent.parent
+
+
+def test_psql_major_version_matches_the_service() -> None:
+    compose = (REPO_ROOT / ".devcontainer" / "docker-compose.yml").read_text()
+    server = re.search(r"^\s+image: postgres:(\d+)", compose, re.MULTILINE)
+    assert server is not None, "couldn't find the postgres image in docker-compose.yml"
+
+    dockerfile = (REPO_ROOT / ".devcontainer" / "Dockerfile").read_text()
+    client = re.search(r"\bpostgresql-client-(\d+)\b", dockerfile)
+    assert client is not None, (
+        "couldn't find postgresql-client-<major> in the Dockerfile"
+    )
+
+    assert client.group(1) == server.group(1), (
+        f"psql is on {client.group(1)}, the postgresql service on {server.group(1)}: "
+        "move postgresql-client-<major> in .devcontainer/Dockerfile to the image's major"
+    )

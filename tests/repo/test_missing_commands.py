@@ -380,3 +380,23 @@ def test_every_gate_ends_with_the_nudge(log: Path) -> None:
         "missing_commands: missed on 1+ days: lsof (1) - scripts/missing_commands for details.",
         "gate: all commands passed.",
     ]
+
+
+@pytest.mark.parametrize("threshold", ["1", "not-a-number"])
+def test_the_nudge_never_fails_a_gate(log: Path, threshold: str) -> None:
+    """A reminder, never a blocker - not even when the script itself fails."""
+    write_log(log, (DAY1, "not-found", "lsof", "claude"))
+    result = subprocess.run(
+        ["sh", "-c", ". scripts/lib.sh; summary", "scripts/gate"],
+        cwd=ROOT,
+        env={
+            **os.environ,
+            "MISSING_COMMANDS_LOG": str(log),
+            "MISSING_COMMANDS_THRESHOLD": threshold,
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.rstrip().endswith("gate: all commands passed.")

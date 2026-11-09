@@ -1,0 +1,34 @@
+# Answers for scripts/hands_on_test_create_project's "Web Crawler Type 1"
+# project type, passed to copier with --data-file. A question missing here is
+# asked interactively; tests/repo/test_hands_on_presets.py renders every
+# preset, so a renamed or removed question fails the suite.
+databases:
+  - duckdb
+  - postgresql
+dataframes:
+  - pandas
+  - polars
+  - pyarrow
+docker_image_lock: digest
+github_action_lock: sha
+harnesses:
+  - claude_code
+  - openai_codex
+include_examples: true
+license_type: mit
+notebooks:
+  - marimo
+package_name: crawler_test
+package_set: essential
+project_description: A web crawler service.
+project_name: Crawler Test
+project_type: crawler-service
+python_version: previous
+repo_name: crawler-test
+repository_visibility: public
+target_email: 116513903+ka-rb0@users.noreply.github.com
+target_name: ka-rb0
+version_constraint: minimum
+web_automation:
+  - crawlee
+  - playwright
