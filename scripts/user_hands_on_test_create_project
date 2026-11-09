@@ -1,9 +1,13 @@
 #!/bin/sh
 # Renders the copier-env-setup-blueprint template into a new project, for
-# hands-on testing. Asks for a location and a output dir name:
+# hands-on testing. Asks for a location, an output dir name and a project
+# type:
 #
 #   internal -> /workspace/.hands_on_test_template_output/<name> (gitignored, in the repo)
 #   external -> $DATA_PATH/<name> (the host-mounted data folder)
+#
+#   manual  -> copier asks every question interactively
+#   preset  -> copier takes the answers from scripts/hands_on_presets/<preset>.yml
 #
 # AGENTS: DO NOT RUN THIS SCRIPT. It is for the user only. The external
 # location is a bind mount of a folder on the host machine, so a project
@@ -51,6 +55,32 @@ while :; do
   esac
 done
 
+# A preset answers every question up front (copier --data-file); copier still
+# asks any question the preset leaves out.
+while :; do
+  echo "Project type"
+  echo "  1) Manual - Interactive CLI"
+  echo "  2) Web Crawler Type 1 - Predefined Answers"
+  ask "Project type [1/2]: "
+  case "$answer" in
+    1) preset="" && break ;;
+    2) preset=web_crawler_type_1 && break ;;
+    *) echo "Answer 1 (manual) or 2 (Web Crawler Type 1)." >&2 ;;
+  esac
+done
+
+if [ -n "$preset" ]; then
+  data_file="$PWD/scripts/hands_on_presets/$preset.yml"
+  if [ ! -f "$data_file" ]; then
+    echo "$script_name: preset answers $data_file not found - restore it" \
+      "from git or pick option 1 (manual)." >&2
+    exit 1
+  fi
+  set -- --data-file "$data_file"
+else
+  set --
+fi
+
 if [ "$location" = internal ]; then
   destination="$PWD/.hands_on_test_template_output/${name}"
 else
@@ -76,8 +106,9 @@ if [ -e "$destination" ]; then
 fi
 
 echo ""
-echo "+ copier copy --trust $template $destination"
+echo "+ copier copy --trust ${*:+$* }$template $destination"
 # --trust: the template's _jinja_extensions are an "unsafe" copier feature.
 # PYTHONPATH: those extensions are local modules, not installed packages.
-PYTHONPATH="$template" exec uv run copier copy --trust \
+# "$@": the preset's --data-file, or nothing for the manual type.
+PYTHONPATH="$template" exec uv run copier copy --trust "$@" \
   "$template" "$destination"
