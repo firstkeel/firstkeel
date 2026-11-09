@@ -131,6 +131,23 @@ other tools that write their config there then fail.
 
 **Revisit when:** Not expected to change.
 
+## Bytecode is compiled by the image's `uv sync` lines, not by an `ENV`
+
+**Decision:** The two `uv sync` lines in the Dockerfile pass `--compile-bytecode`.
+`UV_COMPILE_BYTECODE` is not set image-wide.
+
+**Why:** Neither the service image's unprivileged user nor the devcontainer
+(`PYTHONDONTWRITEBYTECODE`) writes `.pyc` files at runtime, so the image has to ship
+them. An image-wide `UV_COMPILE_BYTECODE=1` does that too, but it also reaches every
+`uv run`. `uv run` syncs the environment first, and with the variable set that sync
+recompiles every package, even when nothing changed. In the devcontainer, an unchanged
+`uv run true` took 0.18s instead of 0.01s, and `scripts/lint` and the hooks pay that on
+every check. One consequence: packages `dev` adds later with `uv add` get no bytecode
+until the next rebuild. Python then compiles them in memory on each import, which costs
+little in dev.
+
+**Revisit when:** uv stops recompiling an unchanged environment on sync.
+
 ## Missing commands are logged, to decide what the image installs
 
 **Decision:** `.devcontainer/missing-commands.bash` defines bash's
