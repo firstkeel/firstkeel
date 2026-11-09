@@ -1,4 +1,4 @@
-"""Run scripts/setup_git on a copy of a render - git init, identity, origin, hooks, initial commit, GitHub repository and push, never overwriting."""
+"""Run scripts/setup_git on a copy of a render - git init, identity, origin, hooks, initial commit, GitHub repository, push and dev branch, never overwriting."""
 
 import os
 import re
@@ -124,6 +124,16 @@ def github_repository(env: dict[str, str]) -> Path:
     return Path(env["FAKE_GITHUB"]) / REPOSITORY
 
 
+def current_branch(project: Path, env: dict[str, str]) -> str:
+    return run(["git", "symbolic-ref", "--short", "HEAD"], project, env)
+
+
+def upstream_of(project: Path, env: dict[str, str], branch: str) -> str:
+    return run(
+        ["git", "rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}"], project, env
+    )
+
+
 def test_initializes_main_with_the_answers(
     rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
@@ -131,7 +141,7 @@ def test_initializes_main_with_the_answers(
     # From another directory too: the script works from the project root.
     result = setup_git(project, git_env, cwd=tmp_path)
     assert result.returncode == 0, result.stderr
-    assert run(["git", "symbolic-ref", "--short", "HEAD"], project, git_env) == "main"
+    assert run(["git", "rev-parse", "--verify", "main"], project, git_env)
     assert local_config(project, git_env, "user.email") == EMAIL
     assert local_config(project, git_env, "user.name") == NAME
     assert local_config(project, git_env, "remote.origin.url") == ORIGIN
@@ -164,8 +174,13 @@ def test_commits_creates_a_private_repository_and_pushes(
     head = run(["git", "rev-parse", "HEAD"], project, git_env)
     remote = github_repository(git_env)
     assert run(["git", "rev-parse", "main"], remote, git_env) == head
-    upstream = ["git", "rev-parse", "--abbrev-ref", "@{upstream}"]
-    assert run(upstream, project, git_env) == "origin/main"
+    assert upstream_of(project, git_env, "main") == "origin/main"
+    # Then on dev, branched from main and pushed after it.
+    assert current_branch(project, git_env) == "dev"
+    assert run(["git", "rev-parse", "dev"], remote, git_env) == head
+    assert upstream_of(project, git_env, "dev") == "origin/dev"
+    # main went first: GitHub makes the first pushed branch the default one.
+    assert result.stdout.index("pushed main") < result.stdout.index("pushed dev")
 
 
 def test_a_second_run_changes_nothing(
@@ -181,6 +196,7 @@ def test_a_second_run_changes_nothing(
     assert "skipping 'git init'" in result.stdout
     assert "the repository has commits already" in result.stdout
     assert "not pushing" in result.stdout
+    assert current_branch(project, git_env) == "dev"
     assert (project / ".git/config").read_text() == config
     assert run(["git", "rev-parse", "HEAD"], project, git_env) == head
     assert [call.split("|")[1] for call in gh_calls(git_env)[calls:]] == [
@@ -200,7 +216,7 @@ def test_keeps_an_existing_repository_and_identity(
     run(["git", "config", "core.hooksPath", "my-hooks"], project, git_env)
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
-    assert run(["git", "symbolic-ref", "--short", "HEAD"], project, git_env) == "trunk"
+    assert current_branch(project, git_env) == "trunk"
     assert local_config(project, git_env, "user.email") == "local@example.com"
     # The global name wins: none is written into the repository.
     assert local_config(project, git_env, "user.name") == ""
@@ -211,6 +227,44 @@ def test_keeps_an_existing_repository_and_identity(
     assert "creating and pushing to GitHub left to you" in result.stdout
     assert gh_calls(git_env) == []
     assert not (Path(git_env["FAKE_GITHUB"]) / "someone-else").exists()
+
+
+def test_keeps_an_existing_dev_branch_and_stays_on_main(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    run(["git", "init", "--quiet", "--initial-branch=main"], project, git_env)
+    run(["git", "config", "user.email", EMAIL], project, git_env)
+    run(["git", "config", "user.name", NAME], project, git_env)
+    run(["git", "add", "--all"], project, git_env)
+    run(["git", "commit", "--quiet", "--no-verify", "-m", "first"], project, git_env)
+    run(["git", "branch", "dev"], project, git_env)
+    (project / "on-main.txt").write_text("later\n")
+    run(["git", "add", "on-main.txt"], project, git_env)
+    run(["git", "commit", "--quiet", "--no-verify", "-m", "second"], project, git_env)
+    dev = run(["git", "rev-parse", "dev"], project, git_env)
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    assert "keeping the dev branch - it exists already" in result.stdout
+    assert current_branch(project, git_env) == "main"
+    # Not moved to main's tip, but pushed and tracked like main.
+    assert run(["git", "rev-parse", "dev"], project, git_env) == dev
+    assert run(["git", "rev-parse", "dev"], github_repository(git_env), git_env) == dev
+    assert upstream_of(project, git_env, "dev") == "origin/dev"
+
+
+def test_another_branch_gets_no_dev_branch(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    run(["git", "init", "--quiet", "--initial-branch=trunk"], project, git_env)
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    assert current_branch(project, git_env) == "trunk"
+    assert upstream_of(project, git_env, "trunk") == "origin/trunk"
+    assert run(["git", "branch", "--list", "dev"], project, git_env) == ""
+    branches = ["git", "branch", "--format=%(refname:short)"]
+    assert run(branches, github_repository(git_env), git_env) == "trunk"
 
 
 def test_a_global_hooks_path_does_not_switch_the_hooks_off(

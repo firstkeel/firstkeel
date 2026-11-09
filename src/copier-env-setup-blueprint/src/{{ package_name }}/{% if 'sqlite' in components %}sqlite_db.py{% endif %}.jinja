@@ -12,10 +12,10 @@ database version and see the connection work.
 """
 
 import logging
-import os
 import sqlite3
 from contextlib import closing
 
+from {{ package_name }}.environment import required_env
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,7 @@ def connect() -> sqlite3.Connection:
     Returns:
         sqlite3.Connection: The connection - close it when done.
     """
-    return sqlite3.connect(os.environ["SQLITE_PATH"])
+    return sqlite3.connect(required_env("SQLITE_PATH"))
 
 
 def database_version() -> str:

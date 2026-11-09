@@ -7,11 +7,13 @@ job onto its runner - `uv run playwright install --only-shell chromium`
 fetches it anywhere else.
 
 Chromium's sandbox keeps a page that exploits a browser bug away from
-everything else. It is opt-in: CHROMIUM_SANDBOX=1 turns it on, and needs a
-non-root user and the container started with the seccomp profile in
-.devcontainer/chromium-seccomp.json - the devcontainer has all three (see the
-README). Without it, each launch logs a warning, so a production crawl never
-runs unsandboxed unnoticed.
+everything else. It is on unless CHROMIUM_SANDBOX=0, and needs a non-root
+user and the container started with the seccomp profile in
+.devcontainer/chromium-seccomp.json - the devcontainer and the production
+image's user have both (see the README). A host that can't run it fails the
+launch, naming what is missing; CHROMIUM_SANDBOX=0 runs without it, logging a
+warning on each launch, so a production crawl never runs unsandboxed
+unnoticed.
 
 Run it - `uv run python -m {{ package_name }}.browser https://example.com` - to
 log the page's title and see the browser work.
@@ -28,6 +30,7 @@ from typing import Final
 from playwright.async_api import Browser, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
+from {{ package_name }}.environment import EnvironmentVariableError
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -40,35 +43,41 @@ _SANDBOX_FAILED: Final = "Chromium sandboxing failed"
 
 
 class SandboxUnavailableError(RuntimeError):
-    """CHROMIUM_SANDBOX=1 asked for the sandbox, and Chromium couldn't start it."""
+    """The sandbox is on, and Chromium can't start it here."""
 
 
 def sandbox_requested() -> bool:
     """
-    Decide whether to launch Chromium with its sandbox - CHROMIUM_SANDBOX=1.
+    Decide whether Chromium gets its sandbox - yes, unless CHROMIUM_SANDBOX=0.
 
-    Logs a warning when the answer is no for a user that could have one -
-    anyone but root, which can never run it.
+    Logs a warning when the answer is no. Unset or empty means yes.
 
     Returns:
-        bool: Whether CHROMIUM_SANDBOX is "1".
+        bool: Whether CHROMIUM_SANDBOX is anything but "0".
+
+    Raises:
+        EnvironmentVariableError: If CHROMIUM_SANDBOX is neither 1 nor 0 - a
+            typo must not decide whether the sandbox runs.
     """
-    if os.environ.get(SANDBOX_VARIABLE) == "1":
+    value = os.environ.get(SANDBOX_VARIABLE) or "1"
+    if value == "1":
         return True
-    if os.geteuid() != 0:
+    if value == "0":
         logger.warning(
-            "Chromium runs without its sandbox - set %s=1 and start the "
-            "container with .devcontainer/chromium-seccomp.json (README: "
+            "Chromium runs without its sandbox - %s=0 turned it off (README: "
             "Running Chromium sandboxed)",
             SANDBOX_VARIABLE,
         )
-    return False
+        return False
+    raise EnvironmentVariableError(
+        f"{SANDBOX_VARIABLE} must be 1 (sandboxed, the default) or 0, not {value!r}."
+    )
 
 
 @asynccontextmanager
 async def open_browser() -> AsyncIterator[Browser]:
     """
-    Launch a headless Chromium - with its sandbox if CHROMIUM_SANDBOX=1.
+    Launch a headless Chromium - with its sandbox, unless CHROMIUM_SANDBOX=0.
 
     Yields:
         Browser: The browser, closed when the `async with` block ends. Give
@@ -76,10 +85,18 @@ async def open_browser() -> AsyncIterator[Browser]:
             nothing - no cookies, no cache - and cost far less than a browser.
 
     Raises:
-        SandboxUnavailableError: If the sandbox was asked for but couldn't
-            start - the message names what the host is missing.
+        SandboxUnavailableError: If the sandbox is on but can't start - the
+            message names what the host is missing.
     """
     sandbox = sandbox_requested()
+    if sandbox and os.geteuid() == 0:
+        # Chromium refuses its sandbox to root, with an error that only
+        # suggests --no-sandbox.
+        raise SandboxUnavailableError(
+            "Chromium's sandbox can't run as root. Run as a non-root user - "
+            "the production image's USER is one - or set "
+            f"{SANDBOX_VARIABLE}=0 to run without it."
+        )
     async with async_playwright() as playwright:
         try:
             browser = await playwright.chromium.launch(chromium_sandbox=sandbox)
@@ -90,8 +107,8 @@ async def open_browser() -> AsyncIterator[Browser]:
                     "user, the container started with --security-opt "
                     "seccomp=.devcontainer/chromium-seccomp.json, and on "
                     "Ubuntu 23.10+ hosts `sysctl -w "
-                    "kernel.apparmor_restrict_unprivileged_userns=0`. Unset "
-                    f"{SANDBOX_VARIABLE} to run without it."
+                    "kernel.apparmor_restrict_unprivileged_userns=0`. Set "
+                    f"{SANDBOX_VARIABLE}=0 to run without it."
                 ) from error
             raise
         try:

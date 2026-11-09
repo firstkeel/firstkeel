@@ -16,10 +16,10 @@ database version and see the connection work.
 """
 
 import logging
-import os
 
 import duckdb
 
+from {{ package_name }}.environment import required_env
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ def connect() -> duckdb.DuckDBPyConnection:
         duckdb.DuckDBPyConnection: The connection - use it in a `with` block,
             which closes it.
     """
-    return duckdb.connect(os.environ["DUCKDB_PATH"])
+    return duckdb.connect(required_env("DUCKDB_PATH"))
 
 
 def database_version() -> str:

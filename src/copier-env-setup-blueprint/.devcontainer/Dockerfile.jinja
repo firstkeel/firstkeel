@@ -71,14 +71,16 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # different filesystem from the image and can't be hard-linked into it.
 # Bytecode is compiled at install time: neither the service's unprivileged
 # user nor the devcontainer (PYTHONDONTWRITEBYTECODE) writes it at runtime, so
-# every start would otherwise recompile the imported packages.
+# every start would otherwise recompile the imported packages. A flag on each
+# `uv sync` line, not UV_COMPILE_BYTECODE in the ENV: the variable would make
+# every `uv run` in the devcontainer recompile the whole environment.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local \
-    UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --inexact --no-default-groups --no-install-project
+    uv sync --locked --inexact --no-default-groups --no-install-project \
+    --compile-bytecode
 {% if runtime_steps %}
 # What the dev and service stages below both need at runtime.
 FROM base AS runtime
@@ -203,7 +205,7 @@ ENV PATH="/opt/agent-tools/node_modules/.bin:${PATH}"
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --inexact --no-install-project
+    uv sync --locked --inexact --no-install-project --compile-bytecode
 {%- set user = dev_user.name %}
 
 # The devcontainer's user: {{ user }}, never root - the README's Development section

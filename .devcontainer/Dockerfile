@@ -34,14 +34,16 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # different filesystem from the image and can't be hard-linked into it.
 # Bytecode is compiled at install time: neither the service's unprivileged
 # user nor the devcontainer (PYTHONDONTWRITEBYTECODE) writes it at runtime, so
-# every start would otherwise recompile the imported packages.
+# every start would otherwise recompile the imported packages. A flag on each
+# `uv sync` line, not UV_COMPILE_BYTECODE in the ENV: the variable would make
+# every `uv run` in the devcontainer recompile the whole environment.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local \
-    UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --inexact --no-default-groups --no-install-project
+    uv sync --locked --inexact --no-default-groups --no-install-project \
+    --compile-bytecode
 
 FROM base AS dev
 
@@ -104,7 +106,7 @@ ENV DISABLE_AUTOUPDATER=1
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --inexact --no-install-project
+    uv sync --locked --inexact --no-install-project --compile-bytecode
 
 # The system libraries Chromium's headless shell links, so the online tests
 # can run a generated project's browser tests. The shell itself is the build

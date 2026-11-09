@@ -1,12 +1,12 @@
 #!/bin/sh
 # One-off start for the project's git repository, with the answers copier
 # was given: init, identity, origin, the git hooks, the initial commit, the
-# private GitHub repository and the first push. Git-ignored, so it never
-# lands in a commit - delete it once it has run. Never overwrites anything:
-# it refuses to `git init` an existing repository, leaves a user.email,
-# user.name, origin, hooks path, history, GitHub repository or upstream that
-# exists already alone, and never force-pushes. Safe to rerun after fixing
-# whatever stopped it.
+# private GitHub repository, the first push and the switch to a dev branch.
+# Git-ignored, so it never lands in a commit - delete it once it has run.
+# Never overwrites anything: it refuses to `git init` an existing
+# repository, leaves a user.email, user.name, origin, hooks path, history,
+# GitHub repository, dev branch or upstream that exists already alone, and
+# never force-pushes. Safe to rerun after fixing whatever stopped it.
 set -eu
 cd "$(dirname -- "$0")/.."
 script_name="$(basename -- "$0")"
@@ -134,6 +134,18 @@ create_repository() {
   echo "$script_name: created the private GitHub repository $repository."
 }
 
+# Pushes a branch and tracks it, unless it tracks something already.
+publish() {
+  if upstream="$(git rev-parse --abbrev-ref --symbolic-full-name \
+    "$1@{upstream}" 2>/dev/null)"; then
+    echo "$script_name: keeping $1's upstream $upstream - not pushing."
+  else
+    # Never --force: a GitHub branch with other history rejects the push.
+    git push --quiet --no-verify --set-upstream origin "$1"
+    echo "$script_name: pushed $1 to origin and tracking it."
+  fi
+}
+
 # GitHub only for the origin these answers name: an origin that was already
 # set is somebody's deliberate choice, not this script's to publish to.
 if [ "$(git config --get remote.origin.url)" != "$origin" ]; then
@@ -145,13 +157,20 @@ else
     echo "$script_name: HEAD is detached - check out a branch and rerun." >&2
     exit 1
   fi
-  if upstream="$(git rev-parse --abbrev-ref --symbolic-full-name \
-    '@{upstream}' 2>/dev/null)"; then
-    echo "$script_name: keeping $branch's upstream $upstream - not pushing."
-  else
-    # Never --force: a GitHub branch with other history rejects the push.
-    git push --quiet --no-verify --set-upstream origin "$branch"
-    echo "$script_name: pushed $branch to origin and tracking it."
+  publish "$branch"
+  # Work happens on dev, main only takes what is merged into it - so once
+  # main is on GitHub (and its default branch, being the first one pushed),
+  # dev starts from it and is checked out. Only from main: another branch
+  # is somebody's deliberate choice. A dev that exists already is kept, and
+  # not switched to - a rerun from main is on main on purpose.
+  if [ "$branch" = main ]; then
+    if git show-ref --verify --quiet refs/heads/dev; then
+      echo "$script_name: keeping the dev branch - it exists already."
+    else
+      git switch --quiet --create dev
+      echo "$script_name: created the dev branch from main and switched to it."
+    fi
+    publish dev
   fi
 fi
 

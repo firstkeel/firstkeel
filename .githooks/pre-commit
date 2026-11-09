@@ -17,7 +17,7 @@ require_hadolint
 
 # `staged <pathspec> <cmd...>` runs cmd with the staged (added, copied,
 # modified or renamed) files matching pathspec appended, or not at all if
-# none match. NUL-separated, as template paths contain spaces. The ./ prefix
+# none match. NUL-separated, as paths may contain spaces. The ./ prefix
 # keeps a path that starts with a dash from reading as an option.
 staged() {
   pathspec="$1"

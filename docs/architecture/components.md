@@ -94,3 +94,23 @@ functions. Everything else in a notebook is ordinary Python worth linting. Noteb
 import the package and never the reverse, so production needs no editor.
 
 **Revisit when:** When more lint rules clash with notebook formats.
+
+## Modules read the environment through `environment.py`, not pydantic-settings
+
+**Decision:** A component's module reads its variables with `required_env()` or
+`required_env_int()` from the generated `environment.py`. These fail with the
+variable's name and where it is set, and treat an empty value as unset. We turned down
+pydantic-settings and one `Settings` object for the whole project.
+
+**Why:** A bare `os.environ["X"]` fails with `KeyError: 'X'`, and `int()` of a typo
+fails without naming the variable. The one object would need a new extension point that
+every component fills. It would also couple the components: a missing `NEO4J_PASSWORD`
+would break `duckdb_db.connect()`. PostgreSQL's driver reads its `PG*` variables itself,
+so the object could never hold them all. `LOG_*` fall back to a default on a bad value by
+design, which a validating object would turn into a crash. pydantic-settings' own
+missing-field error names the variable, but not the fix. An empty value counts as unset
+because `duckdb.connect("")` silently opens an in-memory database.
+
+**Revisit when:** A project needs typed configuration beyond a few strings and ports per
+module, such as nested or validated values. Then pydantic-settings, per module, is the
+modern choice.

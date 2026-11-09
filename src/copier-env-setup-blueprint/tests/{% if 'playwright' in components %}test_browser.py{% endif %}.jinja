@@ -2,9 +2,9 @@
 Tests for {{ package_name }}.browser - with a real headless Chromium.
 
 No network: the pages are data: URLs, or answered by Playwright's request
-routing before a request leaves the browser. Chromium launches the way the
-environment says: sandboxed in the devcontainer, which sets CHROMIUM_SANDBOX=1,
-so a devcontainer whose sandbox can't start fails here; without it in CI.
+routing before a request leaves the browser. Chromium launches sandboxed, as
+in production, so a devcontainer or CI runner whose sandbox can't start fails
+here.
 """
 
 import asyncio
@@ -23,6 +23,7 @@ from {{ package_name }}.browser import (
     page_title,
     sandbox_requested,
 )
+from {{ package_name }}.environment import EnvironmentVariableError
 
 PAGE = "data:text/html,<title>Hello from Chromium</title>"
 
@@ -54,32 +55,50 @@ def test_main_logs_the_title(capsys: pytest.CaptureFixture[str]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("value", "uid", "requested", "warned"),
-    [
-        ("1", 1000, True, False),
-        (None, 0, False, False),  # root: can never have it, so no warning
-        (None, 1000, False, True),  # an unprivileged user without it
-        ("0", 1000, False, True),
-    ],
+    ("value", "requested"),
+    [(None, True), ("", True), ("1", True), ("0", False)],
 )
-def test_the_sandbox_is_opt_in(
+def test_the_sandbox_is_opt_out(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     value: str | None,
-    uid: int,
     requested: bool,
-    warned: bool,
 ) -> None:
     if value is None:
         monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
     else:
         monkeypatch.setenv(SANDBOX_VARIABLE, value)
-    monkeypatch.setattr("os.geteuid", lambda: uid)
 
     with caplog.at_level(logging.WARNING):
         assert sandbox_requested() is requested
 
-    assert ("without its sandbox" in caplog.text) is warned
+    # Never unsandboxed without a word.
+    assert ("without its sandbox" in caplog.text) is not requested
+
+
+@pytest.mark.parametrize("value", ["true", "yes", "off"])
+def test_any_other_value_fails(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv(SANDBOX_VARIABLE, value)
+
+    with pytest.raises(EnvironmentVariableError, match=r"must be 1 .* or 0"):
+        sandbox_requested()
+
+
+def test_root_is_told_to_drop_root_or_the_sandbox(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+
+    with pytest.raises(SandboxUnavailableError, match=f"{SANDBOX_VARIABLE}=0"):
+        asyncio.run(page_title(PAGE))
+
+
+def test_root_can_run_without_the_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(SANDBOX_VARIABLE, "0")
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+
+    assert asyncio.run(page_title(PAGE)) == "Hello from Chromium"
 
 
 def failing_launch(message: str) -> Any:
@@ -94,14 +113,16 @@ def test_a_sandbox_that_cannot_start_names_the_fix(
 ) -> None:
     # Chromium's own failure, as Playwright reports it: what a host without
     # the seccomp profile, or with Ubuntu's AppArmor restriction, ends in.
-    monkeypatch.setenv(SANDBOX_VARIABLE, "1")
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
     monkeypatch.setattr(
         BrowserType,
         "launch",
         failing_launch("Browser logs:\nChromium sandboxing failed!\n"),
     )
 
-    with pytest.raises(SandboxUnavailableError, match=r"chromium-seccomp\.json"):
+    with pytest.raises(
+        SandboxUnavailableError, match=rf"chromium-seccomp\.json.*{SANDBOX_VARIABLE}=0"
+    ):
         asyncio.run(page_title(PAGE))
 
 

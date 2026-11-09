@@ -1,0 +1,49 @@
+"""Tests for {{ package_name }}.environment."""
+
+import pytest
+
+from {{ package_name }}.environment import (
+    EnvironmentVariableError,
+    required_env,
+    required_env_int,
+)
+
+NAME = "{{ package_name | upper }}_TEST_VARIABLE"
+
+
+def test_reads_a_set_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(NAME, "value")
+
+    assert required_env(NAME) == "value"
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_an_unset_or_empty_variable_names_where_it_comes_from(
+    monkeypatch: pytest.MonkeyPatch, value: str | None
+) -> None:
+    if value is None:
+        monkeypatch.delenv(NAME, raising=False)
+    else:
+        monkeypatch.setenv(NAME, value)
+
+    with pytest.raises(
+        EnvironmentVariableError, match=rf"^{NAME} is not set\..*docker-compose\.yml"
+    ):
+        required_env(NAME)
+
+
+def test_reads_a_whole_number(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(NAME, "6379")
+
+    assert required_env_int(NAME) == 6379
+
+
+def test_a_malformed_number_names_the_variable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(NAME, "63 79")
+
+    with pytest.raises(
+        EnvironmentVariableError, match=rf"^{NAME} must be a whole number, not '63 79'"
+    ):
+        required_env_int(NAME)
