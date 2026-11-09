@@ -14,6 +14,10 @@ You are in a dev container - do as you please. Just make sure that anything
 you change without permission stays inside the container. The container is
 ephemeral, so any changes outside `/workspace` may be lost on a rebuild!
 
+Never run `scripts/user_hands_on_test_create_project` - it is for the user
+only. Its external option writes into `$DATA_PATH`, a folder mounted from the
+host, so the result escapes the container.
+
 ## Executable files (WSL)
 
 The repo may live on a WSL/Windows checkout where git has

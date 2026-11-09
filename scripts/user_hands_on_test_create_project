@@ -1,0 +1,83 @@
+#!/bin/sh
+# Renders the copier-env-setup-blueprint template into a new project, for
+# hands-on testing. Asks for a location and a project name:
+#
+#   internal -> /workspace/shared_folder/data/<name>_template_output (gitignored, in the repo)
+#   external -> $DATA_PATH/<name> (the host-mounted data folder)
+#
+# AGENTS: DO NOT RUN THIS SCRIPT. It is for the user only. The external
+# location is a bind mount of a folder on the host machine, so a project
+# rendered there escapes this container - it survives a rebuild and can
+# overwrite or clutter the user's own files. Run copier directly into a
+# scratch directory instead (see src/commands.md).
+. "$(dirname -- "$0")/lib.sh"
+
+template="$PWD/src/copier-env-setup-blueprint"
+
+# `read` returns non-zero on EOF (stdin closed or not a terminal): stop
+# instead of looping forever on an empty answer.
+ask() {
+  printf '%s' "$1"
+  if ! IFS= read -r answer; then
+    echo "" >&2
+    echo "$script_name: no input - run this from an interactive terminal." >&2
+    exit 1
+  fi
+}
+
+while :; do
+  echo "Where should the project go?"
+  echo "  1) internal - $PWD/<name>_template_output"
+  echo "  2) external - \$DATA_PATH/<name> (on the host machine)"
+  ask "Location [1/2]: "
+  case "$answer" in
+    1 | internal) location=internal && break ;;
+    2 | external) location=external && break ;;
+    *) echo "Answer 1 (internal) or 2 (external)." >&2 ;;
+  esac
+done
+
+# The name becomes a single path component: no slashes or `..` that could
+# point copier outside the intended folder, and no leading `-` or `.` that
+# would read as an option or a hidden directory.
+while :; do
+  ask "Project name: "
+  case "$answer" in
+    "" | [.-]* | *[!A-Za-z0-9._-]*)
+      echo "Use letters, digits, '.', '_' and '-', not starting" \
+        "with '.' or '-'." >&2
+      ;;
+    *) name="$answer" && break ;;
+  esac
+done
+
+if [ "$location" = internal ]; then
+  destination="$PWD/shared_folder/data/${name}_template_output"
+else
+  if [ -z "${DATA_PATH:-}" ]; then
+    echo "$script_name: DATA_PATH is not set - set DATA_PATH_DOCKER in" \
+      ".devcontainer/.env (see .env.example) and rebuild the container." >&2
+    exit 1
+  fi
+  if [ ! -d "$DATA_PATH" ]; then
+    echo "$script_name: DATA_PATH ($DATA_PATH) is not a directory - check" \
+      "DATA_PATH_HOST in .devcontainer/.env and rebuild the container." >&2
+    exit 1
+  fi
+  destination="$DATA_PATH/$name"
+fi
+
+# copier copy into an existing project updates it in place; this script only
+# creates new ones.
+if [ -e "$destination" ]; then
+  echo "$script_name: $destination already exists - pick another name," \
+    "delete it, or re-render it with 'copier recopy' (src/commands.md)." >&2
+  exit 1
+fi
+
+echo ""
+echo "+ copier copy --trust $template $destination"
+# --trust: the template's _jinja_extensions are an "unsafe" copier feature.
+# PYTHONPATH: those extensions are local modules, not installed packages.
+PYTHONPATH="$template" exec uv run copier copy --trust \
+  "$template" "$destination"
