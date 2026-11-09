@@ -3,8 +3,9 @@
 ## Safety check - read this first
 
 Before doing anything else, verify that you are inside the project's dev
-container: the repo is mounted at `/workspace` and `/.dockerenv` exists.
-If either check fails, you are running directly on the host machine - stop
+container: the repo is mounted at `/workspace`, `/.dockerenv` exists, and
+`whoami` prints `dev` (the container's main user).
+If any check fails, you are running directly on the host machine - stop
 immediately, do not read or modify anything, and tell the user to reopen
 the project in the dev container.
 
