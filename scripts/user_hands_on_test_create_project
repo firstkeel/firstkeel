@@ -1,8 +1,8 @@
 #!/bin/sh
 # Renders the copier-env-setup-blueprint template into a new project, for
-# hands-on testing. Asks for a location and a project name:
+# hands-on testing. Asks for a location and a output dir name:
 #
-#   internal -> /workspace/shared_folder/data/<name>_template_output (gitignored, in the repo)
+#   internal -> /workspace/.hands_on_test_template_output/<name> (gitignored, in the repo)
 #   external -> $DATA_PATH/<name> (the host-mounted data folder)
 #
 # AGENTS: DO NOT RUN THIS SCRIPT. It is for the user only. The external
@@ -27,7 +27,7 @@ ask() {
 
 while :; do
   echo "Where should the project go?"
-  echo "  1) internal - $PWD/<name>_template_output"
+  echo "  1) internal - $PWD/.hands_on_test_template_output/<name>"
   echo "  2) external - \$DATA_PATH/<name> (on the host machine)"
   ask "Location [1/2]: "
   case "$answer" in
@@ -41,7 +41,7 @@ done
 # point copier outside the intended folder, and no leading `-` or `.` that
 # would read as an option or a hidden directory.
 while :; do
-  ask "Project name: "
+  ask "Output dir name: "
   case "$answer" in
     "" | [.-]* | *[!A-Za-z0-9._-]*)
       echo "Use letters, digits, '.', '_' and '-', not starting" \
@@ -52,7 +52,7 @@ while :; do
 done
 
 if [ "$location" = internal ]; then
-  destination="$PWD/shared_folder/data/${name}_template_output"
+  destination="$PWD/.hands_on_test_template_output/${name}"
 else
   if [ -z "${DATA_PATH:-}" ]; then
     echo "$script_name: DATA_PATH is not set - set DATA_PATH_DOCKER in" \
