@@ -1,5 +1,3 @@
-{#- PostgreSQL - the postgresql service. Which macro renders what, and
-    where: blueprint_kit/components/model.py. -#}
 {%- set server = component("postgresql").service %}
 
 {%- macro workspace_env(host, credential) -%}
@@ -38,12 +36,9 @@ POSTGRES_DB="{{ package_name }}"
 
 {%- macro dev_steps() -%}
 {%- set major = docker_image_major("postgresql") %}
-# psql, on the postgresql service's major, from the PostgreSQL project's apt
-# repository: Debian's postgresql-client is its release's major (17 in
-# trixie), and a psql older than the server warns on every start and can
-# misread the newer catalogs. The major moves with the service's image
-# (tests/test_postgresql_version_consistency.py); the minor floats, like gh's -
-# rebuild with `--no-cache-filter dev` to refresh it.
+# psql from PostgreSQL's repo: Debian's is older than the server, which warns
+# and can misread newer catalogs. Keep the major in step with the image; the
+# minor floats - rebuild with `--no-cache-filter dev` to refresh it.
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
        -o /etc/apt/keyrings/postgresql.asc \

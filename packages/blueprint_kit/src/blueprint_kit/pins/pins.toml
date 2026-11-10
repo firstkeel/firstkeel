@@ -1,69 +1,36 @@
-# Everything a generated project pins, and where each pin stands: the one
-# snapshot copier renders package versions, image tags and digests, and
-# action tags and commit SHAs from. Copier never looks anything up. Two
-# things move the pins, the same way - either will do:
-#   scripts/update_cached_versions  by hand (refresh.py): review the diff,
-#                                   commit it.
-#   Renovate                        a weekly PR (/renovate.json), once the
-#                                   repository has Renovate installed.
-#
-# One table per registry, named as Renovate names its datasources:
-#   [docker.<key>]            a Docker image - the Dockerfile,
-#                             docker-compose.yml and CI's service containers
-#   [github-tags.<key>]       a GitHub Action - the workflows' `uses:` lines
-#   [pypi] <key> = { ... }    a Python package - pyproject.toml
-#   [npm] <key> = { ... }     an npm package - package.json
-# The key is what templates and ../dependencies/package_sets.toml name a pin
-# by, so two keys may pin the same package - two lines of Python, say.
+# The snapshot copier renders every version, tag and digest from; copier never
+# looks anything up. Moved by scripts/update_cached_versions or Renovate, which
+# write only `version` and `digest`. Tables are named as Renovate names its
+# datasources. The key is what templates and package_sets.toml use, so two keys
+# may pin the same package.
 #
 # A pin:
-#   package   - what the registry looks up: `postgres`, `ghcr.io/owner/image`,
-#               `owner/repo`, `pydantic`. Optional: defaults to the key.
-#   track     - how a refresh moves the version:
-#                 a pattern  to the newest version that matches it whole,
-#                            comparing the numbers in them. Stick to what
-#                            RE2 - Renovate's engine - knows: no lookarounds,
-#                            no backreferences.
-#                 false      never: the version moves by hand, together with
-#                            whatever depends on it. The digest still moves.
-#               Required for docker and github-tags. Left out for pypi and
-#               npm: the newest stable release (PyPI's own pick, npm's
-#               `latest` dist-tag).
-#   floating  - docker and github-tags: the ref `docker_image_lock: latest`
-#               and `github_action_lock: major` render instead of the version,
-#               `{major}` standing for its first number. `false` when there is
-#               none: those answers render the version. Required for docker;
-#               github-tags defaults to `v{major}`, the major tag most actions
-#               move with every release.
-#   version   - where the pin stands: the tag, or the package's version.
-#   digest    - docker: the image index digest, which `docker pull name:tag`
-#               resolves to. github-tags: the commit the tag points at.
-#   The script `update_cached_versions` and Renovate write `version` and `digest`;
-#   everything else is yours.
+#   package   - what the registry looks up. Defaults to the key.
+#   track     - a pattern: the newest version matching it whole (RE2 syntax:
+#               no lookarounds or backreferences). `false`: moves only by hand;
+#               the digest still moves. Required for docker and github-tags;
+#               pypi/npm default to the newest stable release.
+#   floating  - what `docker_image_lock: latest` / `github_action_lock: major`
+#               render, `{major}` being the version's first number. `false`:
+#               render the version. Required for docker; github-tags defaults
+#               to `v{major}`.
+#   version   - the tag or package version.
+#   digest    - docker: image index digest. github-tags: the tag's commit.
 #
-# Both edit this file as text, so keep the layout below:
-#   docker, github-tags  a [table], one `key = value` per line, in the order
-#                        package, track, floating, version, digest - comment
-#                        lines between them are fine.
-#   pypi, npm            one `key = { package, track, version }` line each,
-#                        in that order, under [pypi] / [npm].
-#   `track` patterns in 'single quotes', so they need no escaping.
-# The refresh refuses to write anything but exactly the pins it means to, and
+# Renovate and the refresh edit this as text, so keep the layout:
+#   docker, github-tags  one `key = value` per line, in the order package,
+#                        track, floating, version, digest.
+#   pypi, npm            one `key = { package, track, version }` line each.
+#   `track` patterns in 'single quotes'.
 # tests/repo/test_renovate.py fails on a pin Renovate's regexes would miss.
 #
-# Adding a pin: a package - name it in package_sets.toml, then run
-# scripts/update_cached_versions, which adds it under [pypi] / [npm] (and drops
-# the ones no set names any more). An image or action - add its table below
-# without version and digest, then run the script. Moving a held
-# (`track = false`) pin by hand: change its version and delete its digest -
-# the old version's - then run the script. The tests fail until every pin has
-# a version that fits, and a digest where its registry has them.
-
-# --- docker -------------------------------------------------------------------
+# Adding a pin: a package - name it in package_sets.toml and run the script.
+# An image or action - add its table without version and digest, then run the
+# script. Moving a held pin: change its version, delete its digest, run the
+# script.
 
 [docker.uv]
 package = "ghcr.io/astral-sh/uv"
-# Releases only: no pre-releases, no `0.13.1-python3.14-trixie` variants.
 track = '\d+\.\d+\.\d+'
 floating = "latest"
 version = "0.13.7"
@@ -71,16 +38,12 @@ digest = "sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb49
 
 [docker.node]
 package = "node"
-# package.json.jinja renders engines.node from this tag's major
-# (docker_image_major() in catalog.py).
+# package.json.jinja renders engines.node from this tag's major.
 track = false
 floating = "slim"
 version = "26-slim"
 digest = "sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072"
 
-# hadolint, the Dockerfile linter in scripts/lint - the Dockerfile copies the
-# binary out of it, like uv's, and CI does the same with the image it names.
-# Releases only: no `-debian` / `-alpine` variants.
 [docker.hadolint]
 package = "hadolint/hadolint"
 track = 'v\d+\.\d+\.\d+'
@@ -88,10 +51,6 @@ floating = "latest"
 version = "v2.15.1"
 digest = "sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d"
 
-# The DuckDB shell for the `duckdb` component - the Dockerfile
-# copies the CLI out of it, like uv's. Not a service: DuckDB is a file on the
-# workspace service, opened in-process. Releases only - the floating `latest`
-# has no number to compare.
 [docker.duckdb]
 package = "duckdb/duckdb"
 track = '\d+\.\d+\.\d+'
@@ -99,11 +58,8 @@ floating = "latest"
 version = "2.0.0"
 digest = "sha256:453caf4f1c445ee8363acaa6cd383751396d2eae0d02f362ada64d87267a4221"
 
-# One image per `python_version` answer, keyed python-<answer>: the line must
-# match that answer's in ../python/versions.toml, which requires-python is
-# rendered from - so it moves by hand. `slim` is always the newest line, so
-# only `latest` floats on it - an older line floats on its own tag, which
-# follows its patch releases.
+# One per `python_version` answer: must match ../python/versions.toml, so it
+# moves by hand. Only the newest line can float on `slim`.
 [docker.python-latest]
 package = "python"
 track = false
@@ -118,20 +74,10 @@ floating = false
 version = "3.14-slim"
 digest = "sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f"
 
-# The services .devcontainer/docker-compose.yml runs, one per component with
-# a service, keyed after it - the official images. Each data
-# volume belongs to its major: a new major has to upgrade the data first
-# (pg_upgrade, MongoDB's feature compatibility version), so the major is fixed
-# in the track and only moves by hand. Within it, the newest release is
-# tracked - new minors included - and the floating tag follows the major's
-# releases too. Qdrant only migrates data from the previous minor: a bump that
-# skips one needs the minor in between started on the data first. Neo4j's
-# calendar versions have no major - the year stands in for one: any release
-# upgrades the data of an earlier one in its series (2025-2026), but a later
-# series may need a checkpoint release first, the way 5.26 LTS was for 2025.
-# Redis loads the data files of any earlier release, but an older one can't
-# load a newer one's - and a major may change defaults - so its major moves by
-# hand too.
+# Services: the major is fixed in the track because a new major must upgrade
+# the data volume first (pg_upgrade, MongoDB's FCV). Qdrant only migrates from
+# the previous minor, so don't skip one. Neo4j's year stands in for the major;
+# a new series may need a checkpoint release first. Redis can't downgrade data.
 [docker.postgresql]
 package = "postgres"
 track = '18\.\d+-trixie'
@@ -167,15 +113,10 @@ floating = "{major}-trixie"
 version = "8.10.3-trixie"
 digest = "sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53"
 
-# --- github-tags --------------------------------------------------------------
-
-# A workflow may use an action from a subdirectory of its repository
-# (`github/codeql-action/init`): the template names the path, the pin is the
-# repository's.
+# An action in a subdirectory (`github/codeql-action/init`) pins its repository.
 
 [github-tags.checkout]
 package = "actions/checkout"
-# Full releases only: not the floating `v7` tag, no pre-releases.
 track = 'v\d+\.\d+\.\d+'
 version = "v7.0.1"
 digest = "3d3c42e5aac5ba805825da76410c181273ba90b1"
@@ -189,7 +130,7 @@ digest = "949feb2413d6458794dcd2491c4babbbce0c15c1"
 [github-tags.setup-uv]
 package = "astral-sh/setup-uv"
 track = 'v\d+\.\d+\.\d+'
-# Floating major tags stop at v7: releases since are immutable, exact tags only.
+# No floating major tags after v7: releases are immutable.
 floating = false
 version = "v10.3.3"
 digest = "68559e99cc807c1eb7e9238fd43a15bba460eec2"
@@ -204,15 +145,12 @@ digest = "33d7b85da1a04171e211befe2c739303b9a4c066"
 [github-tags.pypi-publish]
 package = "pypa/gh-action-pypi-publish"
 track = 'v\d+\.\d+\.\d+'
-# No major tags: the major floats on a release branch instead.
+# The major floats on a release branch, not a tag.
 floating = "release/v{major}"
 version = "v1.14.3"
 digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 
-# --- pypi and npm -------------------------------------------------------------
-
-# Kept in step with ../dependencies/package_sets.toml by the refresh, sorted.
-# Notes about a package belong there, next to the sets that use it.
+# Managed by the refresh. Package notes go in package_sets.toml.
 [pypi]
 crawlee = { version = "1.11.2" }
 duckdb = { version = "2.0.0" }

@@ -1,12 +1,6 @@
 #!/bin/sh
-# Refresh the template's pins - package versions, image tags and digests,
-# action tags and SHAs - to the newest releases their tracks allow:
-#   packages/blueprint_kit/src/blueprint_kit/pins/pins.toml
-# and rebuild Chromium's seccomp profile from Docker's current default
-# (blueprint_kit/components/chromium_seccomp.py) in the template below.
-# Needs network access; review and commit the diff. Renovate moves the same
-# pins weekly - this moves them now. `--check` only reports what would change
-# and exits 1 if anything would.
+# Refreshes pins.toml and rebuilds Chromium's seccomp profile. Needs network
+# access; review the diff. `--check` exits 1 if anything would change.
 . "$(dirname -- "$0")/lib.sh"
 
 template="templates/copier-env-setup-blueprint"

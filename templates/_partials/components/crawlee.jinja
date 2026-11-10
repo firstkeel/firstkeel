@@ -1,10 +1,6 @@
-{#- Crawlee - an HTTP crawler on the workspace service. Which macro renders
-    what, and where: blueprint_kit/components/model.py. -#}
 
 {%- macro workspace_env(host, credential) -%}
-# Where Crawlee keeps its request queues, datasets and key-value stores when
-# a crawl uses the file-system storage - in the data folder, so they survive
-# rebuilds and stay out of git.
+# In the data folder, so it survives rebuilds and stays out of git.
 CRAWLEE_STORAGE_DIR: ${DATA_PATH_DOCKER}/crawlee
 {%- endmacro %}
 

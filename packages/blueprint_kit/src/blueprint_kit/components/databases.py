@@ -1,15 +1,6 @@
-# The databases - the `databases` question. SQLite and DuckDB are files on
-# the workspace service, in the data folder; the servers run as services of
-# their own. Each has src/<package>/<name>_db.py and tests/test_<name>_db.py,
-# a connection module and a test that connects for real. The two that use
-# SQLAlchemy also have <name>_sqlalchemy.py and its test: the same connection
-# through SQLAlchemy's engine, to choose between.
-
 from blueprint_kit.components.model import Category, Component, ImageCopy, Service
 
 COMPONENTS: tuple[Component, ...] = (
-    # sqlite3, its driver, ships with Python; the shell is Debian's:
-    # `sqlite3 "$SQLITE_PATH"`.
     Component(
         name="sqlite",
         category=Category.DATABASES,
@@ -17,8 +8,7 @@ COMPONENTS: tuple[Component, ...] = (
         package_sets=("sqlalchemy",),
         apt_packages=("sqlite3",),
     ),
-    # The shell comes out of DuckDB's image: it links only glibc and
-    # libstdc++, which the dev stage already has for Node.js.
+    # The shell links only glibc and libstdc++, which the dev stage has.
     Component(
         name="duckdb",
         category=Category.DATABASES,
@@ -75,8 +65,7 @@ COMPONENTS: tuple[Component, ...] = (
             # Bolt - the HTTP port, 7474, only serves the healthcheck.
             port=7687,
             data_path="/data",
-            # The HTTP port answers once the server has started. The image has
-            # wget, not curl.
+            # The image has wget, not curl.
             healthcheck="wget --quiet --output-document=/dev/null http://127.0.0.1:7474",
         ),
     ),

@@ -1,10 +1,5 @@
-{#- Playwright - a headless Chromium on the workspace service, and in the
-    production image if there is one. Which macro renders what, and where:
-    blueprint_kit/components/model.py. -#}
 {%- set service_image = component_stack(components).service_image %}
-{#- The full_chromium answer decides only what gets installed - the full
-    build comes with the headless shell; browser.py launches either, and
-    imports this to name the command. #}
+{#- browser.py imports this to name the command. #}
 {%- set chromium_install = "playwright install --with-deps"
     ~ ("" if full_chromium else " --only-shell") ~ " chromium" %}
 
@@ -18,9 +13,7 @@
 
 {%- macro workspace_security_opt() -%}
 # Docker's default seccomp profile plus the one rule Chromium's sandbox
-# needs: creating user namespaces. Without it, every launch fails, naming
-# this file - the sandbox is on unless CHROMIUM_SANDBOX=0 (README: Running
-# Chromium sandboxed).
+# needs: creating user namespaces (README: Running Chromium sandboxed).
 - seccomp=./chromium-seccomp.json
 {%- endmacro %}
 
@@ -89,28 +82,15 @@ Docker default it is rebuilt from.
 
 {%- macro runtime_steps() -%}
 {%- if full_chromium -%}
-# Chromium - its headless shell and its full build - and the system
-# libraries they link.
+# browser.py's full_chromium=True needs the full build; add --only-shell to
+# save ~400 MB if nothing uses it.
 {%- else -%}
-# Chromium's headless shell and the system libraries it links.
+# Drop --only-shell to install the full build for full_chromium=True.
 {%- endif %}
-# The build is the one the playwright package in uv.lock names, so a
-# Dependabot bump of it brings its browser along - nothing to pin twice.
-{%- if full_chromium %}
-# The full build is what browser.py's full_chromium=True launches; add
-# --only-shell to save ~400 MB if nothing does.
-{%- else %}
-# --only-shell: headless only, half the size of the full browser. Drop it
-# to install the full build too - what browser.py's full_chromium=True
-# launches.
-{%- endif %}
-# A fixed path rather than root's cache, so the service's unprivileged user
-# finds it too - under /usr/local, so the devcontainer's user can install a
-# newer build after bumping playwright, as it installs packages.
-# libatomic1 first: the Node.js build the playwright package bundles links it
-# (Node 26, from playwright 1.65), and python:slim lacks it - so without it,
-# playwright fails before --with-deps can install anything. The service
-# needs it too: every launch runs that Node.js.
+# Under /usr/local, not root's cache: the service's user must find it, and the
+# dev user can install a newer build. libatomic1 first: playwright's bundled
+# Node.js links it and python:slim lacks it, so without it `playwright install`
+# fails before --with-deps can install anything.
 ARG DEBIAN_FRONTEND=noninteractive
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/lib/ms-playwright
 RUN apt-get update \
@@ -120,35 +100,23 @@ RUN apt-get update \
 {%- endmacro %}
 
 {%- macro service_steps() -%}
-# Chromium comes from the runtime stage. It runs in its sandbox, which needs
-# the container started with .devcontainer/chromium-seccomp.json - see the
-# README.
+# Chromium's sandbox needs the container started with
+# .devcontainer/chromium-seccomp.json - see the README.
 {%- endmacro %}
 
 {%- macro ci_test_setup() -%}
-{%- if full_chromium -%}
-# The headless shell and full build the locked playwright names, with
-# their system libraries - what .devcontainer/Dockerfile's runtime
-# stage installs.
-{%- else -%}
-# The headless shell the locked playwright names, with its system
-# libraries - what .devcontainer/Dockerfile's runtime stage installs.
-{%- endif %}
-# Not cached: restoring it takes about as long as downloading it, and the
-# system libraries can't be cached (Playwright's CI guide).
+# Not cached: restoring takes about as long as downloading.
 - name: Install Chromium
   run: uv run {{ chromium_install }}
-# The tests run Chromium sandboxed, as production does. Ubuntu's AppArmor
-# blocks the user namespaces the sandbox needs; this runner is throwaway.
+# Ubuntu's AppArmor blocks the user namespaces the sandbox needs; this
+# runner is throwaway.
 - name: Allow user namespaces on the runner
   run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 {%- endmacro %}
 
 {%- macro ci_image_checks() -%}
-# Chromium with its sandbox, as production should run it: the seccomp
-# profile lets the container create the user namespaces the sandbox
-# needs, and Ubuntu's AppArmor stops blocking them on this throwaway
-# runner. A sandbox that can't start fails the run, naming what's missing.
+# Ubuntu's AppArmor blocks the user namespaces the sandbox needs; this
+# runner is throwaway.
 - name: Allow user namespaces on the runner
   run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 - name: Verify Chromium runs sandboxed in the image
@@ -160,6 +128,5 @@ RUN apt-get update \
 {%- endmacro %}
 
 {%- macro dependabot_note() -%}
-# Chromium has no entry of its own: the Dockerfile and CI install the build
-# the playwright package in uv.lock names, so its bump brings the browser.
+# Chromium has no entry: bumping playwright in uv.lock brings its browser.
 {%- endmacro %}

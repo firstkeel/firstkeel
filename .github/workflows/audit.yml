@@ -1,20 +1,14 @@
-# Re-runs the network security audits weekly: advisories are published on
-# their own clock, so a repo with no pushes would otherwise never learn of a
-# known vulnerability in a pinned dependency. Runs scripts/audit itself, so
-# it audits exactly what a local run does.
-#
-# GitHub disables scheduled workflows in public repos after 60 days without
-# activity; if that happens, re-enable it in the Actions tab.
+# Weekly, so a repo with no pushes still learns of new advisories. GitHub
+# disables scheduled workflows after 60 days of inactivity on public repos;
+# re-enable it in the Actions tab.
 name: Audit
 
 on:
   schedule:
-    # Off the top of the hour, to avoid GitHub's cron load spikes.
+    # Off the hour, to avoid GitHub's cron load spikes.
     - cron: "20 3 * * 1"
-  # Manual runs from the Actions tab, e.g. to confirm a fix for a finding.
   workflow_dispatch:
 
-# A manual run supersedes a scheduled run still in flight (scheduled runs queue).
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
@@ -23,8 +17,7 @@ permissions:
   contents: read
 
 env:
-  # Without this, `uv run` would sync the default (dev) group, undoing the
-  # `--only-group lint` install.
+  # Otherwise `uv run` syncs the dev group, undoing `--only-group lint`.
   UV_NO_SYNC: "1"
 
 jobs:
@@ -34,22 +27,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # don't leave the workflow token in .git/config for later steps
           persist-credentials: false
-      # No setup-python: uv installs the Python requires-python asks for.
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: true
-      # pip-audit and zizmor live in the lint dependency group
       - name: Install audit tools
         run: uv sync --locked --only-group lint
-      # engines.node in package.json pins the npm doing the auditing. No
-      # `npm ci`: npm audit reads the lockfiles, node_modules not needed.
+      # No `npm ci`: npm audit reads only the lockfiles.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json
-      # zizmor's online audits go beyond the offline run in scripts/lint.
-      # GH_TOKEN only enables those extra audits - read-only is plenty.
+      # GH_TOKEN enables zizmor's online audits; read-only is enough.
       - name: scripts/audit
         run: scripts/audit
         env:

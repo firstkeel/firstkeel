@@ -1,9 +1,4 @@
-# The lint and test jobs run scripts/lint and scripts/test themselves, so CI
-# checks exactly what a local run does - scripts/lib.sh folds each command
-# into a log group of its own and annotates the ones that fail.
-#
-# No setup-python: setup-uv's uv installs the Python requires-python in
-# pyproject.toml asks for, as it does locally.
+# Runs scripts/lint and scripts/test, so CI checks exactly what a local run does.
 name: CI
 
 on:
@@ -11,7 +6,6 @@ on:
     branches: [main]
   pull_request:
 
-# A new push on the same branch/PR supersedes an in-flight run.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -20,8 +14,7 @@ permissions:
   contents: read
 
 env:
-  # Without this, `uv run` would implicitly re-sync the default (dev) group
-  # on every invocation, undoing the explicit `uv sync` step below.
+  # Otherwise `uv run` re-syncs the dev group, undoing the explicit `uv sync`.
   UV_NO_SYNC: "1"
 
 jobs:
@@ -37,17 +30,12 @@ jobs:
           enable-cache: true
       - name: Install Python dev tools
         run: uv sync --locked
-      # engines.node in package.json pins the version below (see
-      # tests/repo/test_node_version_consistency.py).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json
-      # The lint tools only: the coding-agent CLIs live in
-      # .devcontainer/agents/, which only the devcontainer image installs.
       - name: Install npm tools
         run: npm ci
-      # Out of the image .devcontainer/Dockerfile names, where Dependabot bumps
-      # it - it can't update a version in a run step.
+      # From the image the Dockerfile names: Dependabot can't bump a run step.
       - name: Install hadolint
         run: |
           image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
@@ -57,15 +45,12 @@ jobs:
           docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
           docker rm "$container"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # Every check, even after one fails, then a summary of the failures.
-      # zizmor runs offline there; audit.yml runs its online audits weekly.
       - name: scripts/lint
         run: scripts/lint
 
   test:
     runs-on: ubuntu-latest
-    # The online template tests generate and test whole projects - a run
-    # takes about 8 minutes on a hosted runner.
+    # A run takes about 8 minutes.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,16 +61,12 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked
-      # The template tests run the generated projects' prettier gates with
-      # this repository's prettier, as the devcontainer does - scripts/lib.sh
-      # puts node_modules/.bin on PATH.
+      # The generated projects' prettier gates use this repository's prettier.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json
       - name: Install npm tools
         run: npm ci
-      # The template tests lint the Dockerfiles they render - with the
-      # hadolint .devcontainer/Dockerfile names, as in the lint job.
       - name: Install hadolint
         run: |
           image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
@@ -95,19 +76,13 @@ jobs:
           docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
           docker rm "$container"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      # The system libraries Chromium links, as .devcontainer/Dockerfile
-      # installs them - the online tests run a generated project's browser.
       - name: Install Chromium's system libraries
         run: uv run playwright install-deps chromium-headless-shell
-      # scripts/test itself, so the run matches the local one.
       - name: pytest
         run: scripts/test --online
 
-  # One check that sums up the jobs above - the one
-  # .github/rulesets/protect-main.json requires, so a job added here gates
-  # merges once it is in `needs`, without a second list in the ruleset
-  # (tests/repo/test_ci_summary.py). As the template's ci.yml does.
-  # `always()`: a job skipped after a failed `needs` reports as passing.
+  # The ruleset's only required check: add new jobs to `needs`.
+  # `always()`: a job skipped after a failed `needs` would report as passing.
   ci-success:
     if: always()
     needs:

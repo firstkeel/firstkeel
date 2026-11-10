@@ -258,9 +258,7 @@ def test_rendered_application_contracts(rendered: Rendered) -> None:
     assert "build-system" not in project
     assert "scripts" not in project["project"]
     assert "release" not in project["dependency-groups"]
-    # A static placeholder: the project is never built, Git tags track
-    # releases. Not dynamic - that makes uv run setuptools for the metadata,
-    # which leaves src/*.egg-info behind.
+    # Not dynamic: that leaves src/*.egg-info behind.
     assert project["project"]["version"] == "0+placeholder.not.a.python.package"
     assert "dynamic" not in project["project"]
     assert project["project"]["readme"] == "README.md"
@@ -356,9 +354,6 @@ def test_tool_config_is_shared_between_project_types(rendered: Rendered) -> None
 
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_tests_run_in_parallel(rendered: Rendered, project_type: str) -> None:
-    # scripts/test runs the suite on pytest-xdist, which every type installs,
-    # with at most MAX_TEST_WORKERS workers - CI runs scripts/test itself, so
-    # the one default and its check live there.
     project_dir = rendered(f"project_type={project_type}")
     project = tomllib.loads((project_dir / "pyproject.toml").read_text())
     xdist = f"pytest-xdist>={PINNED_VERSIONS['python']['pytest-xdist']}"

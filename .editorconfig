@@ -1,5 +1,4 @@
-# Cross-editor defaults for contributors whose editors don't run the toolchain.
-# The values deliberately match what the formatters enforce.
+# Matches what the formatters enforce.
 root = true
 
 [*]

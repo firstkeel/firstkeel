@@ -1,33 +1,16 @@
-# Every component a generated project can have (model.py says what one is),
-# validated here, and the one place the answers are turned into what they
-# mean. Everything downstream works off the result:
-#   copier.yml   offers component_choices(<category>) for each asked category
-#                and computes `components` - every chosen one, in catalog
-#                order - from resolve_components().
-#   templates    read the chosen components' facts from
-#                component_stack(components), and render their partials'
-#                macros through contributions() (copier_extension.py).
-#   manifests    get their package sets through project_dependencies()
-#                (../project_types/catalog.py).
-#
 # Adding a component:
-#   1. Add its spec to its category's module - nothing else registers it -
-#      and, if it has text to add, its partial: templates/_partials/components/
-#      <name>.jinja, with a macro per extension point (model.MACROS).
+#   1. Add its spec to its category's module and, if it has text to add, its
+#      partial: templates/_partials/components/<name>.jinja (model.MACROS).
 #   2. Add its package sets to ../dependencies/package_sets.toml and the
 #      images it pulls to ../pins/pins.toml; then run
 #      scripts/update_cached_versions.
 #   3. Add its own files, gated on `'<name>' in components` in their paths -
 #      with `example=True`, src/<package>/examples/<name>/ and
 #      tests/examples/test_<name>_example.py inside the `use_examples` folders.
-#   tests/unit/test_components.py fails on a spec or partial that breaks a
-#   rule; tests/template/ renders every component.
 #
-# Adding a category: a member of Category and ASKED (model.py), a module here
-# with its COMPONENTS, and a question of the same name in copier.yml whose
-# answer resolve_components() is passed there. One that only means something
-# next to another's components also goes in ASKED_WITH, its question gets the
-# matching `when:`.
+# Adding a category: a member of Category and ASKED (model.py), a module with
+# its COMPONENTS, and a copier.yml question of the same name passed to
+# resolve_components(). A conditional one also goes in ASKED_WITH.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -54,8 +37,7 @@ from blueprint_kit.components.model import (
     ServiceImage,
 )
 
-# Catalog order: the order every template lists the chosen components in,
-# whatever order they were picked in.
+# Every template lists the chosen components in this order.
 CATALOG: tuple[Component, ...] = (
     *app.COMPONENTS,
     *harnesses.COMPONENTS,
@@ -67,7 +49,7 @@ CATALOG: tuple[Component, ...] = (
 
 
 # The anonymous volumes every project's workspace service has, before the
-# components' own: the caches and environments its tools write into the repo.
+# components' own.
 WORKSPACE_CACHES: tuple[str, ...] = (
     "/workspace/.pytest_cache",
     "/workspace/.ruff_cache",
@@ -81,9 +63,6 @@ WORKSPACE_CACHES: tuple[str, ...] = (
 
 class ComponentError(ValueError):
     """A component, or a choice of them, breaks a rule - the message names it."""
-
-
-# --- the catalog's own rules --------------------------------------------------
 
 
 def _check_references(component: Component, known: Mapping[str, Component]) -> None:
@@ -109,8 +88,6 @@ def _check_references(component: Component, known: Mapping[str, Component]) -> N
 
 
 def _check_named_volumes(component: Component) -> None:
-    # Under the dev user's home, so the Dockerfile can create each mount point
-    # owned by that user.
     for volume, path in component.named_volumes.items():
         relative = PurePosixPath(path)
         if relative.is_absolute() or ".." in relative.parts or not relative.parts:
@@ -145,8 +122,6 @@ def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
         _check_references(component, known)
         _check_named_volumes(component)
         if component.category is not Category.APP:
-            # The project type decides what the project is: one production
-            # image, one console script.
             if component.service_image is not None:
                 raise ComponentError(
                     f"{where}: only an app component can own the production image"
@@ -202,9 +177,6 @@ def component_choices(category: str) -> dict[str, str]:
     }
 
 
-# --- what a choice of them means ----------------------------------------------
-
-
 def _holds(trigger: str, selected: set[str]) -> bool:
     if trigger in {str(category) for category in Category}:
         return any(components()[name].category == trigger for name in selected)
@@ -212,8 +184,7 @@ def _holds(trigger: str, selected: set[str]) -> bool:
 
 
 def _close(chosen: set[str]) -> set[str]:
-    # Add what the chosen ones require and what they select together, until
-    # nothing more comes along.
+    # Fixed point of `requires` and `selected_with`.
     selected = set(chosen)
     while True:
         added = {

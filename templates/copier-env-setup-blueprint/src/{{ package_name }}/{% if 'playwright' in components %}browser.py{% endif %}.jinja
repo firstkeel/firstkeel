@@ -50,10 +50,9 @@ SANDBOX_VARIABLE: Final = "CHROMIUM_SANDBOX"
 # headless shell.
 FULL_CHROMIUM_CHANNEL: Final = "chromium"
 
-# What Playwright's launch error says when Chromium couldn't set its sandbox
-# up - whatever the cause underneath.
+# Substrings of Playwright's launch errors: the sandbox couldn't start, or
+# the build that was asked for isn't installed.
 _SANDBOX_FAILED: Final = "Chromium sandboxing failed"
-# ...and when the build it was asked for isn't installed.
 _EXECUTABLE_MISSING: Final = "Executable doesn't exist"
 
 

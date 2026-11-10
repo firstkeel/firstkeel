@@ -1,5 +1,3 @@
-{#- Neo4j - the neo4j service. Which macro renders what, and where:
-    blueprint_kit/components/model.py. -#}
 {%- set server = component("neo4j").service %}
 
 {%- macro workspace_env(host, credential) -%}
@@ -19,9 +17,7 @@ NEO4J_dbms_usage__report_enabled: "false"
 {%- endmacro %}
 
 {%- macro service_keys() -%}
-# Community Edition. The password is only set when the data volume is first
-# created. The healthcheck asks the HTTP port, which answers once the server
-# has started - with wget: the image has no curl.
+# The password is only set when the data volume is first created.
 {%- endmacro %}
 
 {%- macro env_example() -%}

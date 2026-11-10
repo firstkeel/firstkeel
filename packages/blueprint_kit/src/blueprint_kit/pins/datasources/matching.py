@@ -1,5 +1,4 @@
-# The one rule every datasource picks a `track`ed version by - pins.toml's
-# `track` means the same whatever registry the pin comes from.
+# Shared by every datasource, so `track` means the same for each registry.
 
 import re
 from collections.abc import Iterable

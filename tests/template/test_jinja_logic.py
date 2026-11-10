@@ -85,18 +85,6 @@ TOP_LEVEL: Final = "top level"
 # Only shrinks: lower a measure when the code improves, delete the entry once
 # it is within RULES, and never add one - new logic goes in blueprint_kit.
 BASELINE: Final[dict[tuple[str, str, str], tuple[int, str]]] = {
-    (f"{BLUEPRINT}.devcontainer/Dockerfile.jinja", TOP_LEVEL, "elif"): (
-        1,
-        "picks the base image's comment from docker_image_lock and python_version",
-    ),
-    (f"{BLUEPRINT}.github/dependabot.yml.jinja", TOP_LEVEL, "arithmetic"): (
-        1,
-        "adds the components' images to the fixed ones to name them all",
-    ),
-    (f"{BLUEPRINT}.github/dependabot.yml.jinja", TOP_LEVEL, "data-shaping"): (
-        1,
-        "slices that list to write it as 'a, b and c'",
-    ),
     (f"{BLUEPRINT}.github/dependabot.yml.jinja", TOP_LEVEL, "nesting"): (
         3,
         "loops over each service's upgrade notes inside the services loop",

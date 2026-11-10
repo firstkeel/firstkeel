@@ -77,15 +77,12 @@ async def open_crawler(
     storage_client = MemoryStorageClient()
 
     async def open_queue(*, alias: str | None = None, **_: object) -> RequestQueue:
-        # In this crawl's own storage, under a name no other crawl uses - never
-        # the process-wide default storage Crawlee would otherwise pass in.
+        # Never the process-wide default storage.
         return await RequestQueue.open(
             alias=f"{crawl_id}-{alias}", storage_client=storage_client
         )
 
-    # Holds each host's requests back for the Crawl-delay its robots.txt asks
-    # for, and for as long as an HTTP 429 says - a queue per host, opened
-    # through open_queue.
+    # Honours each host's Crawl-delay and HTTP 429s.
     requests = ThrottlingRequestManager(
         await open_queue(alias="main"),
         domains=sorted({urlsplit(url).hostname or "" for url in start_urls}),
@@ -96,14 +93,10 @@ async def open_crawler(
             storage_client=storage_client,
             request_manager=requests,
             max_requests_per_crawl=max_requests,
-            # Skip what the site asks crawlers to skip - robots.txt is fetched
-            # once per host.
             respect_robots_txt_file=True,
             concurrency_settings=ConcurrencySettings(
                 desired_concurrency=2, max_concurrency=4, max_tasks_per_minute=120
             ),
-            # Log through the root logger configure_logging() set up, one line
-            # per record.
             configure_logging=False,
             statistics_log_format="inline",
         )

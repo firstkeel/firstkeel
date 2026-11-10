@@ -1,24 +1,18 @@
 _min_copier_version: "9.19.1"
 
-# docs/architecture/layout.md.
 _subdirectory: templates/copier-env-setup-blueprint
 
-# Imported from whatever environment copier runs in: here, `uv run` makes that
-# the workspace's editable install of packages/blueprint_kit.
+# Imported from copier's environment: the workspace's editable install.
 _jinja_extensions:
   - blueprint_kit.copier_extension.CopierExtension
 
 _exclude:
-  # Jinja partials other templates include or import - never output on their own.
   - _partials
 
-# The lockfiles are generated, not templated: uv and npm resolve them from the
-# rendered manifests, so they always match the answers - on `copier update`
-# too, keeping the versions already locked. Needs uv, npm and network access
-# (`--skip-tasks` renders without lockfiles).
+# Lockfiles are generated from the rendered manifests, not templated. Needs uv,
+# npm and network access (`--skip-tasks` renders without them).
 _tasks:
-  # Seed the dev container's .env from the rendered example. Only when it is
-  # missing: on `copier update` it already holds the user's own values.
+  # Never overwrite: on `copier update` it holds the user's values.
   - "[ -e .devcontainer/.env ] || cp .devcontainer/.env.example .devcontainer/.env"
   - >-
     for tool in uv npm; do
@@ -27,7 +21,6 @@ _tasks:
     done
   - uv lock
   - npm install --package-lock-only --no-audit --no-fund
-  # The coding-agent CLIs' own manifest, when there is a harness to have one.
   - >-
     [ ! -e .devcontainer/agents/package.json ] ||
     npm install --prefix .devcontainer/agents --package-lock-only --no-audit --no-fund
@@ -72,9 +65,7 @@ repository_visibility:
     "Private": private
   default: public
 
-# Asked only for private repositories: the features below are free on public
-# ones. Unasked, it stays false and is not recorded - templates switch on
-# use_paid_github_features instead.
+# Asked only for private repositories; templates read use_paid_github_features.
 include_paid_github_features:
   type: bool
   help: >-
@@ -83,27 +74,22 @@ include_paid_github_features:
   default: false
   when: "{{ repository_visibility == 'private' }}"
 
-# Computed (when: false - never asked or recorded): whether the project gets
-# the GitHub features free on public repositories but paid on private ones.
-# Private vulnerability reporting switches on repository_visibility alone:
-# GitHub offers it on public repositories only.
+# Computed. Private vulnerability reporting switches on repository_visibility
+# alone: GitHub offers it on public repositories only.
 use_paid_github_features:
   type: bool
   default: >-
     {{ repository_visibility == 'public' or include_paid_github_features }}
   when: false
 
-# The choices are the types in blueprint_kit/project_types/project_types.toml.
-# Catalog choices go through `items | list` before `tojson`: a pair list keeps
-# the catalog's order, where `tojson` alone would sort a mapping by label.
+# `items | list` before `tojson` keeps catalog order; `tojson` sorts by label.
 project_type:
   type: str
   help: What kind of project is this?
   choices: "{{ project_type_choices() | items | list | tojson }}"
   default: python-project
 
-# Computed: the chosen type's features - how the project is built. Templates
-# switch on these, never on the type's name.
+# Computed.
 features:
   type: yaml
   default: "{{ project_type_spec(project_type).features | list | tojson }}"
@@ -114,7 +100,6 @@ project_description:
   help: Short project description.
   default: "{{ project_type_spec(project_type).description }}"
 
-# LICENSE renders the chosen text from _partials/licenses/.
 license_type:
   type: str
   help: Which license should the project use?
@@ -124,7 +109,7 @@ license_type:
     "Apache 2.0": apache_2_0
   default: mit
 
-# Computed: the license_type answer as an SPDX expression.
+# Computed.
 license_expression:
   type: str
   default: >-
@@ -141,9 +126,7 @@ package_name:
     package_name must be a valid ASCII Python identifier and not a keyword.
     {% endif %}
 
-# Computed: how the `cli` component's command runs - the console script a
-# distributable package installs, `python -m` (src/<package>/__main__.py) for
-# an application.
+# Computed: the console script, or `python -m` for an application.
 cli_command:
   type: str
   default: >-
@@ -151,9 +134,7 @@ cli_command:
     else 'python -m ' ~ package_name }}
   when: false
 
-# The choices are the versions in blueprint_kit/python/versions.toml, each
-# shown with the line it stands for today. The answer names a role, so
-# `copier update` moves the project along when that file moves the lines.
+# The answer names a role, so `copier update` follows versions.toml.
 python_version:
   type: str
   help: >-
@@ -161,15 +142,13 @@ python_version:
   choices: "{{ python_version_choices() | items | list | tojson }}"
   default: latest
 
-# Computed: the python_version answer's base image in pins.toml.
+# Computed.
 python_image:
   type: str
   default: "{{ python_version_spec(python_version).image }}"
   when: false
 
-# The components (blueprint_kit/components/): one question per asked
-# category, named after it, offering that category's components in catalog
-# order. None is a valid answer to each.
+# One question per asked component category, named after it.
 harnesses:
   type: str
   help: >-
@@ -212,11 +191,7 @@ dataframes:
   default: "[]"
   when: "{{ (databases + notebooks) | length > 0 }}"
 
-# Computed: every component the project gets - the project type's, the
-# answers above, what they require and what they select together - in
-# catalog order. Templates switch on this list and the facts
-# component_stack(components) adds up from it; a component's own files are
-# gated on its name in it.
+# Computed: every component, requirements included, in catalog order.
 components:
   type: yaml
   default: >-
@@ -226,8 +201,7 @@ components:
     | list | tojson }}
   when: false
 
-# Asked only when a chosen component has a starter example. Unasked, it
-# stays false and is not recorded - templates switch on use_examples instead.
+# Templates read use_examples.
 include_examples:
   type: bool
   help: >-
@@ -236,19 +210,14 @@ include_examples:
   default: false
   when: "{{ component_stack(components).examples | length > 0 }}"
 
-# Computed: whether the project gets src/<package>/examples/<name>/ and
-# tests/examples/ for each component with an example - starter code inside
-# the package, so every standard applies to it, meant to be deleted when done.
+# Computed.
 use_examples:
   type: bool
   default: >-
     {{ component_stack(components).examples | length > 0 and include_examples }}
   when: false
 
-# Asked only with Playwright (the component's `questions`). Either way
-# browser.py launches both builds - this picks only what gets installed.
-# "Full" still runs headless: Playwright's `chromium` channel, the real
-# browser in Chrome's own headless mode instead of the separate shell build.
+# Only what gets installed: browser.py can launch either build, both headless.
 full_chromium:
   type: bool
   help: >-
@@ -257,11 +226,6 @@ full_chromium:
   default: false
   when: "{{ 'full_chromium' in component_stack(components).questions }}"
 
-# package_set picks WHICH packages go into the manifests (on top of the
-# project type's), version_constraint HOW they state them. The versions - and
-# the image digests and action SHAs - come from blueprint_kit/pins/pins.toml.
-
-# The choices are the sets in blueprint_kit/dependencies/package_sets.toml.
 package_set:
   type: str
   help: Which predefined set of packages should the project depend on?
@@ -276,8 +240,6 @@ version_constraint:
     "Fixed - pinned exactly (==x.y.z, x.y.z)": fixed
   default: minimum
 
-# The examples are the chosen Python's real references, read offline from the
-# snapshot.
 docker_image_lock:
   type: str
   help: >-
@@ -289,8 +251,7 @@ docker_image_lock:
     "No locking - always use the newest image ({{ docker_image(python_image, 'latest') }})": latest
   default: digest
 
-# zizmor - in the generated project's lint gate - wants commit SHAs. The
-# other two answers also render .github/zizmor.yml, which lets it accept them.
+# zizmor wants SHAs; the other answers render a .github/zizmor.yml allowing tags.
 github_action_lock:
   type: str
   help: >-

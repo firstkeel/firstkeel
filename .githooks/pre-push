@@ -1,18 +1,12 @@
 #!/bin/sh
-# Blocks a branch push unless scripts/lint and scripts/test pass - the gates
-# CI runs. scripts/test runs offline; the network audits are scripts/audit's.
-# Tag and deletion-only pushes bring no new code, so they pass unchecked.
-#
+# Tag and deletion-only pushes pass unchecked.
 # Activate once per clone: git config core.hooksPath .githooks
-# Emergency bypass: git push --no-verify
 #
-# The checks run against the working tree, not the pushed commits, so
-# uncommitted changes can mask a broken commit or block a clean one. Checking
-# the real commits would mean fragile stash-and-restore; CI checks them anyway.
+# Checks the working tree, not the pushed commits: stash-and-restore would be
+# fragile, and CI checks the commits anyway.
 
 zero_sha="0000000000000000000000000000000000000000"
 
-# stdin: one line per ref being pushed: <local ref> <local sha> <remote ref> <remote sha>
 pushing_commits=""
 while read -r _local_ref local_sha remote_ref _remote_sha; do
   case "$remote_ref" in
@@ -29,8 +23,6 @@ echo "pre-push: running scripts/lint + scripts/test (bypass: --no-verify)"
 
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-# scripts/lint keeps going and reports everything wrong in one pass; the
-# slower test suite only runs once lint is clean.
 if ! scripts/lint || ! scripts/test; then
   echo ""
   echo "pre-push: checks failed - push aborted." >&2

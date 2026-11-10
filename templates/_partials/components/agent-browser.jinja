@@ -1,12 +1,7 @@
-{#- The coding agents' browser - playwright-cli, with a Chromium of its own.
-    Which macro renders what, and where: blueprint_kit/components/model.py. -#}
 
 {%- macro dev_steps() -%}
-# The coding agents' browser: @playwright/cli brings its own Playwright build,
-# so it gets the headless shell that build names - next to the Python one,
-# with the same system libraries. .playwright/cli.config.json picks it over
-# Google Chrome. NO_UPDATE_NOTIFIER: .devcontainer/agents/package-lock.json
-# moves its version, not a prompt to install the newest one globally.
+# @playwright/cli brings its own Playwright build, so it needs that build's
+# headless shell. NO_UPDATE_NOTIFIER: the lockfile moves its version.
 ENV NO_UPDATE_NOTIFIER=1
 RUN playwright-cli install-browser --only-shell chromium
 {%- endmacro %}

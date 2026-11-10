@@ -1,29 +1,21 @@
-# Logs the commands this devcontainer lacks, so the ones missed often can be
-# baked into the image: one JSON line per miss in $MISSING_COMMANDS_LOG,
-# which scripts/missing_commands adds up. Nothing else changes - a missing
-# command still fails with bash's message and exit status 127.
+# Logs the commands this devcontainer lacks, one JSON line per miss in
+# $MISSING_COMMANDS_LOG, for scripts/missing_commands to rank. Nothing else
+# changes: a missing command still fails with bash's message and status 127.
 #
-# Sourced by every bash, never run: through BASH_ENV by the non-interactive
-# ones (the coding agents' command tools, scripts), through /etc/bash.bashrc
-# by terminals. dash (`sh -c`) reads neither, so its misses go unlogged.
-# Bash runs it on every start, so it spawns no process on the way.
+# Sourced by every bash (BASH_ENV, /etc/bash.bashrc) on every start, so it
+# must spawn no process. dash (`sh -c`) reads neither: its misses go unlogged.
 #
-# Logged, by kind:
-#   not-found  a command bash couldn't find
-#   apt        a package `apt-get install` or `apt install` was asked for
-#              without root (as dev, or through sudo)
-#   root       a command sudo was asked to run - sudo can't work here
-#              (no-new-privileges in docker-compose.yml)
-# Root itself - the image build - passes through unlogged.
+# Kinds: not-found, apt (an install tried without root) and root (a command
+# given to sudo, which can't work here: no-new-privileges). Root itself - the
+# image build - passes through unlogged.
 
-# _missing_commands_log KIND NAME: append one line. Never fails the caller.
+# Never fails the caller.
 _missing_commands_log() {
   local log="${MISSING_COMMANDS_LOG:-}" by=other ts
   [[ -n "$log" ]] || return 0
   # A bare name only: never the arguments, which can hold secrets, and
   # nothing JSON would need escaped. A path (./tool) isn't installable.
   [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$ ]] || return 0
-  # Who missed it, from what each agent sets in its commands' environment.
   if [[ -n "${CLAUDECODE:-}" ]]; then
     by=claude
   elif [[ -n "${CODEX_MANAGED_BY_NPM:-}" ]]; then
@@ -52,7 +44,6 @@ command_not_found_handle() {
   return 127
 }
 
-# _missing_commands_apt ARGS...: log the packages an apt install names.
 _missing_commands_apt() {
   local arg install="" skip=""
   for arg in "$@"; do
@@ -61,14 +52,13 @@ _missing_commands_apt() {
       continue
     fi
     case "$arg" in
-      # The options that take a value as the next word.
+      # Options that take a value.
       -o | -c | -t | -a | --option | --config-file | --target-release | --host-architecture)
         skip=1
         ;;
       -*) ;;
       install) install=1 ;;
       *)
-        # The first word that isn't an option is the subcommand.
         if [[ -z "$install" ]]; then
           return 0
         fi
@@ -97,7 +87,6 @@ apt() {
 sudo() {
   if ((EUID != 0)); then
     local -a wanted=("$@")
-    # Past sudo's own options (-u and -g take a value) to the command.
     while ((${#wanted[@]})); do
       case "${wanted[0]}" in
         -u | -g) wanted=("${wanted[@]:2}") ;;
@@ -114,8 +103,7 @@ sudo() {
       *) _missing_commands_log root "${wanted[0]:-}" ;;
     esac
   fi
-  # Not installed: fail as bash would, without logging sudo itself - adding
-  # it to the image wouldn't make it work.
+  # Not logged: installing sudo wouldn't make it work.
   if ! type -P sudo >/dev/null; then
     printf 'bash: sudo: command not found\n' >&2
     return 127

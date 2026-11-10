@@ -1,18 +1,12 @@
 #!/bin/sh
-# The test suite, with coverage enforced ([tool.coverage.*] in pyproject.toml).
-# Offline by default: deselects the `online` tests, which need internet
-# access. `scripts/test --online` runs the full suite, as CI does.
+# Offline by default; `--online` runs the full suite, as CI does.
 . "$(dirname -- "$0")/lib.sh"
 
-# Matching "$*" (the whole argument list), not "$1": extra arguments after
-# --online hit the usage error instead of being silently dropped. Arguments
-# are deliberately not forwarded to pytest - a partial run (say -k) would
-# just trip the enforced coverage threshold; run pytest directly for that.
-# The tests run in parallel (pytest-xdist): a worker per core, at most
-# MAX_TEST_WORKERS - set it in .devcontainer/.env, or as a repository
-# variable for CI. Past the default, starting the workers tends to cost more
-# than a typical suite saves. A direct pytest run stays serial, so
-# breakpoints and -s work there.
+# "$*", so extra arguments hit the usage error. Not forwarded to pytest: a
+# partial run would trip the coverage threshold - run pytest directly for that.
+# MAX_TEST_WORKERS caps the pytest-xdist workers - set it in
+# .devcontainer/.env, or as a repository variable for CI. Past the default,
+# starting workers tends to cost more than it saves.
 default_workers=4
 workers="${MAX_TEST_WORKERS:-$default_workers}"
 case "$workers" in

@@ -1,27 +1,18 @@
 #!/bin/sh
-# Blocks a commit unless the staged files pass the fast, file-by-file part of
-# scripts/lint: ruff, typos, prettier, rumdl, tombi, validate-pyproject,
-# hadolint.
-# The whole-project checks (mypy, zizmor) and the tests are left to the
-# pre-push hook and CI, so committing stays quick.
-#
+# The fast, per-file part of scripts/lint; whole-project checks are pre-push's.
 # Activate once per clone: git config core.hooksPath .githooks
-# Auto-fix: scripts/fix - Emergency bypass: git commit --no-verify
 #
-# The checks read the working-tree copy of each staged file, so a partially
-# staged file is checked as it is on disk, not as it will be committed.
+# Checks the working-tree copy, so a partially staged file is checked as it is
+# on disk, not as it will be committed.
 . "$(dirname -- "$0")/../scripts/lib.sh"
 
 require_npm_tools
 require_hadolint
 
-# `staged <pathspec> <cmd...>` runs cmd with the staged (added, copied,
-# modified or renamed) files matching pathspec appended, or not at all if
-# none match. NUL-separated, as paths may contain spaces. The ./ prefix
-# keeps a path that starts with a dash from reading as an option.
-# scratchpad/ is exempt from every check (scratchpad/README.md) - left out
-# here once, rather than relying on each tool to honour its exclude for a
-# file named outright.
+# `staged <pathspec> <cmd...>`: cmd with the matching staged files appended,
+# or not run if none match. The ./ prefix stops a leading dash reading as an option.
+# scratchpad/ is exempt from every check: excluded here once, rather than
+# relying on each tool to honour its exclude for a file named outright.
 staged() {
   pathspec="$1"
   shift
@@ -36,7 +27,7 @@ staged() {
 
 echo "pre-commit: checking the staged files (fix: scripts/fix, bypass: --no-verify)"
 
-# --force-exclude: ruff skips its configured excludes even for named files.
+# --force-exclude: honour ruff's excludes for named files too.
 check staged '*.py' uv run ruff check --force-exclude
 check staged '*.py' uv run ruff format --check --force-exclude
 check staged '*' uv run typos
@@ -45,7 +36,6 @@ check staged '*.md' uv run rumdl check
 check staged '*.toml' uv run tombi format --check --offline
 check staged '*.toml' uv run tombi lint --error-on-warnings
 check staged pyproject.toml uv run validate-pyproject
-# typos skips pyproject.toml when walking or named (see scripts/lib.sh).
 git diff --cached --quiet --diff-filter=ACMR -- pyproject.toml ||
   check typos_pyproject
 check staged '*Dockerfile' hadolint

@@ -1,8 +1,3 @@
-# The coding harnesses - the `harnesses` question. Each one's CLI is an
-# npm.agents package (package_sets.toml): .devcontainer/agents/package.json
-# pins it, the dev stage's `npm ci` bakes it in, and Dependabot bumps it like
-# any other npm tool. CI never installs them.
-
 from blueprint_kit.components.model import Category, Component
 
 COMPONENTS: tuple[Component, ...] = (
@@ -28,8 +23,7 @@ COMPONENTS: tuple[Component, ...] = (
         label="OpenCode",
         package_sets=("opencode",),
         vscode_extensions=("sst-dev.opencode",),
-        # XDG: settings under ~/.config, the login (auth.json) and sessions
-        # under ~/.local/share.
+        # Settings under ~/.config, login and sessions under ~/.local/share.
         named_volumes={
             "opencode-config": ".config/opencode",
             "opencode-data": ".local/share/opencode",

@@ -1,9 +1,6 @@
-# Renders the chosen components' partials - templates/_partials/components/<name>.jinja -
-# one extension point at a time, for the shared templates:
-#   {{ contributions("readme_commands") | join("\n") }}
-# A partial is optional, and so is each macro in it: a component contributes
-# only where it has something to say. Imported `with context`, like a
-# template's own `{% import %}`, so the macros see the answers.
+# Usage: {{ contributions("readme_commands") | join("\n") }}
+# Partials and each macro in them are optional. Imported `with context`, so
+# the macros see the answers.
 
 from collections.abc import Iterable
 

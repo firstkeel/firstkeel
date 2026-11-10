@@ -1,7 +1,4 @@
-# The `github-tags` datasource: the tags and branches of a GitHub
-# repository, and the commits its tags point at, read with `git ls-remote` -
-# git's own protocol rather than the REST API, so there is no rate limit to
-# run into and no token to find. copier needs git anyway.
+# `git ls-remote` rather than the REST API: no rate limit, no token.
 # https://git-scm.com/docs/git-ls-remote
 
 import os
@@ -20,7 +17,7 @@ _SHA = re.compile(r"[0-9a-f]{40}")
 # points at, listed right after the tag object itself.
 _REF = re.compile(r"refs/(?P<kind>tags|heads)/(?P<name>[^\s^]+)(?P<peeled>\^\{\})?")
 _REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
-# What a tag may be here: it lands verbatim in the workflow's `# tag` comment.
+# It lands verbatim in the workflow's `# tag` comment.
 _TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}")
 
 
@@ -30,16 +27,14 @@ class GitHubLookupError(RuntimeError):
 
 @dataclass(frozen=True)
 class _Refs:
-    # Each tag mapped to the SHA of the commit it points at - for an annotated
-    # tag the commit, not the tag object, since that is what `uses:` pins.
+    # Annotated tags map to the commit, not the tag object: that's what `uses:` pins.
     tags: dict[str, str]
     branches: frozenset[str]
 
 
 def _ls_remote(repository: str) -> str:
-    # No terminal prompt: a repository that doesn't exist - or is private -
-    # fails instead of waiting for credentials nobody will type. Tags and
-    # branches only: a bare ls-remote also lists every pull request's refs.
+    # No terminal prompt: a missing or private repository fails instead of
+    # waiting for credentials. Tags and heads only, not every PR's refs.
     result = subprocess.run(  # noqa: S603 - a fixed command, the repository checked
         ["git", "ls-remote", "--tags", "--heads", f"{GITHUB}/{repository}.git"],  # noqa: S607
         capture_output=True,

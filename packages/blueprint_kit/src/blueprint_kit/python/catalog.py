@@ -1,13 +1,3 @@
-# The Python lines a generated project can run on - versions.toml, read and
-# validated here, and the one place a `python_version` answer is turned into
-# what it means. Everything downstream works off the result:
-#   copier.yml   offers python_version_choices().
-#   templates    get the line from python_version_spec() - requires-python,
-#                the README - and the lines a package claims from
-#                supported_python_lines() - its classifiers, CI's test matrix.
-#   Dockerfile   pulls the answer's own base image, PythonVersion.image (see
-#                blueprint_kit/pins/pins.toml).
-
 import re
 import tomllib
 from collections.abc import Mapping
@@ -70,8 +60,6 @@ class PythonVersion:
         return f"python-{self.name}"
 
 
-# --- loading ------------------------------------------------------------------
-
 _KEYS = {"label", "line"}
 
 
@@ -120,7 +108,6 @@ def load_python_versions(path: Path = VERSIONS_FILE) -> dict[str, PythonVersion]
     parsed = {name: _parse_version(name, body) for name, body in versions.items()}
     lines = [version.line for version in parsed.values()]
     if len(set(lines)) != len(lines):
-        # Two answers on one line would be the same answer twice.
         raise PythonVersionError(f"{path.name} names a Python line twice")
     return parsed
 
@@ -129,9 +116,6 @@ def load_python_versions(path: Path = VERSIONS_FILE) -> dict[str, PythonVersion]
 def python_versions() -> dict[str, PythonVersion]:
     """Read versions.toml - once per process."""
     return load_python_versions()
-
-
-# --- what the templates call --------------------------------------------------
 
 
 def python_version_choices() -> dict[str, str]:

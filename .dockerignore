@@ -1,6 +1,5 @@
-# Allowlist: only what the Dockerfiles COPY / bind-mount enters the build
-# context - keeps .git, caches, node_modules and .devcontainer/.env (local
-# secrets) out of every build.
+# Allowlist: only what the Dockerfile COPYs or bind-mounts, so .git, caches
+# and .devcontainer/.env (local secrets) stay out of the build context.
 *
 !pyproject.toml
 !uv.lock

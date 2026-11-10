@@ -34,10 +34,6 @@ OPTIONAL_ANSWERS = [
 def test_rendered_workflows_pass_zizmor(
     rendered: Rendered, lock: str, databases: list[str], web_automation: list[str]
 ) -> None:
-    # The generated project's own lint gate, offline, for every answer - CI's
-    # database service containers and image checks included. The whole
-    # project, as the gate runs it: dependabot.yml (and any pre-commit config)
-    # along with the workflows.
     project_dir = rendered(
         f"github_action_lock={lock}",
         f"databases={json.dumps(databases)}",
@@ -61,11 +57,7 @@ def test_rendered_project_passes_typos(
     databases: list[str],
     web_automation: list[str],
 ) -> None:
-    # The generated project's own spelling gate, with its own [tool.typos],
-    # over what the answers render - Jinja-filled text the template's source
-    # check never sees. pyproject.toml goes in on stdin, as scripts/lint feeds
-    # it: typos skips any file of that name. No git repository here, so
-    # .gitignore goes unread - harmless, a render has no caches to skip.
+    # pyproject.toml goes in on stdin: typos skips any file of that name.
     project_dir = rendered(
         f"project_type={project_type}",
         f"databases={json.dumps(databases)}",
@@ -92,10 +84,8 @@ def test_rendered_markdown_passes_rumdl(
     databases: list[str],
     web_automation: list[str],
 ) -> None:
-    # The generated project's own Markdown gate, with its own [tool.rumdl],
-    # over what the answers render - this repository's rumdl skips *.md.jinja,
-    # so a link to a file that only some answers render is checked here.
-    # --no-cache: the render is shared and read-only (tests/template/conftest.py).
+    # This repository's rumdl skips *.md.jinja. --no-cache: the render is
+    # shared and read-only.
     project_dir = rendered(
         f"project_type={project_type}",
         f"databases={json.dumps(databases)}",
@@ -149,9 +139,6 @@ def test_rendered_dockerfile_passes_hadolint(
     databases: list[str],
     web_automation: list[str],
 ) -> None:
-    # The generated project's own lint gate, with its own .hadolint.yaml, for
-    # every stage an answer adds - the service image, database shells and
-    # Chromium too.
     project_dir = rendered(
         f"project_type={project_type}",
         f"docker_image_lock={lock}",

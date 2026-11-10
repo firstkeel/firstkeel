@@ -5,9 +5,7 @@ cd "$(dirname -- "$0")/.."
 build_dir=$(mktemp -d)
 trap 'rm -rf "$build_dir"' EXIT HUP INT TERM
 uv build --out-dir "$build_dir"
-# --no-project ignores requires-python, so name the interpreter: the one uv
-# finds for this project (and `uv build` just fetched if it had to) - not
-# whatever Python comes first on PATH, which may be too old for the wheel.
+# --no-project ignores requires-python, so name the interpreter.
 python=$(uv python find)
 env -u PYTHONPATH uv run --isolated --no-project --python "$python" \
   --with "$build_dir"/*.whl -- \

@@ -1,15 +1,4 @@
-# Everything a generated project pins, and where each pin stands - pins.toml,
-# read and validated here, and the one place a pin is turned into what a
-# template renders. Offline: nothing here asks a registry anything.
-#
-#   pins.toml           WHAT is pinned, HOW each pin moves (`track`) and
-#                       WHERE it stands now (`version`, `digest`) - moved by
-#                       hand with scripts/update_cached_versions (refresh.py).
-#   docker_image_lock   HOW the Dockerfile and docker-compose.yml state an
-#                       image - CI's service containers read the latter's.
-#   github_action_lock  HOW the workflows state an action.
-#   version_constraint  HOW the manifests state a package - see
-#                       blueprint_kit/dependencies/catalog.py.
+# Offline: refresh.py is the only thing that asks a registry.
 
 import re
 import tomllib
@@ -58,23 +47,19 @@ class PinsError(ValueError):
 @dataclass(frozen=True)
 class Pin:
     datasource: Datasource
-    # What templates and package_sets.toml name the pin by.
     key: str
     # What the registry looks up: an image, `owner/repo`, a package name.
     package: str
-    # The pattern a new version has to match (`track`) - None when the
-    # registry's newest stable release will do, or when the pin is held.
+    # None: newest stable release, or held.
     track: re.Pattern[str] | None
-    # `track = false`: the version only moves by hand; the digest still does.
+    # `track = false`: the version moves only by hand; the digest still does.
     held: bool
-    # None until the first refresh: a pin just added has no version yet.
+    # None until the first refresh.
     version: str | None
-    # docker: the image index digest. github-tags: the commit SHA the tag
-    # points at. None for a registry without one, or before the first refresh.
+    # docker: image index digest; github-tags: the tag's commit SHA.
     digest: str | None
-    # The ref `docker_image_lock: latest` / `github_action_lock: major`
-    # renders, `{major}` standing for the version's first number. None when
-    # there is none: those answers render the version itself.
+    # What `latest` / `major` locks render; `{major}` is the version's first
+    # number. None: those answers render the version itself.
     floating: str | None
 
     def fits(self, version: str) -> bool:
@@ -108,34 +93,27 @@ class Pin:
 Pins = dict[Datasource, dict[str, Pin]]
 
 
-# --- loading ------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class _Shape:
     """What a registry's pins look like."""
 
     package: re.Pattern[str]
-    # What a version may be: it lands verbatim in a generated file.
+    # It lands verbatim in a generated file.
     version: re.Pattern[str]
-    # None for a registry without digests - nor floating refs.
     digest: re.Pattern[str] | None
-    # Whether `track` must be given: no registry-wide "newest" to fall back on.
+    # No registry-wide "newest" to fall back on.
     needs_track: bool
-    # The `floating` a pin without one gets; None when it must name its own.
+    # Default `floating`; None when each pin must name its own.
     floating: str | None = None
 
 
 # An image as `FROM` names it: `python`, `qdrant/qdrant`, `ghcr.io/owner/image`.
 _IMAGE = re.compile(r"[a-z0-9]+(?:[._:/-][a-z0-9]+)*")
 _REPOSITORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
-# npm's may be scoped.
 _PACKAGE = re.compile(r"(?:@[a-z0-9][a-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*")
-# Docker's own tag grammar.
 _DOCKER_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 # A git tag, as far as it may land in a workflow's `# tag` comment.
 _GIT_TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}")
-# The characters a PEP 440 or semver version can contain.
 _PACKAGE_VERSION = re.compile(r"[0-9][0-9A-Za-z.+!-]*")
 
 _SHAPES: Mapping[Datasource, _Shape] = {
@@ -147,7 +125,6 @@ _SHAPES: Mapping[Datasource, _Shape] = {
         _GIT_TAG,
         re.compile(r"[0-9a-f]{40}"),
         needs_track=True,
-        # The major tag most actions move along with every release: `v7`.
         floating="v{major}",
     ),
     Datasource.PYPI: _Shape(_PACKAGE, _PACKAGE_VERSION, None, needs_track=False),
@@ -158,8 +135,7 @@ _KEYS = {"package", "track", "version"}
 _KEY = re.compile(r"[A-Za-z0-9@/._-]+")
 # A branch or tag name, `{major}` allowed: `v{major}`, `{major}-trixie`.
 _FLOATING = re.compile(r"[A-Za-z0-9_{][A-Za-z0-9_.{}/+-]*")
-# What Python's re has and RE2 - Renovate's engine - hasn't: lookarounds and
-# backreferences. Kept out, so a track means the same to both.
+# Lookarounds and backreferences: Python-only, not in RE2 (Renovate's engine).
 _NOT_RE2 = re.compile(r"\(\?<?[=!]|\\[1-9]|\(\?P=")
 # Where a template may name an action inside its repository: `init`, `a/b`.
 _PATH = re.compile(r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*")
@@ -314,9 +290,6 @@ def settled(found: Pin) -> tuple[str, str | None]:
             f"{found.datasource}.{found.key} has no version yet - run {REFRESH_COMMAND}"
         )
     return found.version, found.digest
-
-
-# --- what the templates call --------------------------------------------------
 
 
 def docker_image_name(key: str) -> str:

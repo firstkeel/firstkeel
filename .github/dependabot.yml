@@ -1,14 +1,5 @@
-# Keeps every pinned version from silently aging - one entry per lock point:
-# GitHub Actions (SHA-pinned in the workflows), python packages (uv.lock), npm
-# lint tools (package-lock.json), the coding-agent CLIs
-# (.devcontainer/agents/package-lock.json) and the Docker images pulled in
-# .devcontainer/Dockerfile (python, uv, node and hadolint).
-#
-# `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
-# major bumps stay individual PRs so breaking changes get reviewed alone.
-# `cooldown` holds each release back 7 days before Dependabot proposes it, so a
-# yanked or compromised release has time to be caught first. Security
-# updates skip the wait.
+# Majors stay individual PRs. `cooldown` gives a yanked or compromised release
+# 7 days to be caught; security updates skip it.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -57,8 +48,6 @@ updates:
       docker-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # The python tag names the project's Python line - the one
-      # requires-python in pyproject.toml pins too. A bot PR would move one
-      # without the other, so the line moves by hand; digests still update.
+      # The line must move with requires-python, so by hand; digests still update.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]

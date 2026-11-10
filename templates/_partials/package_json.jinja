@@ -1,9 +1,4 @@
-{#- package_json(name, description, group) renders an npm tools manifest:
-    the npm `group` of the package sets (package_sets.toml) as its
-    devDependencies, and the packages of it whose install scripts
-    [allow_scripts] approves as its allowScripts. package.json is the "dev"
-    group, .devcontainer/agents/package.json the "agents" one. Import it
-    `with context`, so it sees the answers. -#}
+{#- Import `with context`: the macro reads the answers. -#}
 {%- macro package_json(name, description, group) -%}
 {
   "name": "{{ name }}",

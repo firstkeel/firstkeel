@@ -1,9 +1,6 @@
-{#- DuckDB - a file on the workspace service. Which macro renders what, and
-    where: blueprint_kit/components/model.py. -#}
 
 {%- macro workspace_env(host, credential) -%}
-# The DuckDB database file (src/{{ package_name }}/duckdb_db.py) - in the
-# data folder, so it survives rebuilds and stays out of git.
+# In the data folder, so it survives rebuilds and stays out of git.
 DUCKDB_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.duckdb
 {%- endmacro %}
 

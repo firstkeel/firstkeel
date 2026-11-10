@@ -28,8 +28,6 @@ def test_greet_rejects_blank_name(capsys: pytest.CaptureFixture[str]) -> None:
 def test_errors_reach_stderr_as_json(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The formatter has its own tests (tests/test_logging_config.py); this one
-    # only checks that the CLI wires LOG_FORMAT through to it.
     monkeypatch.setenv("LOG_FORMAT", "json")
 
     exit_code = main(["greet", "   "])

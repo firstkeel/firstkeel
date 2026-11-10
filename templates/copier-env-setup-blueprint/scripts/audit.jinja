@@ -1,13 +1,9 @@
 #!/bin/sh
-# The security audits that need network access - audit.yml runs this script
-# weekly in CI. zizmor's online audits need GH_TOKEN; without one it falls
-# back to offline mode with a warning.
+# The network audits. zizmor's online audits need GH_TOKEN.
 . "$(dirname -- "$0")/lib.sh"
 
-# uv export flattens uv.lock into the requirements format pip-audit
-# understands; the export includes hashes, which is what lets --disable-pip
-# resolve the audit without a pip installation step. One function so `check`
-# can't record a false pass from auditing a missing or empty export.
+# The export's hashes let --disable-pip skip installing. One function, so a
+# failed export can't pass.
 pip_audit_locked() {
   reqs="$(mktemp)" || return 1
   uv export --quiet --format requirements-txt --all-groups --no-emit-project \

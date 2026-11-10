@@ -16,8 +16,7 @@ _REMOTE_OWNER = re.compile(
 def _capture(*command: str) -> str | None:
     """Run a command, returning its stripped stdout, or None if it failed or hung."""
     try:
-        # S603: only ever called with the fixed commands below, never user input.
-        result = subprocess.run(  # noqa: S603
+        result = subprocess.run(  # noqa: S603 - fixed commands only
             command, capture_output=True, text=True, check=True, timeout=TIMEOUT_SECONDS
         )
     except subprocess.CalledProcessError, subprocess.TimeoutExpired, FileNotFoundError:

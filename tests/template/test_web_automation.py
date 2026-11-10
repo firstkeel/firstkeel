@@ -170,7 +170,7 @@ def test_web_automation_decides_the_setup(
     agents_md = (project_dir / "AGENTS.md").read_text()
     assert ("## Browsing the web" in agents_md) is agents
     dependabot = (project_dir / ".github/dependabot.yml").read_text()
-    assert ("Chromium has no entry of its own" in dependabot) is playwright
+    assert ("Chromium has no entry" in dependabot) is playwright
     security = (project_dir / "SECURITY.md").read_text()
     assert "production image" not in security
 

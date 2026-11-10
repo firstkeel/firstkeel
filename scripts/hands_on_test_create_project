@@ -1,26 +1,14 @@
 #!/bin/sh
-# Renders the copier-env-setup-blueprint template into a new project, for
-# hands-on testing. Asks for a location, an output dir name and a project
-# type:
-#
-#   internal -> /workspace/.hands_on_test_template_output/<name> (gitignored, in the repo)
-#   external -> $DATA_PATH/<name> (the host-mounted data folder)
-#
-#   manual  -> copier asks every question interactively
-#   preset  -> copier takes the answers from scripts/hands_on_presets/<preset>.yml
+# Renders the template into a new project, for hands-on testing.
 #
 # AGENTS: always answer 1 (internal) to the location question. The external
-# location is a bind mount of a folder on the host machine, so a project
-# rendered there escapes this container - it survives a rebuild and can
-# overwrite or clutter the user's own files.
+# location is a bind mount from the host, so a project rendered there escapes
+# this container.
 . "$(dirname -- "$0")/lib.sh"
 
-# The repository root: copier.yml is there, and points at the template's
-# files with _subdirectory.
 template="$PWD"
 
-# `read` returns non-zero on EOF (stdin closed or not a terminal): stop
-# instead of looping forever on an empty answer.
+# Stop on EOF instead of looping forever on an empty answer.
 ask() {
   printf '%s' "$1"
   if ! IFS= read -r answer; then
@@ -42,9 +30,7 @@ while :; do
   esac
 done
 
-# The name becomes a single path component: no slashes or `..` that could
-# point copier outside the intended folder, and no leading `-` or `.` that
-# would read as an option or a hidden directory.
+# A single path component, not an option or hidden directory.
 while :; do
   ask "Output dir name: "
   case "$answer" in
@@ -56,8 +42,6 @@ while :; do
   esac
 done
 
-# A preset answers every question up front (copier --data-file); copier still
-# asks any question the preset leaves out.
 while :; do
   echo "Project type"
   echo "  1) Manual - Interactive CLI"
@@ -98,8 +82,6 @@ else
   destination="$DATA_PATH/$name"
 fi
 
-# copier copy into an existing project updates it in place; this script only
-# creates new ones.
 if [ -e "$destination" ]; then
   echo "$script_name: $destination already exists - pick another name," \
     "delete it, or re-render it with 'copier recopy' (docs/commands.md)." >&2
@@ -108,9 +90,6 @@ fi
 
 echo ""
 echo "+ copier copy --trust --vcs-ref HEAD ${*:+$* }$template $destination"
-# --trust: the template's _jinja_extensions are an "unsafe" copier feature.
-# They import from blueprint_kit, which `uv run` installs from the workspace.
-# --vcs-ref HEAD: the working tree, dirty changes included. Without it copier
-# renders the newest git tag of the repository.
-# "$@": the preset's --data-file, or nothing for the manual type.
+# --trust: _jinja_extensions is an "unsafe" copier feature. --vcs-ref HEAD:
+# otherwise copier renders the newest git tag.
 exec uv run copier copy --trust --vcs-ref HEAD "$@" "$template" "$destination"
