@@ -85,11 +85,11 @@ def test_web_automation_decides_the_setup(
     if playwright:
         # The Node.js playwright bundles links libatomic - in the runtime
         # stage, before playwright first runs, and for the service's launches.
-        runtime = dockerfile[
+        runtime_stage = dockerfile[
             dockerfile.index("AS runtime\n") : dockerfile.index("AS dev\n")
         ]
         atomic = "    && apt-get install -y --no-install-recommends libatomic1 \\\n"
-        assert runtime.index(atomic) < runtime.index(install)
+        assert runtime_stage.index(atomic) < runtime_stage.index(install)
     # Under /usr/local, which the dev user may write, so it can install the
     # build a newer playwright names.
     browsers = "ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/lib/ms-playwright\n"
