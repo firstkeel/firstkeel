@@ -116,5 +116,15 @@ jobs:
       # installs them - the online tests run a generated project's browser.
       - name: Install Chromium's system libraries
         run: uv run playwright install-deps chromium-headless-shell
+      # The template tests run the generated project's prettier gates - with
+      # this repo's prettier, as the devcontainer bakes it in (/opt/npm-tools).
+      # On PATH, as the tests call it bare.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+      - name: Install npm tools
+        run: |
+          npm ci
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: pytest
         run: uv run pytest --cov -n auto
