@@ -109,14 +109,14 @@ package = "python"
 track = false
 floating = "slim"
 version = "3.15-slim"
-digest = "sha256:e97b88e416c3c01eb427b21fd8cd3ebf006e6ee38afcfcc3cae1c54ee2ab0a75"
+digest = "sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928"
 
 [docker.python-previous]
 package = "python"
 track = false
 floating = false
 version = "3.14-slim"
-digest = "sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d"
+digest = "sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f"
 
 # The services .devcontainer/docker-compose.yml runs, one per component with
 # a service, keyed after it - the official images. Each data
@@ -157,8 +157,8 @@ digest = "sha256:9bfc89f9914fc14876a88c05270685921a55b8877b254a98bcc1cc2f0a424cd
 package = "neo4j"
 track = '2026\.\d+\.\d+-community-trixie'
 floating = "{major}-community-trixie"
-version = "2026.10.1-community-trixie"
-digest = "sha256:7dbd307cc8f35d6a061cf71659d3d8f783c3db9e8c2f5bb9d54f77921931952a"
+version = "2026.10.2-community-trixie"
+digest = "sha256:81a165de8c9aff9d28b7cc1830331d8ac903a671a1d9fe9eda95a076cdea4b31"
 
 [docker.redis]
 package = "redis"
@@ -214,9 +214,9 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 # Kept in step with ../dependencies/package_sets.toml by the refresh, sorted.
 # Notes about a package belong there, next to the sets that use it.
 [pypi]
-crawlee = { version = "1.11.1" }
+crawlee = { version = "1.11.2" }
 duckdb = { version = "2.0.0" }
-fastapi = { version = "0.162.0" }
+fastapi = { version = "0.162.4" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
 httpx2 = { version = "2.16.0" }
@@ -227,7 +227,7 @@ neo4j = { version = "6.4.1" }
 pandas = { version = "3.1.1" }
 pandas-stubs = { version = "3.1.0.261029" }
 pip-audit = { version = "2.10.1" }
-playwright = { version = "1.64.1" }
+playwright = { version = "1.65.0" }
 polars = { version = "2.1.0" }
 psycopg = { version = "3.3.8" }
 pyarrow = { version = "26.0.1" }
@@ -243,7 +243,7 @@ redis = { version = "8.1.0" }
 ruff = { version = "0.17.4" }
 rumdl = { version = "0.3.2" }
 sqlalchemy = { version = "2.1.8" }
-tombi = { version = "1.10.0" }
+tombi = { version = "1.11.2" }
 types-pyyaml = { version = "6.0.12.20261103" }
 typos = { version = "1.52.0" }
 uvicorn = { version = "0.54.0" }
@@ -251,9 +251,9 @@ validate-pyproject = { version = "0.27" }
 zizmor = { version = "1.32.0" }
 
 [npm]
-"@anthropic-ai/claude-code" = { version = "2.1.319" }
+"@anthropic-ai/claude-code" = { version = "2.1.322" }
 "@openai/codex" = { version = "0.167.0" }
-"@opencode/cli" = { version = "2.2.6" }
-"@playwright/cli" = { version = "0.1.23" }
+"@opencode/cli" = { version = "2.2.7" }
+"@playwright/cli" = { version = "0.1.24" }
 is-odd = { version = "3.0.1" }
 prettier = { version = "3.9.10" }
