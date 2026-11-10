@@ -12,7 +12,7 @@ from blueprint_kit.copier_extension import CopierExtension
 from blueprint_kit.dependencies.catalog import package_set_choices
 from blueprint_kit.project_types.catalog import project_type_choices
 from blueprint_kit.python.catalog import python_version_choices
-from tests.paths import TEMPLATE
+from tests.paths import COPIER_YML
 from tests.rendering import render
 
 
@@ -34,7 +34,7 @@ def test_computed_choices_keep_the_catalog_order(
 ) -> None:
     # Copier shows choices in the order they render - `tojson` on a mapping
     # would sort them by label instead of the catalog's order.
-    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    questions = yaml.safe_load(COPIER_YML.read_text())
     env = Environment(extensions=[CopierExtension])
     rendered = yaml.safe_load(env.from_string(questions[question]["choices"]).render())
     assert rendered == [list(pair) for pair in choices().items()]

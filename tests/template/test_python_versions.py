@@ -10,7 +10,7 @@ from blueprint_kit.copier_extension import CopierExtension
 from blueprint_kit.pins.catalog import Datasource, docker_image
 from blueprint_kit.project_types.catalog import Feature, project_types
 from blueprint_kit.python.catalog import python_version_spec, supported_python_lines
-from tests.paths import TEMPLATE
+from tests.paths import COPIER_YML
 from tests.rendering import PINS, PROJECT_TYPES, PYTHON_VERSIONS, Rendered
 
 
@@ -70,7 +70,7 @@ def test_python_version_reaches_every_file(
 def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
     # Copier renders choice labels - render them the same way, for the image
     # the python_version answer pulls.
-    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    questions = yaml.safe_load(COPIER_YML.read_text())
     env = Environment(extensions=[CopierExtension])
     python_image = env.from_string(questions["python_image"]["default"]).render(
         python_version=python_version

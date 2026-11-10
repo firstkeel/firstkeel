@@ -15,7 +15,7 @@
     past line-width, so an answer goes in an array written one item per line
     with a trailing comma (a layout tombi keeps at any length), and its
     comment on the line above, never after it. -#}
-{%- from "_partials/requirements.toml.jinja" import dependency_groups, requirement_lines, version_policy with context -%}
+{%- from "templates/_partials/requirements.toml.jinja" import dependency_groups, requirement_lines, version_policy with context -%}
 [project]
 {%- if 'distributable' not in features %}
 # Not a distributable package (no [build-system] and [tool.uv] package = false):

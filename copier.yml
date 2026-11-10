@@ -1,10 +1,14 @@
 _min_copier_version: "9.19.1"
 
+# docs/architecture/layout.md.
+_subdirectory: templates/copier-env-setup-blueprint
+
+# Imported from whatever environment copier runs in: here, `uv run` makes that
+# the workspace's editable install of packages/blueprint_kit.
 _jinja_extensions:
   - blueprint_kit.copier_extension.CopierExtension
 
 _exclude:
-  - copier.yml
   # Jinja partials other templates include or import - never output on their own.
   - _partials
 

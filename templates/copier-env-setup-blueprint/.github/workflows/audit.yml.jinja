@@ -1,4 +1,4 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 # Re-runs the network security audits weekly: advisories are published on
 # their own clock, so a repo with no pushes would otherwise never learn of a
 # known vulnerability in a pinned dependency. Runs scripts/audit itself, so

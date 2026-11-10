@@ -50,11 +50,17 @@ See [README.md](README.md) for the full feature description.
 
 ## Where code goes
 
+- `copier.yml` - the template's questions and settings
 - `templates/copier-env-setup-blueprint/` - the Copier template: what a generated
   project contains.
+- `templates/_partials/` - Jinja the templates include or import, never rendered on
+  its own. Include it by its path from the root (`templates/_partials/...`).
 - `packages/blueprint_kit/` - the template's Python, a uv workspace member, with
   the data it renders from (pins, package sets, project types, Python lines).
 - `tests/` - one suite for both.
+
+Render from the root with `--vcs-ref HEAD` (`uv run copier copy --trust --vcs-ref
+HEAD . <dest>`). Without it copier renders the newest git tag, not your changes.
 
 Jinja holds no complex logic. It may choose between two texts on one condition,
 loop over data the package prepared, look up a literal, join answers, and call a

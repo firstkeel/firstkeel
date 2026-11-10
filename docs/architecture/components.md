@@ -2,8 +2,8 @@
 
 Every optional feature of the template is a component: a spec in
 `blueprint_kit/components/<category>.py` plus an optional partial in
-`_partials/components/<name>.jinja`. The steps for adding one are in the header of
-`blueprint_kit/components/catalog.py`.
+`templates/_partials/components/<name>.jinja`. The steps for adding one are in the
+header of `blueprint_kit/components/catalog.py`.
 
 ## Shared templates never name a component
 

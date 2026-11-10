@@ -1,4 +1,4 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 # CodeQL static analysis of the python code and the GitHub Actions workflows;
 # findings appear under the Security tab. Advisory, not a merge gate -
 # ci.yml's `ci-success` is the only required check (.github/rulesets/).

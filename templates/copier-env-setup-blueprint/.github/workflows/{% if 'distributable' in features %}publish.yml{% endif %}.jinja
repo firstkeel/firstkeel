@@ -1,4 +1,4 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 # Publishes a GitHub Release to PyPI via Trusted Publishing (OIDC) - no API
 # token to store. hatch-vcs derives the version from the release's tag. The
 # publish job runs in the `production` environment, so an OIDC token is only
