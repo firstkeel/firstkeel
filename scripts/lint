@@ -1,7 +1,5 @@
 #!/bin/sh
-# Every read-only check in one run. Keeps going on failure and summarizes at
-# the end, so one run shows everything that is wrong. Auto-fix with
-# scripts/fix. CI's lint job runs this script, a log group per command.
+# Every read-only check. Auto-fix with scripts/fix.
 . "$(dirname -- "$0")/lib.sh"
 
 require_npm_tools

@@ -54,4 +54,3 @@ def test_fixed_pins_the_pinned_versions(rendered: Rendered) -> None:
         **package["devDependencies"],
         **agents["devDependencies"],
     } == PINNED_VERSIONS["npm"]
-    assert "these pin exact versions." in pyproject

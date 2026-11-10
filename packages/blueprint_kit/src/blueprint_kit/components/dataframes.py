@@ -1,8 +1,5 @@
-# The dataframe libraries - the `dataframes` question, asked once there is a
-# notebook or a database to use them with (model.ASKED_WITH). Each is a dev
-# dependency, which is all a notebook needs, so a production install goes
-# without it. A database's data is read by the package itself, so with one
-# the `-runtime` component makes it a runtime dependency too.
+# Dev dependencies, which is all a notebook needs; with a database the
+# `-runtime` component makes them runtime dependencies too.
 
 from blueprint_kit.components.model import Category, Component
 

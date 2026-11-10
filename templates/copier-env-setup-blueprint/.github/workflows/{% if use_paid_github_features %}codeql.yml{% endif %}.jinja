@@ -1,10 +1,6 @@
 {%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
-# CodeQL static analysis of the python code and the GitHub Actions workflows;
-# findings appear under the Security tab. Advisory, not a merge gate -
-# ci.yml's `ci-success` is the only required check (.github/rulesets/).
-#
-# Free on public repos; private repos need paid GitHub Advanced Security, or
-# the results upload fails. - delete this workflow then.
+# Advisory, not a merge gate. Free on public repos only: a private one needs
+# GitHub Advanced Security, or the upload fails.
 name: CodeQL
 
 on:
@@ -12,18 +8,14 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # Weekly re-scan: CodeQL's query packs improve continuously, so unchanged
-    # code can grow new findings between pushes.
+    # New queries can find issues in unchanged code.
     - cron: "22 3 * * 1"
 
-# A new push on the same branch/PR supersedes an in-flight run. Scheduled runs
-# share this group (github.ref is the default branch there too), so exempt
-# them - the weekly re-scan is the one run nothing else repeats.
+# Scheduled runs share the default branch's group, so exempt them from cancelling.
 concurrency:
   group: {% raw %}${{ github.workflow }}{% endraw %}-{% raw %}${{ github.ref }}{% endraw %}
   cancel-in-progress: {% raw %}${{ github.event_name != 'schedule' }}{% endraw %}
 
-# default to nothing; the job grants itself exactly what it needs
 permissions: {}
 
 jobs:
@@ -33,8 +25,6 @@ jobs:
     permissions:
       contents: read # checkout
       security-events: write # upload the analysis results
-    # One parallel job per language; one failing language shouldn't cancel
-    # the others.
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +32,6 @@ jobs:
     steps:
       - uses: {{ action("checkout") }}
         with:
-          # don't leave the workflow token in .git/config for later steps
           persist-credentials: false
       - uses: {{ action("codeql", "init") }}
         with:

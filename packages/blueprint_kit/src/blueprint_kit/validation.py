@@ -13,8 +13,6 @@ def is_package_name(value: object) -> bool:
     )
 
 
-# Single source of truth for the slug shape. `copier.yml` validators and the
-# default-suggesting helpers below both go through here, so they cannot drift.
 _SLUG = re.compile(r"^[a-z][a-z0-9\-]+$")
 
 SLUG_HELP = "must start with a letter, followed one or more letters, digits or dashes all lowercase."
@@ -39,8 +37,7 @@ def slug_or_none(value: object) -> str | None:
     return str(value) if is_slug(value) else None
 
 
-# Deliberately loose - one `@`, a dotted domain, no whitespace. Full address
-# grammar is beyond a regex; this only catches answers that are no email.
+# Deliberately loose: only catches answers that are clearly not an email.
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 EMAIL_HELP = "must be an email address, like `name@example.com`."

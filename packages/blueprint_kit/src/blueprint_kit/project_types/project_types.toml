@@ -1,31 +1,12 @@
-# The kinds of project the template generates - the `project_type` answer.
+# Templates never test a type by name: a type is a choice of app components
+# and features; a new combination needs no template change.
 #
-# A type is data, not template code: the templates never test a type by name.
-# A type picks what the project is for - its app components (Category.APP in
-# ../components/) - and whether it is distributable; the user's answers add
-# the rest. A new type that combines existing parts needs no template change.
-#
-# A type:
-#   label         - the text copier shows for the choice. Types appear in the
-#                   questionnaire in the order they appear here.
+#   label         - the questionnaire's text, in file order.
 #   description   - the suggested `project_description`.
-#   features      - how the project is built (Feature in catalog.py):
-#     distributable  built into a wheel and published to PyPI: [build-system],
-#                    version from git tags, py.typed, publish.yml,
-#                    scripts/check_build and CI's build job
-#   components    - its app components (../components/app.py): the CLI, the
-#                   web API, the crawler service... At most one of them may
-#                   own the production image.
-#   package_sets  - sets from ../dependencies/package_sets.toml merged into
-#                   whatever `package_set` the user picks (optional) -
-#                   usually label-less building blocks.
-#
-# Adding a type:
-#   1. Add it below.
-#   2. If it needs something no app component provides, add one to
-#      ../components/app.py (see ../components/catalog.py).
-# tests/template/ and tests/e2e/ render, lock and run the gates of every type
-# listed here.
+#   features      - Feature in catalog.py. `distributable`: [build-system],
+#                   git-tag versions, py.typed, publish.yml, CI's build job.
+#   components    - app components; at most one may own the production image.
+#   package_sets  - merged into the `package_set` answer (optional).
 
 [types.python-project]
 label = "Python project - an application or scripts, run from its repository"

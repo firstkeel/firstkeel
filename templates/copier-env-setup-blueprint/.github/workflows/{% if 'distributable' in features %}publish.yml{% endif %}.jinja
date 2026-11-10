@@ -1,13 +1,11 @@
 {%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
-# Publishes a GitHub Release to PyPI via Trusted Publishing (OIDC) - no API
-# token to store. hatch-vcs derives the version from the release's tag. The
-# publish job runs in the `production` environment, so an OIDC token is only
-# minted for a run
+# Publishes a GitHub Release to PyPI via Trusted Publishing. An OIDC token is
+# minted only for a run
 {%- if use_paid_github_features %}
-# that environment's protection rules (Settings -> Environments) allow.
+# the `production` environment's protection rules allow.
 {%- else %}
-# from a branch or tag that environment allows - restrict it under Settings ->
-# Environments -> Deployment branches and tags, e.g. to `v*`.
+# from a branch or tag the `production` environment allows - restrict it under
+# Settings -> Environments -> Deployment branches and tags, e.g. to `v*`.
 {%- endif %}
 #
 # Configure a Trusted Publisher on PyPI against:
@@ -15,12 +13,8 @@
 #   workflow: publish.yml, environment: production
 # Renaming this file or the environment needs the same change on PyPI.
 #
-# A release can tag any commit, on any branch, and nothing about the tag says
-# CI passed on it - so the verify job checks the tagged commit itself before
-# the publish job can mint a credential: it must be on main, with ci.yml's
-# ci-success green on it. No lint/test run here: that is CI's verdict, read
-# rather than repeated. The sdist and wheel are built fresh, from exactly the
-# tagged commit.
+# A release can tag any commit, so verify checks the tagged commit is on main
+# with ci-success green before publish can mint a credential.
 name: Publish
 
 on:
@@ -53,7 +47,6 @@ jobs:
             echo "::error::$GITHUB_REF_NAME tags $GITHUB_SHA, which is not on main - publish a new release whose tag is a commit on main."
             exit 1
           fi
-      # On the commit itself - the run of ci.yml its push to main started.
       - name: Check ci-success passed on the tagged commit
         env:
           GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
@@ -74,27 +67,23 @@ jobs:
       url: https://pypi.org/project/{{ repo_name }}/
     permissions:
       contents: read
-      # Exchanged for a short-lived PyPI upload credential via Trusted
-      # Publishing, and used to sign the PEP 740 attestations - see the publish
-      # step below. This job's only: verify never holds it.
+      # Exchanged for a short-lived PyPI upload credential and used to sign the
+      # PEP 740 attestations. This job's only: verify never holds it.
       id-token: write
     steps:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
           fetch-depth: 0
-      # No setup-python: uv installs the Python requires-python asks for. No
-      # cache: this run publishes with id-token: write, so a cache poisoned
-      # by a lower-privileged run must not reach it (zizmor flags it).
+      # No cache: a cache poisoned by a lower-privileged run must not reach a
+      # job with id-token: write.
       - uses: {{ action("setup-uv") }}
         with:
           enable-cache: false
       - name: Build sdist and wheel
         run: uv build
-      # PyPA's action rather than `uv publish`, which can't produce PEP 740
-      # attestations: Sigstore-signed statements binding each file to this
-      # workflow, which PyPI verifies and shows on the release page. No
-      # `password`, so it uses Trusted Publishing and fails loudly without it.
+      # Not `uv publish`: it can't produce PEP 740 attestations. No `password`,
+      # so it fails loudly without Trusted Publishing.
       - name: Publish to PyPI
         uses: {{ action("pypi-publish") }}
         with:

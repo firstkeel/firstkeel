@@ -1,37 +1,22 @@
-# What each `package_set` answer puts into the generated project's
-# pyproject.toml and package.json - package names only, never versions.
-# Versions are a separate concern (the [pypi] and [npm] pins in
-# ../pins/pins.toml and the `version_constraint` answer, see catalog.py), so
-# any number of sets can share a package without repeating, or disagreeing
-# on, its version. A set names a package by its pin's key - its name, unless
-# pins.toml pins it under another key.
+# Package names only - versions come from ../pins/pins.toml, so sets can share
+# a package without disagreeing on its version. A set names a package by its
+# pin's key.
 #
 # A set:
-#   label    - the text copier shows for the choice. Sets appear in the
-#              questionnaire in the order they appear here. A set without a
-#              label is a building block: the questionnaire doesn't offer
-#              it, but other sets can extend it and project types
-#              (../project_types/project_types.toml) pull it in on top of
-#              whatever set the user picks.
-#   extends  - sets whose packages this one includes too (optional).
-#   <ecosystem>.<group> - the packages it adds there:
+#   label    - the questionnaire's text, in file order. No label: a building
+#              block that other sets extend or project types pull in.
+#   extends  - sets whose packages it includes (optional).
+#   <ecosystem>.<group>:
 #     python.runtime                  [project.dependencies]
 #     python.build                    [build-system] requires
 #     python.lint / .release / .dev   [dependency-groups]
 #     npm.dev                         package.json devDependencies
 #     npm.agents                      .devcontainer/agents/package.json
-#                                     devDependencies - the coding-agent
-#                                     CLIs, which only the devcontainer
-#                                     image installs
-#   Python packages may carry extras: "pydantic[email]". A package two sets
-#   both pull in keeps the union of their extras.
+#   Python extras ("pydantic[email]") from every set that names a package are
+#   merged.
 #
-# Per package, at the bottom: [allow_scripts] (whose install scripts run) and
-# [notes] (a line about it).
-#
-# Adding a set is two steps: add it below, then run
-# scripts/update_cached_versions so its packages get a pin. The tests fail
-# until every package named here has one.
+# After adding a set, run scripts/update_cached_versions so its packages get
+# a pin - the tests fail until every package named here has one.
 
 [sets.essential]
 label = "Essential - the toolchain the project needs"
@@ -62,29 +47,21 @@ extends = ["essential"]
 python.dev = ["pyjokes"]
 npm.dev = ["is-odd"]
 
-# --- building blocks: no label, pulled in by project types --------------------
+# Building blocks.
 
-# What a distributable package (the `distributable` feature) needs to build.
-# The build backend isn't in uv.lock - every build fetches it afresh - so its
-# floor keeps out a release too old for the metadata the template writes
-# (PEP 639's `license-files`). No release tools: publish.yml uploads with
-# PyPA's action, and `uv publish` covers a manual upload.
+# The build backend isn't in uv.lock, so its floor must support PEP 639's
+# `license-files`.
 [sets.packaging]
 python.build = ["hatch-vcs", "hatchling"]
 
-# The web stack of the `web-api` feature. httpx2 is what FastAPI's TestClient
-# (Starlette's) sends its requests with - plain httpx still works there, but
-# only with a deprecation warning.
+# TestClient warns on plain httpx.
 [sets.fastapi]
 python.runtime = ["fastapi", "uvicorn[standard]"]
 python.dev = ["httpx2"]
 
-# The drivers of the `databases` components (see
-# ../components/databases.py). SQLite's, sqlite3, ships with Python.
 [sets.duckdb]
 python.runtime = ["duckdb"]
 
-# SQLite and PostgreSQL share SQLAlchemy, over the driver each already has.
 [sets.sqlalchemy]
 python.runtime = ["sqlalchemy"]
 
@@ -103,35 +80,22 @@ python.runtime = ["neo4j"]
 [sets.redis]
 python.runtime = ["redis"]
 
-# The tools of the `web_automation` components (see
-# ../components/web_automation.py).
-# Crawlee's parsel extra is its HTML parser; Playwright's browser isn't a
-# package - `playwright install` fetches the build this pin brings.
 [sets.crawlee]
 python.runtime = ["crawlee[parsel]"]
 
 [sets.playwright]
 python.runtime = ["playwright"]
 
-# Both chosen: Crawlee's PlaywrightCrawler, in the same Chromium.
 [sets.crawlee_playwright]
 python.runtime = ["crawlee[playwright]"]
 
-# Playwright for the coding agents (with a harness only) - Microsoft's CLI,
-# which drives a browser from the shell. It brings its own Playwright build,
-# so its Chromium is installed separately (.devcontainer/Dockerfile).
+# Brings its own Playwright build, so its Chromium is installed separately.
 [sets.playwright_cli]
 npm.agents = ["@playwright/cli"]
 
-# The notebook editor of the `notebooks` components (see
-# ../components/notebooks.py) - a dev tool: the notebooks import the package,
-# never the other way round, so the production image goes without it.
 [sets.marimo]
 python.dev = ["marimo"]
 
-# The libraries of the `dataframes` components (see
-# ../components/dataframes.py): dev tools for the notebooks, and with a
-# database a `_runtime` set each, for the package that reads it.
 [sets.pandas]
 python.dev = ["pandas", "pandas-stubs"]
 
@@ -150,8 +114,6 @@ python.dev = ["pyarrow"]
 [sets.pyarrow_runtime]
 python.runtime = ["pyarrow"]
 
-# The CLIs of the `harnesses` components (see
-# ../components/harnesses.py) - the vendors' official npm packages.
 [sets.claude_code]
 npm.agents = ["@anthropic-ai/claude-code"]
 
@@ -161,18 +123,13 @@ npm.agents = ["@openai/codex"]
 [sets.opencode]
 npm.agents = ["@opencode/cli"]
 
-# Packages whose install scripts the manifest approves - npm only, where
-# the package.json that lists them names them under allowScripts (.npmrc's strict-allow-scripts makes
-# npm fail on install scripts it doesn't name). Per package, not per set:
-# wherever a set pulls one in, its scripts are allowed. Each must be named by
-# a set.
+# npm packages allowed to run install scripts (.npmrc's strict-allow-scripts
+# fails on any other). Per package, wherever a set pulls it in.
 [allow_scripts]
 npm = ["@anthropic-ai/claude-code", "@opencode/cli"]
 
-# One line about a package. Per package, not per set: it describes the
-# package wherever it is used. Python notes are rendered as a comment above
-# the package's entry in pyproject.toml; npm notes only document it here,
-# since JSON has no comments.
+# Python notes render as a comment above the entry in pyproject.toml; npm
+# notes stay here, since JSON has no comments.
 [notes.python]
 pip-audit = "pip-audit checks the locked python packages against known-CVE databases"
 rumdl = "rumdl lints the Markdown files"

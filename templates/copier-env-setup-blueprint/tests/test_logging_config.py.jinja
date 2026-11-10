@@ -78,10 +78,8 @@ def test_deferred_arguments_are_interpolated() -> None:
 
 
 def test_timestamp_is_rfc3339_utc() -> None:
-    # A fixed instant, not time.time(): comparing a formatted timestamp back
-    # against the float it came from is a flake waiting to happen, because
-    # fromtimestamp rounds to the nearest microsecond and can cross a
-    # millisecond boundary upwards while isoformat truncates downwards.
+    # A fixed instant: fromtimestamp rounds while isoformat truncates, so a
+    # real time.time() can cross a millisecond boundary and flake.
     record = make_record()
     record.created = 1_700_000_000.123456
 

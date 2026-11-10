@@ -5,25 +5,18 @@ x-development-build: &development_build
 services:
   master:
     build:
-      # Build from the repo root so the lockfiles are available.
       <<: *development_build
       target: dev
-    # A real PID 1 that reaps orphans - `sleep infinity` doesn't, and a
-    # devcontainer spawns many short-lived processes (VS Code server, test
-    # runs, agent CLIs).
+    # Reaps orphans, which `sleep infinity` doesn't.
     init: true
-    # ${VAR:?} makes a missing .env fail fast with a clear message instead of
-    # a cryptic interpolation error - see .env.example for the expected values.
     volumes:
       # persistent host dir mappings
       - ..:/workspace
       - ${DATA_PATH_HOST:-../shared_folder/data}:${DATA_PATH_DOCKER:?set it in .devcontainer/.env, see .env.example}
-      # persistent virtual drive mappings - in the home of dev, the user the
-      # container runs as (see the end of the Dockerfile)
+      # persistent virtual drive mappings
       - cp-claude-home:/home/dev/.claude
       - cp-codex-home:/home/dev/.codex
-      # Anonymous volumes: keep these container-generated directories from
-      # syncing back to the host.
+      # Anonymous volumes: kept from syncing back to the host.
       - /workspace/.pytest_cache
       - /workspace/.ruff_cache
       - /workspace/.rumdl_cache
@@ -36,17 +29,13 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-text}
       DATA_PATH: ${DATA_PATH_DOCKER}
-      # gh's token: its own login lives in ~/.config, which no volume
-      # persists, so it wouldn't survive a rebuild. Empty falls back to
-      # `gh auth login`. Git authenticates separately, through the Dev
-      # Containers credential helper.
+      # gh's own login would not survive a rebuild. Empty falls back to
+      # `gh auth login`; git uses the Dev Containers credential helper.
       GH_TOKEN: ${GH_TOKEN_CP:-}
-      # coverage.py's data file (`scripts/test`) - in /tmp, so it doesn't land
-      # in /workspace and sync back to the host.
+      # Outside /workspace, so it doesn't sync back to the host.
       COVERAGE_FILE: /tmp/.coverage
-    # No privilege escalation via setuid binaries, and drop the raw-socket
-    # capability. no-new-privileges is what keeps dev - and the coding agents
-    # running as it - from becoming root: see docs/architecture/devcontainer.md.
+    # no-new-privileges keeps dev and the agents from becoming root - see
+    # docs/architecture/devcontainer.md.
     security_opt:
       - no-new-privileges:true
     cap_drop:

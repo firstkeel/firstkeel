@@ -1,9 +1,6 @@
 {%- from "templates/_partials/github_actions.yml.jinja" import pinned_to with context -%}
-# zizmor's unpinned-uses audit wants every action pinned to a commit SHA. The
-# workflows here pin {{ pinned_to() }} instead (the github_action_lock answer
-# in .copier-answers.yml), so it accepts any ref. Answering
-# github_action_lock with `sha` (copier update) goes back to SHA pins - and
-# drops this file.
+# The workflows pin {{ pinned_to() }}, not SHAs (github_action_lock). Answer
+# `sha` on copier update to drop this file.
 # https://docs.zizmor.sh/audits/#unpinned-uses
 rules:
   unpinned-uses:

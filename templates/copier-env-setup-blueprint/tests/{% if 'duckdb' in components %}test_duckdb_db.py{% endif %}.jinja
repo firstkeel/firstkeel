@@ -33,7 +33,6 @@ def test_data_survives_reconnecting() -> None:
 
 
 def test_aggregates_over_many_rows() -> None:
-    # What DuckDB is for: one pass over a column, grouped.
     with connect() as connection:
         connection.execute(
             "CREATE TABLE sale AS"

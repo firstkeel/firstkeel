@@ -1,19 +1,11 @@
-# Chromium's seccomp profile - .devcontainer/chromium-seccomp.json in a
-# project that chooses Playwright, which its service image is started with to
-# run Chromium sandboxed (its default; CHROMIUM_SANDBOX=0 turns it off).
-#
 # A seccomp profile lists the system calls a container may make. Docker's
 # default one refuses those that create user namespaces - and Chromium builds
 # its sandbox out of user namespaces. So the profile is Docker's own default,
 # with exactly one rule added that allows them: clone, setns and unshare.
 # Nothing else is loosened.
 #
-# A snapshot, not a hand-edited file: scripts/update_cached_versions rebuilds
-# it from the default Docker publishes (moby/profiles), so it moves with the
-# system calls new kernels and glibc releases bring - the reason not to use
-# Playwright's own profile, unchanged since 2021. `--check` only reports
-# whether it is out of date. `--template` names the template directory whose
-# profile it rebuilds: the package doesn't know where a template lives.
+# Rebuilt from Docker's published default by scripts/update_cached_versions,
+# so it tracks new syscalls - Playwright's own profile is unchanged since 2021.
 
 import argparse
 import json
@@ -33,15 +25,12 @@ DOCKER_DEFAULT_URL: Final = (
 TIMEOUT_SECONDS: Final = 15
 # prettier's default line width - its JSON layout depends on it.
 PRINT_WIDTH: Final = 80
-# Relative to the template directory. Gated on Playwright, so the name is a
-# Jinja expression.
+# Relative to the template directory.
 PROFILE_PATH: Final = (
     Path(".devcontainer")
     / "{% if 'playwright' in components %}chromium-seccomp.json{% endif %}"
 )
 
-# The one rule this profile adds. Its comment shows up in the JSON, saying
-# what it is for.
 USER_NAMESPACES: Final[Mapping[str, Any]] = {
     "names": ["clone", "setns", "unshare"],
     "action": "SCMP_ACT_ALLOW",
@@ -74,7 +63,7 @@ def chromium_profile(docker_default: Mapping[str, Any]) -> dict[str, Any]:
             "expected a profile that denies by default (SCMP_ACT_ERRNO) and "
             "lists its rules under `syscalls`"
         )
-    # Already there (a profile built here before): not added twice.
+    # Idempotent on a profile built here before.
     rules = [rule for rule in syscalls if rule != USER_NAMESPACES]
     return {**docker_default, "syscalls": [*rules, dict(USER_NAMESPACES)]}
 
@@ -91,8 +80,7 @@ def serialize(profile: Mapping[str, Any]) -> str:
 
 
 def _format(value: Any, *, indent: int, used: int, trailing: int) -> str:
-    # `used`: the columns left of the value on its line, `trailing`: the
-    # comma right of it.
+    # `used`: columns left of the value on its line; `trailing`: the comma after it.
     inner = " " * (indent + 2)
     if isinstance(value, Mapping):
         if not value:

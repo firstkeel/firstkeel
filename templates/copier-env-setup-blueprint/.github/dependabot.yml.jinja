@@ -1,21 +1,9 @@
 {%- set stack = component_stack(components) -%}
-# Keeps every pinned version from silently aging - one entry per lock point:
-# GitHub Actions (pinned in the workflows), python packages (uv.lock), npm lint
-# tools (package-lock.json){% if harnesses %}, the coding-agent CLIs
-# (.devcontainer/agents/package-lock.json){% endif %} and the Docker images pulled in
-{%- set images = ["python", "uv", "node", "hadolint"] + stack.images | list %}
-# .devcontainer/Dockerfile ({{ images[:-1] | join(", ") }} and {{ images[-1] }})
-{%- if stack.services %} and the
-# services' images in .devcontainer/docker-compose.yml{% endif %}.
+# Majors stay individual PRs. `cooldown` gives a yanked or compromised release
+# 7 days to be caught; security updates skip it.
 {%- for note in contributions("dependabot_note") %}
 {{ note }}
 {%- endfor %}
-#
-# `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
-# major bumps stay individual PRs so breaking changes get reviewed alone.
-# `cooldown` holds each release back 7 days before Dependabot proposes it, so a
-# yanked or compromised release has time to be caught first. Security
-# updates skip the wait.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -66,16 +54,12 @@ updates:
       docker-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # The python tag names the project's Python line - the one
-      # requires-python in pyproject.toml pins too. A bot PR would move one
-      # without the other, so the line moves by hand
+      # The line must move with requires-python, so by hand
 {%- if docker_image_lock == "digest" %}; digests still update{% endif %}.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
 {%- if stack.services %}
-  # The services' images in .devcontainer/docker-compose.yml. CI's
-  # service containers (.github/workflows/ci.yml) read their images from that
-  # file, so these bumps reach CI too.
+  # CI's service containers read their images from compose, so these reach CI too.
   - package-ecosystem: docker-compose
     directory: /.devcontainer
     schedule:
@@ -86,8 +70,7 @@ updates:
       docker-compose-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # A data volume belongs to its major: a new major may have to upgrade the
-      # data first, so the major moves by hand. Minors come in as usual.
+      # A new major may have to upgrade the data volume first.
 {%- for component in stack.services %}
 {%- for note in contributions("upgrade_note", only=[component.name]) %}
       {{ note | indent(6) }}

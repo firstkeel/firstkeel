@@ -1,12 +1,6 @@
-# Refresh pins.toml by hand, via scripts/update_cached_versions - copier never
-# runs this. Review the diff and commit it with the template.
-#
-# Moves every pin along its track, from the registry its table names, and
-# keeps [pypi] / [npm] in step with package_sets.toml: a package a set names
-# gets a pin, a pin no set names is dropped.
-#
-# Only `version` and `digest` change, edited in place as text - comments,
-# order and everything else stay as written, the way Renovate edits a file.
+# Run by scripts/update_cached_versions, never by copier. Also keeps [pypi] /
+# [npm] in step with package_sets.toml. Edits `version` and `digest` in place
+# as text, so comments and order survive.
 
 import argparse
 import re
@@ -34,16 +28,9 @@ from blueprint_kit.pins.catalog import (
 )
 from blueprint_kit.pins.datasources import docker, github_tags, packages
 
-# Registry lookups are network-bound, so they run side by side - one round
-# trip of latency instead of one per pin.
 MAX_LOOKUP_WORKERS = 8
 
-# Each registry's lookups. Lambdas, not the functions themselves, so tests
-# can swap the datasource modules' attributes out.
-#   newest    the newest stable release, for a pin without a track
-#   matching  the newest version a track matches
-#   digest    what a version points at - for registries that have one
-#   ref       make sure a floating ref exists - for registries that float
+# Lambdas so tests can monkeypatch the datasource modules.
 _NEWEST: Mapping[Datasource, Callable[[str], str]] = {
     Datasource.PYPI: lambda package: packages.get_latest_pypi_version(package),
     Datasource.NPM: lambda package: packages.get_latest_npm_version(package),
@@ -69,9 +56,6 @@ _REF: Mapping[Datasource, Callable[[str, str], object]] = {
     Datasource.DOCKER: lambda package, ref: docker.get_latest_digest(package, ref),
     Datasource.GITHUB_TAGS: lambda package, ref: github_tags.require_ref(package, ref),
 }
-
-
-# --- lookups ------------------------------------------------------------------
 
 
 def _latest_version(pin: Pin) -> str:
@@ -145,10 +129,6 @@ def in_step(current: Pins, names: Mapping[Ecosystem, set[str]]) -> Pins:
     return wanted
 
 
-# --- reporting ----------------------------------------------------------------
-
-
-# How each registry's own tooling would spell a pin.
 _SPELLING: Mapping[Datasource, str] = {
     Datasource.DOCKER: "{package}:{version}@{digest}",
     Datasource.GITHUB_TAGS: "{package}@{digest} ({version})",
@@ -181,8 +161,6 @@ def _changes(old: Pins, new: Pins) -> Iterator[str]:
                 case Pin(), Pin():  # pragma: no branch
                     yield f"~ {where} {_spell(was)} -> {_spell(now)}"
 
-
-# --- rewriting ----------------------------------------------------------------
 
 # A table header: `[docker.uv]`, `[pypi]` - never an array of tables.
 _HEADER = re.compile(r"\s*\[(?P<path>[^\[\]]+)\]\s*(?:#.*)?")
@@ -249,8 +227,8 @@ def _set_fields(lines: list[str], pin: Pin, values: Mapping[str, str]) -> None:
     def set_inline(index: int, found: re.Match[str]) -> None:
         inner = found["inner"].strip()
         for field, value in values.items():
-            # Safe as a replacement template: a version or digest never holds
-            # a backslash (the datasources' and the catalog's shapes).
+            # Safe as a replacement template: versions and digests never hold
+            # a backslash.
             inner, replaced = re.subn(
                 rf"(?<![\w-]){field}\s*=\s*{_VALUE}",
                 rf"{field} = \g<quote>{value}\g<quote>",
@@ -349,9 +327,6 @@ def rewrite(text: str, old: Pins, new: Pins) -> str:
             "the way its header describes"
         )
     return edited
-
-
-# --- entry point --------------------------------------------------------------
 
 
 def main(

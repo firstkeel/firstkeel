@@ -1,20 +1,14 @@
-# Shared plumbing for the scripts/ entry points - sourced by them, not run.
-#
-# `check <cmd...>` runs a command and records a failure instead of stopping,
-# so one run reports everything that is wrong; `summary` prints the verdict
-# and sets the exit code.
+# Sourced by scripts/. `check` records a failure instead of stopping, so one
+# run reports everything; `summary` sets the exit code.
 
 script_name="$(basename -- "$0")"
 
 cd "$(dirname -- "$0")/.." || exit 1
 
-# Bare npm tool names, not npx: with ./node_modules empty - as it is in the
-# devcontainer, whose image bakes the tools into /opt/npm-tools - npx would
-# network-install an unpinned version. ./node_modules/.bin covers clones
-# outside the devcontainer after `npm ci`.
+# Not npx: with ./node_modules empty (as in the devcontainer) it would
+# network-install an unpinned version.
 PATH="$PWD/node_modules/.bin:$PATH"
 
-# Every entry point needs uv; only lint and fix need the npm tools.
 if ! command -v uv >/dev/null 2>&1; then
   echo "$script_name: uv not on PATH - install it first" \
     "(https://docs.astral.sh/uv/; the devcontainer bakes it in)." >&2
@@ -33,9 +27,6 @@ require_npm_tools() {
   fi
 }
 
-# hadolint has no npm or PyPI package: the devcontainer copies it out of its
-# Docker image (.devcontainer/Dockerfile), as CI does. Only lint and the
-# pre-commit hook need it.
 require_hadolint() {
   if ! command -v hadolint >/dev/null 2>&1; then
     echo "$script_name: hadolint not on PATH - copy it out of the image" \
@@ -44,9 +35,7 @@ require_hadolint() {
   fi
 }
 
-# typos honours .gitignore only inside a git repository: outside one it would
-# check .venv, node_modules and every cache. Only lint needs it - the git
-# hooks always run inside one.
+# typos honours .gitignore only inside a git repository.
 require_git_work_tree() {
   if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     echo "$script_name: not in a git repository - typos reads .gitignore" \
@@ -55,24 +44,16 @@ require_git_work_tree() {
   fi
 }
 
-# Every pyproject.toml: the workspace root's, then each member's. lint and
-# the pre-commit hook check each the same way. Keep it in step with
-# [tool.uv.workspace] members - so does .devcontainer/Dockerfile
-# (tests/repo/test_workspace_members.py).
+# Keep in step with [tool.uv.workspace] members.
 pyprojects="pyproject.toml packages/blueprint_kit/pyproject.toml"
 
-# typos never checks a file named pyproject.toml, even one named outright: it
-# takes it for a config file of its own. On stdin it is checked like any
-# other file - a finding shows as `-:line:column`, in the file `check` names.
+# typos never checks a file named pyproject.toml, but does on stdin.
 typos_pyproject() {
   uv run typos - <"$1"
 }
 
 failures=""
 
-# On GitHub Actions each command folds into a log group of its own and a
-# failure is annotated on the run - per-command logs without repeating the
-# commands as workflow steps, so CI runs these scripts as they are.
 check() {
   echo ""
   if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
@@ -95,8 +76,6 @@ check() {
 }
 
 summary() {
-  # One line once the devcontainer keeps missing the same command, else
-  # nothing - scripts/missing_commands. Never fails the gate.
   if command -v python3 >/dev/null 2>&1; then
     scripts/missing_commands --nudge || true
   fi

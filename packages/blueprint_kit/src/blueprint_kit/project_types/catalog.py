@@ -1,13 +1,4 @@
-# The kinds of project the template generates - project_types.toml, read and
-# validated here, and the one place a type's name is turned into what it
-# means. Everything downstream works off the result:
-#   copier.yml   offers project_type_choices(), computes `features` from
-#                project_type_spec() and passes its components to
-#                resolve_components() (../components/catalog.py).
-#   templates    switch on `features` and the components, never on a type's
-#                name.
-#   manifests    get project_dependencies(): the type's package sets merged
-#                with the `package_set` answer and every chosen component's.
+# Templates switch on `features` and components, never on a type's name.
 
 import tomllib
 from collections.abc import Collection, Iterable, Mapping
@@ -42,13 +33,9 @@ class ProjectType:
     description: str
     # In file order, duplicates rejected - stable for `features` in copier.yml.
     features: tuple[Feature, ...]
-    # Its app components, in file order.
     components: tuple[str, ...]
-    # Merged into the `package_set` answer's packages.
     package_sets: tuple[str, ...]
 
-
-# --- loading ------------------------------------------------------------------
 
 _KEYS = {"label", "description", "features", "components", "package_sets"}
 
@@ -151,9 +138,6 @@ def project_types() -> dict[str, ProjectType]:
         dependency_catalog.catalog().sets,
         {name: spec.category for name, spec in components().items()},
     )
-
-
-# --- what the templates call --------------------------------------------------
 
 
 def project_type_choices() -> dict[str, str]:

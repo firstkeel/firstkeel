@@ -1,9 +1,6 @@
-{#- Claude Code - a coding-agent CLI in the devcontainer image. Which macro
-    renders what, and where: blueprint_kit/components/model.py. -#}
 
 {%- macro dev_steps() -%}
-# .devcontainer/agents/package-lock.json moves Claude Code's version. Its
-# self-updater would `npm install -g` a second copy into /usr/local, behind
-# the locked one on PATH - never run, and gone on a rebuild.
+# The lockfile moves the version; the updater's `npm install -g` copy would
+# land behind the locked one on PATH.
 ENV DISABLE_AUTOUPDATER=1
 {%- endmacro %}

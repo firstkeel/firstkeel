@@ -1,15 +1,9 @@
 #!/bin/sh
-# The test suite, with coverage enforced ([tool.coverage.*] in pyproject.toml).
-# Offline by default: deselects the `online` tests, which need internet
-# access. `scripts/test --online` runs the full suite, as CI does.
+# Offline by default; `--online` runs the full suite, as CI does.
 . "$(dirname -- "$0")/lib.sh"
 
-# Matching "$*" (the whole argument list), not "$1": extra arguments after
-# --online hit the usage error instead of being silently dropped. Arguments
-# are deliberately not forwarded to pytest - a partial run (say -k) would
-# just trip the enforced coverage threshold; run pytest directly for that.
-# `-n auto` runs the tests on every core (pytest-xdist); a direct pytest run
-# stays serial, so breakpoints and -s work there.
+# "$*", so extra arguments hit the usage error. Not forwarded to pytest: a
+# partial run would trip the coverage threshold - run pytest directly for that.
 case "$*" in
   "") check uv run pytest --cov -n auto -m "not online" ;;
   --online) check uv run pytest --cov -n auto ;;

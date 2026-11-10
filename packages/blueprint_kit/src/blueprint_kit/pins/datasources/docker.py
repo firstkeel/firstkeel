@@ -1,5 +1,3 @@
-# The `docker` datasource: the newest tag of an image a `track` pattern
-# matches, and the digest a tag points at.
 # https://distribution.github.io/distribution/spec/api/
 # https://distribution.github.io/distribution/spec/auth/token/
 
@@ -15,13 +13,11 @@ from blueprint_kit.pins.datasources.matching import newest_matching
 
 DOCKER_HUB = "registry-1.docker.io"
 TIMEOUT_SECONDS = 15
-# The most tags one page of a tag list may hold; registries cap it lower
-# (Docker Hub, ghcr.io: 1000) and say so through the `Link` header instead.
+# Registries cap it lower and paginate through the `Link` header.
 TAGS_PER_PAGE = 1000
 
-# Index types first: a multi-arch image's digest is the one of its index, which
-# is what `docker pull name:tag` resolves to and what Dependabot pins. The
-# single-manifest types cover images published for one platform only.
+# Index types first: a multi-arch image's index digest is what `docker pull`
+# resolves and Dependabot pins.
 _ACCEPT = (
     "application/vnd.oci.image.index.v1+json, "
     "application/vnd.docker.distribution.manifest.list.v2+json, "
@@ -31,7 +27,7 @@ _ACCEPT = (
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _CHALLENGE_PARAM = re.compile(r'(\w+)="([^"]*)"')
 _NEXT_PAGE = re.compile(r'<([^>]+)>\s*;\s*rel="?next"?')
-# What a tag may be (Docker's own grammar): it lands verbatim in the Dockerfile.
+# It lands verbatim in the Dockerfile.
 _TAG = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
 
 

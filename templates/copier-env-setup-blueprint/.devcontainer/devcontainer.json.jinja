@@ -4,15 +4,12 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "workspaceFolder": "/workspace",
-  // The Dockerfile's non-root user. On a Linux host whose user has another
-  // UID, VS Code renumbers it to that one as it creates the container, so the
-  // files on the bind mount keep matching their owner on the host.
+  // updateRemoteUserUID renumbers it to the host user's UID.
   "remoteUser": "{{ dev_user.name }}",
   "updateRemoteUserUID": true,
   {%- if stack.ports %}
-  // The components' ports, forwarded by VS Code to the host's localhost -
-  // never published in docker-compose.yml, which would open them to every
-  // network the host is on. A port the host already uses moves to a free one.
+  // Forwarded to localhost, never published in compose, which would open them
+  // to every network the host is on.
   "forwardPorts": {{ stack.ports | map(attribute="number") | list | tojson }},
   "portsAttributes": {
     {%- for port in stack.ports %}
@@ -34,7 +31,5 @@
       ]
     }
   },
-  // Activate the committed git hooks - per-clone setup git can't inherit.
-  // It lands in .git/config on the bind mount, so it covers the host too.
   "postCreateCommand": "git config core.hooksPath .githooks"
 }

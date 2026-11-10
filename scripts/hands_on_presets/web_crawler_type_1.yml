@@ -1,7 +1,4 @@
-# Answers for scripts/hands_on_test_create_project's "Web Crawler Type 1"
-# project type, passed to copier with --data-file. A question missing here is
-# asked interactively; tests/repo/test_hands_on_presets.py renders every
-# preset, so a renamed or removed question fails the suite.
+# A question missing here is asked interactively.
 databases:
   - duckdb
   - postgresql

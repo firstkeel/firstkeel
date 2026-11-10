@@ -1,5 +1,3 @@
-# The `pypi` and `npm` datasources: the newest release of a package, or the
-# newest one a `track` pattern matches.
 # https://docs.pypi.org/api/json/
 # https://github.com/npm/registry/blob/main/docs/REGISTRY-API.md
 
@@ -17,11 +15,9 @@ from blueprint_kit.pins.datasources.matching import newest_matching
 PYPI = "https://pypi.org/pypi"
 NPM = "https://registry.npmjs.org"
 TIMEOUT_SECONDS = 15
-# npm's abbreviated document: every version, without each one's full manifest.
 NPM_ABBREVIATED = "application/vnd.npm.install-v1+json"
 
-# The version lands verbatim inside pyproject.toml and package.json, so only
-# the characters a PEP 440 or semver version can contain get through.
+# It lands verbatim in pyproject.toml and package.json.
 _VERSION = re.compile(r"[0-9][0-9A-Za-z.+!-]*")
 
 

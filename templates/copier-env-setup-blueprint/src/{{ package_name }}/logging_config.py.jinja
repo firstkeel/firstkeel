@@ -18,16 +18,13 @@ from typing import Any, Final
 _DEFAULT_LEVEL: Final = "INFO"
 _DEFAULT_FORMAT: Final = "text"
 
-# No timestamp: text logs are for a terminal that is already showing "now",
-# and for a container whose collector stamps each line on capture anyway.
-# JSON records carry their own - see JsonFormatter - because they outlive the
-# stream they were written to.
+# No timestamp: terminals and log collectors supply one. JSON records carry
+# their own because they outlive the stream.
 _TEXT_FORMAT: Final = "%(levelname)s %(name)s: %(message)s"
 
-# Every attribute a LogRecord already carries, probed from a throwaway record
-# so the set tracks the running interpreter (`taskName` arrived in 3.12);
-# logging.Formatter adds `message` and `asctime` later. Anything else on a
-# record came from a caller's `extra={...}`.
+# Probed, so it tracks the running interpreter; logging.Formatter adds
+# `message` and `asctime` later. Anything else on a record came from
+# `extra={...}`.
 _RESERVED_ATTRS: Final = frozenset(
     logging.LogRecord("", logging.NOTSET, "", 0, "", None, None).__dict__
 ) | {"message", "asctime"}
@@ -55,8 +52,6 @@ class JsonFormatter(logging.Formatter):
             ),
             "level": record.levelname,
             "logger": record.name,
-            # getMessage(), not record.msg: applies the `logger.info("%s", x)`
-            # arguments that lazy formatting deferred until now.
             "message": record.getMessage(),
         }
         if record.exc_info:
@@ -70,11 +65,7 @@ class JsonFormatter(logging.Formatter):
         }
         if extra:
             payload["extra"] = extra
-        # default=str: an exception raised in here is swallowed by logging and
-        # reported as a handler error, losing the record - so stringify an
-        # extra that json can't encode instead of failing on it.
-        # ensure_ascii stays on (the default): \uXXXX escapes decode back to
-        # the original text and keep the line writable on a non-UTF-8 stream.
+        # default=str: an exception here would lose the record.
         return json.dumps(payload, default=str)
 
 
@@ -85,8 +76,7 @@ _FORMATTERS: Final[Mapping[str, Callable[[], logging.Formatter]]] = {
 
 logger = logging.getLogger(__name__)
 
-# Our handler on the root logger is tagged with this so a later call can find
-# and replace exactly the one we installed - see configure_logging.
+# Tags our handler so a later call replaces exactly that one.
 HANDLER_NAME: Final = "{{ package_name }}"
 
 

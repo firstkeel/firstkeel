@@ -1,18 +1,6 @@
-# The packages a generated project depends on, and the versions it gets -
-# the single source both pyproject.toml and package.json are rendered from.
-# The lockfiles are not templates: copier.yml's _tasks generate them from
-# those two files after rendering, so whatever ends up here is locked
-# consistently.
-#
-# Two independent answers, joined only in dependencies():
-#   package_set         WHICH packages - package_sets.toml, names only. The
-#                       project type adds sets of its own on top (see
-#                       blueprint_kit/project_types/).
-#   version_constraint  HOW the manifests state them - a floor or an exact pin.
-# The versions themselves always come from the [pypi] and [npm] pins in
-# ../pins/pins.toml, a snapshot refreshed by hand with
-# scripts/update_cached_versions - which also keeps those two tables in step
-# with the packages named here.
+# Which packages (package_sets.toml) and how they're constrained
+# (version_constraint) are independent; dependencies() joins them with the
+# versions in ../pins/pins.toml - see docs/architecture/dependencies.md.
 
 import re
 import tomllib
@@ -34,7 +22,6 @@ class Ecosystem(StrEnum):
     NPM = "npm"
 
 
-# The pins.toml table each ecosystem's versions are pinned in.
 DATASOURCES: Mapping[Ecosystem, Datasource] = {
     Ecosystem.PYTHON: Datasource.PYPI,
     Ecosystem.NPM: Datasource.NPM,
@@ -48,23 +35,15 @@ class VersionConstraint(StrEnum):
     FIXED = "fixed"
 
 
-# The groups the manifest templates render, per ecosystem. pyproject.toml:
-# "runtime" is [project.dependencies], "build" is [build-system] requires,
-# the rest are [dependency-groups]. npm: "dev" is package.json's
-# devDependencies, "agents" .devcontainer/agents/package.json's - the
-# coding-agent CLIs, a manifest of their own so CI's `npm ci` never installs
-# them.
+# Python: "runtime" is [project.dependencies], "build" [build-system], the
+# rest [dependency-groups]. npm: "agents" is .devcontainer/agents/package.json.
 GROUPS: Mapping[Ecosystem, tuple[str, ...]] = {
     Ecosystem.PYTHON: ("runtime", "build", "lint", "release", "dev"),
     Ecosystem.NPM: ("dev", "agents"),
 }
 
-# The ecosystems whose manifest approves install scripts per package -
-# package.json's allowScripts. Nothing else gates them.
 ALLOW_SCRIPTS_ECOSYSTEMS: frozenset[Ecosystem] = frozenset({Ecosystem.NPM})
 
-# How each manifest spells a version for each constraint. The caret is npm's
-# default range: same major, at least this version.
 _SPECIFIERS: Mapping[tuple[Ecosystem, VersionConstraint], str] = {
     (Ecosystem.PYTHON, VersionConstraint.MINIMUM): ">={}",
     (Ecosystem.PYTHON, VersionConstraint.FIXED): "=={}",
@@ -72,8 +51,7 @@ _SPECIFIERS: Mapping[tuple[Ecosystem, VersionConstraint], str] = {
     (Ecosystem.NPM, VersionConstraint.FIXED): "{}",
 }
 
-# A bare package name - npm's may be scoped - with optional extras. No
-# version: that is exactly what package_sets.toml must not contain.
+# A bare (possibly scoped) name with optional extras - never a version.
 _PACKAGE = re.compile(
     r"(?P<name>(?:@[a-z0-9][a-z0-9._-]*/)?[A-Za-z0-9][A-Za-z0-9._-]*)"
     r"(?:\[(?P<extras>[A-Za-z0-9][A-Za-z0-9._-]*(?:,[A-Za-z0-9][A-Za-z0-9._-]*)*)\])?"
@@ -86,7 +64,6 @@ class CatalogError(ValueError):
 
 @dataclass(frozen=True, order=True)
 class Package:
-    # The bare name: the key versions and notes are stored under.
     name: str
     # Sorted, so the same extras always spell the same requirement.
     extras: tuple[str, ...] = ()
@@ -130,12 +107,10 @@ class Package:
 @dataclass(frozen=True)
 class PackageSet:
     name: str
-    # None for a building block: project types and other sets use it, the
-    # questionnaire doesn't offer it.
+    # None for a building block the questionnaire doesn't offer.
     label: str | None
     extends: tuple[str, ...]
-    # Only what this set adds itself - Catalog.packages() folds in the sets it
-    # extends.
+    # Excludes what it extends - Catalog.packages() folds that in.
     packages: Mapping[Ecosystem, Mapping[str, tuple[Package, ...]]]
 
 
@@ -143,12 +118,10 @@ class PackageSet:
 class Requirement:
     """A package as the manifest spells it: `name` then `version`."""
 
-    # With extras for Python, e.g. `pydantic[email]`.
     name: str
-    # The full specifier: `>=2.13.4` / `==2.13.4` (Python), `^3.9.6` / `3.9.6` (npm).
+    # The full specifier, e.g. `>=2.13.4` or `^3.9.6`.
     version: str
     comment: str | None = None
-    # Whether the manifest approves its install scripts (npm's allowScripts).
     allow_scripts: bool = False
 
 
@@ -157,7 +130,6 @@ class Catalog:
     # In file order, which is the questionnaire's order.
     sets: Mapping[str, PackageSet]
     notes: Mapping[Ecosystem, Mapping[str, str]]
-    # The packages whose install scripts the manifest approves.
     allow_scripts: Mapping[Ecosystem, frozenset[str]]
 
     def choices(self) -> dict[str, str]:
@@ -212,8 +184,7 @@ class Catalog:
                         by_name[package.name] = (
                             package if known is None else known.merge(package)
                         )
-        # What production needs is installed for development too: one entry,
-        # the one production reads.
+        # A package in both runtime and dev keeps only its runtime entry.
         python = merged[Ecosystem.PYTHON]
         for name in python["runtime"].keys() & python["dev"].keys():
             python["runtime"][name] = python["runtime"][name].merge(
@@ -241,8 +212,7 @@ class Catalog:
         return names
 
     def _lineage(self, set_name: str, seen: set[str]) -> Iterator[PackageSet]:
-        # Depth-first, extended sets before the set itself, each set once -
-        # also when two of its ancestors share one (a diamond).
+        # Depth-first, parents first, each set once (diamonds included).
         if set_name in seen:
             return
         seen.add(set_name)
@@ -250,9 +220,6 @@ class Catalog:
         for parent in package_set.extends:
             yield from self._lineage(parent, seen)
         yield package_set
-
-
-# --- loading ------------------------------------------------------------------
 
 
 def _table(value: object, where: str) -> dict[str, Any]:
@@ -341,8 +308,6 @@ def _allow_scripts(
                 f"allow_scripts.{key}: {ecosystem} has no install scripts to allow"
             )
         names = _strings(value, f"allow_scripts.{key}")
-        # A name no set uses is a typo, or a package that was dropped - either
-        # way, an approval that silently covers nothing.
         unknown = sorted(set(names) - named[ecosystem])
         if unknown:
             raise CatalogError(
@@ -402,9 +367,6 @@ def package_set_choices() -> dict[str, str]:
     return catalog().choices()
 
 
-# --- versions -----------------------------------------------------------------
-
-
 def _pinned(
     wanted: Mapping[Ecosystem, Iterable[str]],
 ) -> dict[Ecosystem, dict[str, Pin]]:
@@ -455,7 +417,7 @@ def dependencies(
         found = pinned[ecosystem][package.name]
         version, _ = settled(found)
         return Requirement(
-            # The pin's package: the key it is pinned under may be another.
+            # The pin's package name may differ from its key.
             str(Package(found.package, package.extras)),
             _SPECIFIERS[ecosystem, constraint].format(version),
             current.notes[ecosystem].get(package.name),

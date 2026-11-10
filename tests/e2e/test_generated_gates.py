@@ -13,10 +13,8 @@ from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render, write_dirty_
 
 pytestmark = pytest.mark.online
 
-# What a generated project runs before its tests: it installs from its own
-# lockfile, then lint and the strict type check. (prettier is left to the
-# generated project's CI; typos and zizmor run on the renders in
-# tests/template/test_linters.py.)
+# prettier is left to the generated project's CI; typos and zizmor run in
+# tests/template/test_linters.py.
 STATIC_GATES = (
     ["uv", "sync", "--locked"],
     ["uv", "run", "ruff", "check", "."],
@@ -75,9 +73,7 @@ def delete_examples(project_dir: Path) -> None:
 def test_generated_project_passes_its_own_gates(
     tmp_path: Path, project_type: str, python_version: str
 ) -> None:
-    # The end-to-end proof for a type: what it generates passes its own
-    # STATIC_GATES and 100%-coverage tests - on the Python line each answer
-    # picks, which uv downloads if this devcontainer doesn't run it.
+    # On the Python line each answer picks, which uv downloads if needed.
     result = render(
         tmp_path,
         f"project_type={project_type}",
@@ -92,10 +88,8 @@ def test_generated_project_passes_its_own_gates(
 
 
 def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
-    # Every database's driver locks and installs, and the connection modules
-    # pass lint and the strict type check. Only the embedded databases' tests
-    # run here: the servers' need the database services - the devcontainer's,
-    # or CI's service containers - which this devcontainer doesn't run.
+    # Only the embedded databases' tests run: the servers' need services this
+    # devcontainer doesn't run.
     result = render(
         tmp_path,
         f"databases={json.dumps(list(component_choices('databases').values()))}",
@@ -121,9 +115,7 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
 
 
 def test_examples_pass_every_gate(tmp_path: Path) -> None:
-    # Starter examples live in the package so that every standard applies to
-    # them - 100% coverage included. Their databases are embedded ones, so the
-    # whole suite runs here. Deleting them must leave every gate passing too.
+    # Deleting the examples must leave every gate passing too.
     databases = component_choices("databases").values()
     with_example = [d for d in databases if component(d).example]
     assert all(component(d).service is None for d in with_example)
@@ -140,11 +132,7 @@ def test_examples_pass_every_gate(tmp_path: Path) -> None:
 
 
 def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
-    # Both tools, their examples and the agents' browser: the lockfiles
-    # resolve, and the whole suite runs for real - Chromium included, the
-    # build the project's own playwright names, on the system libraries this
-    # devcontainer has (and CI installs). Deleting the examples must leave
-    # every gate passing too.
+    # Chromium included. Deleting the examples must leave every gate passing too.
     result = render(
         tmp_path,
         f"web_automation={json.dumps(list(component_choices('web_automation').values()))}",
@@ -174,9 +162,8 @@ def test_notebook_project_passes_every_gate(tmp_path: Path) -> None:
 
 
 def test_dataframe_project_passes_every_gate(tmp_path: Path) -> None:
-    # Every library imported, so strict mypy has to accept each - pandas
-    # through its stubs, PyArrow through its override, Polars by itself - and
-    # run, on the project's own suite, where a warning fails the test.
+    # Strict mypy must accept each library: pandas through its stubs, PyArrow
+    # through its override.
     result = render(
         tmp_path,
         'databases=["sqlite"]',
@@ -215,9 +202,7 @@ def test_rows() -> None:
 
 
 def test_scratchpad_is_exempt_from_every_gate(tmp_path: Path) -> None:
-    # The real entry points over a scratchpad/ full of dirty files: the
-    # pre-commit hook with them staged, then scripts/lint and scripts/test -
-    # what the pre-push hook and CI run.
+    # scratchpad/ full of dirty files must pass every real entry point.
     result = render(tmp_path, tasks=True)
     assert result.returncode == 0, result.stderr
     init_git(tmp_path)

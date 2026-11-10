@@ -1,79 +1,49 @@
-{#- image(key) renders the reference of a [docker.<key>] pin in
-    blueprint_kit/pins/pins.toml for the docker_image_lock answer:
-    "latest" -> name:<floating tag>, "version" -> name:tag,
-    "digest" -> name:tag@sha256:<digest> (blueprint_kit/pins/catalog.py). -#}
 {%- macro image(key) -%}
 {{ docker_image(key, docker_image_lock) }}
 {%- endmacro -%}
 {%- set stack = component_stack(components) -%}
 {%- set runtime_steps = contributions("runtime_steps") -%}
-{#- The stage the dev and service stages build on: base, plus whatever the
-    components need at runtime too (Playwright's Chromium). -#}
 {%- set runtime = "runtime" if runtime_steps else "base" -%}
 # syntax=docker/dockerfile:1
 
-# uv installs the locked dependencies below. A named stage rather than a
-# direct COPY --from=<image>: Dependabot only bumps FROM lines.
+# Named stages rather than COPY --from=<image>: Dependabot only bumps FROM lines.
 FROM {{ image("uv") }} AS uv
 
-{% if docker_image_lock == "latest" -%}
-# node:slim and python:slim both track the newest Debian stable release, so
-# the copied binary finds matching shared libraries. Keep engines.node in
-# package.json on the same major when Node releases a new one.
-{%- else -%}
-# Same Debian release (trixie) as the Python image, so the copied binary finds
-# matching shared libraries. The major must match engines.node in package.json
-# (tests/test_node_version_consistency.py).
-{%- endif %}
+# Same Debian release as the Python image, so the copied binary finds its
+# shared libraries. Keep the major in step with engines.node in package.json.
 FROM {{ image("node") }} AS node
 
-# hadolint, the Dockerfile linter in scripts/lint - same as uv, a named stage
-# so Dependabot bumps it. CI copies the binary out of the image this line
-# names too, so the two never drift. A static binary: no libraries needed.
+# CI copies hadolint out of the image this line names, so the two never drift.
 FROM {{ image("hadolint") }} AS hadolint
 {%- for key in stack.images %}
 
-# The {{ key }} image, for what the dev stage below copies out of it - same as
-# uv, a named stage so Dependabot bumps it.
 FROM {{ image(key) }} AS {{ key }}
 {%- endfor %}
 
 {% if docker_image_lock == "latest" and python_version == "latest" -%}
-# The newest Python release. requires-python in pyproject.toml must still
+# The newest Python release: requires-python in pyproject.toml must still
 # allow it, so a new Python line can break the build until you update it.
-{%- elif docker_image_lock == "latest" -%}
-# The newest release of Python {{ python_version_spec(python_version).line }} - the line requires-python in
-# pyproject.toml names. The tag follows its patch releases, never a new line.
 {%- else -%}
-# The major and minor Python version should match requires-python in pyproject.toml
-# (tests/test_python_version_consistency.py). It moves by hand: Dependabot
-# {% if docker_image_lock == "digest" %}only bumps the digest{% else %}leaves the tag alone{% endif %} (see .github/dependabot.yml).
+# Keep in step with requires-python in pyproject.toml.
 {%- endif %}
 FROM {{ image(python_image) }} AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
 {% if docker_image_lock == "digest" -%}
-# No `apt-get full-upgrade`: the digest is the single source of this image's
-# package versions, so builds stay reproducible. Debian security patches
-# arrive as Dependabot digest bumps instead - merge those promptly.
+# No `apt-get full-upgrade`: the digest pins the package versions, so builds
+# stay reproducible. Security patches arrive as Dependabot digest bumps -
+# merge those promptly.
 {%- else -%}
 # Not digest-locked: every build pulls the newest image under each tag,
 # Debian security rebuilds included - so builds aren't reproducible.
 {%- endif %}
 
-# The runtime packages ([project.dependencies]) at the uv.lock versions, into
-# the system interpreter - no venv inside a container. Bind mounts keep the
-# lockfiles out of the image layers; --inexact keeps what uv didn't install
-# (pip). ENV, not ARG: later stages sync into the same environment.
-# uv's cache lives in a BuildKit cache mount, so a rebuild reuses downloaded
-# wheels without them landing in a layer. Copy mode, because the cache is a
-# different filesystem from the image and can't be hard-linked into it.
-# Bytecode is compiled at install time: neither the service's unprivileged
-# user nor the devcontainer (PYTHONDONTWRITEBYTECODE) writes it at runtime, so
-# every start would otherwise recompile the imported packages. A flag on each
-# `uv sync` line, not UV_COMPILE_BYTECODE in the ENV: the variable would make
-# every `uv run` in the devcontainer recompile the whole environment.
+# Into the system interpreter, no venv. --inexact keeps pip. Bytecode is
+# compiled here because nothing writes it at runtime; a flag rather than
+# UV_COMPILE_BYTECODE, which would recompile on every `uv run`.
+# ENV, not ARG: later stages sync into the same environment. Link mode copy:
+# the cache mount is another filesystem, so nothing can be hard-linked from it.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local \
     UV_LINK_MODE=copy
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -82,29 +52,24 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --locked --inexact --no-default-groups --no-install-project \
     --compile-bytecode
 {% if runtime_steps %}
-# What the dev and service stages below both need at runtime.
 FROM base AS runtime
 
 {{ runtime_steps | join("\n\n") }}
 {% endif %}
 {%- set service = stack.service_image %}
 {%- if service %}
-# The production image - the distribution branch: the runtime packages plus
-# the source, none of the dev tooling below. The devcontainer never
-# builds it; build and run it with
+# The production image: runtime packages plus source, no dev tooling.
 #   docker build --file .devcontainer/Dockerfile --target service --tag {{ repo_name }} .
 #   docker run --rm
 {%- if service.port %} --publish {{ service.port }}:{{ service.port }}{% endif %} {{ repo_name }}
 {%- for argument in service.example_arguments %} {{ argument }}{% endfor %}
 FROM {{ runtime }} AS service
 
-# The code needs no root - nor write access to its own code.
 RUN useradd --system --no-create-home --uid 10001 app
 WORKDIR /app
 COPY src/ src/
-# No build system, so nothing is installed: the code is imported from src/,
-# same as in the devcontainer. Compiled here, like the packages in base: the
-# app user can't write the bytecode next to it at runtime.
+# No build system: imported from src/. Compiled here because the app user
+# can't write bytecode at runtime.
 RUN python -m compileall -q src/
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -134,7 +99,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     git \
     procps \
 {%- if stack.apt_packages %}
-    # The components' own packages.
 {%- for package in stack.apt_packages %}
     {{ package }} \
 {%- endfor %}
@@ -142,10 +106,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# gh from GitHub's apt repository: Debian freezes its package per release
-# (2.46 in trixie) while gh talks to a moving API. Unpinned, as its vendor
-# only supports the current release; Docker caches this layer, so rebuild
-# with `--no-cache-filter dev` to refresh it.
+# gh from GitHub's repo: Debian's is frozen per release while gh talks to a
+# moving API. Unpinned; rebuild with `--no-cache-filter dev` to refresh it.
 RUN install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
        -o /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -156,8 +118,7 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# Node.js from the node stage. npm/npx are symlinks into node_modules/npm,
-# recreated because COPY would dereference them.
+# npm/npx are symlinks, recreated because COPY would dereference them.
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -166,29 +127,22 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 {%- if stack.image_copies %}
 
-# What the components copy out of the images above.
 {%- for copy in stack.image_copies %}
 COPY --from={{ copy.image }} {{ copy.source }} {{ copy.target }}
 {%- endfor %}
 {%- endif %}
 
-# npm-based lint/format tools at the exact versions in package-lock.json - to
-# a fixed prefix rather than /workspace, which the devcontainer hides behind a
-# bind mount. .npmrc along with them, so its strict-allow-scripts applies
-# here too.
+# Not under /workspace, which the bind mount hides. .npmrc for its
+# strict-allow-scripts.
 COPY package.json package-lock.json .npmrc /opt/npm-tools/
-# npm's cache is a BuildKit cache mount too, like uv's above.
 RUN --mount=type=cache,target=/root/.npm \
     npm ci --prefix /opt/npm-tools --no-audit --no-fund
 ENV PATH="/opt/npm-tools/node_modules/.bin:${PATH}"
-# Let Node-based config files resolve packages from the baked-in prefix.
+# Lets Node-based config files resolve packages from the baked-in prefix.
 ENV NODE_PATH=/opt/npm-tools/node_modules
 {%- if harnesses %}
 
-# The coding-agent CLIs, from a manifest of their own (.devcontainer/agents/)
-# that only this image installs - CI's `npm ci` of the lint tools never runs
-# their install scripts. A prefix of their own too, with that directory's
-# .npmrc.
+# A manifest of their own, so CI's `npm ci` never runs their install scripts.
 COPY .devcontainer/agents/package.json .devcontainer/agents/package-lock.json \
      .devcontainer/agents/.npmrc /opt/agent-tools/
 RUN --mount=type=cache,target=/root/.npm \
@@ -200,41 +154,25 @@ ENV PATH="/opt/agent-tools/node_modules/.bin:${PATH}"
 {{ steps }}
 {%- endfor %}
 
-# Install the dev Python packages (pytest, mypy, ruff, etc.) at the
-# exact versions in uv.lock.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --inexact --no-install-project --compile-bytecode
 {%- set user = dev_user.name %}
 
-# The devcontainer's user: {{ user }}, never root - the README's Development section
-# says what it can and can't do. UID and GID {{ dev_user.uid }} are the first user's on WSL
-# and most Linux desktops, so what {{ user }} writes into the bind-mounted repository
-# belongs to you on the host. Only the number crosses the bind mount; when the
-# host user's is another one, VS Code renumbers {{ user }} to it as it creates the
-# container (updateRemoteUserUID in devcontainer.json).
-# The devtools group may write every directory under /usr/local - the system
-# interpreter's site-packages and scripts, npm's global prefix, Playwright's
-# browsers - so `uv add`, `pip install` and `npm install -g` work without
-# root. Directories only: adding, replacing or deleting a file needs write
-# access to its directory, not to the file, and a recursive chgrp of the files
-# would copy every one of them into a new layer. setgid, so what gets
-# installed later inherits the group. A group of its own rather than {{ user }}'s:
-# the renumbering changes {{ user }}'s UID and primary group, never this one.
-# Last in the stage, so it covers everything installed above.
+# devtools may write /usr/local's directories (not files: that would copy
+# every file into a new layer) so installs work without root; setgid, so what
+# gets installed later inherits the group. Its own group because VS Code's UID
+# renumbering changes {{ user }}'s. Last in the stage, so it covers everything
+# installed above - see the README's Development section.
 RUN groupadd --gid {{ dev_user.uid }} {{ user }} \
     && useradd --uid {{ dev_user.uid }} --gid {{ user }} --create-home --shell /bin/bash {{ user }} \
     && groupadd --system devtools \
     && usermod --append --groups devtools {{ user }} \
     && find /usr/local -type d -exec chgrp devtools {} + -exec chmod g+ws {} +
 
-# The mount points of docker-compose.yml's volumes, from the same lists. A new
-# volume takes its owner and mode from the image's directory, so these start
-# out writable by {{ user }}: the workspace's through devtools, which survives a
-# renumbering
-{%- if stack.named_volumes %}, and the home's through {{ user }}, whose home the
-# renumbering re-owns{% endif %}.
+# docker-compose.yml's volume mount points: a new volume copies its owner from
+# here.
 RUN install --directory --owner={{ user }} --group=devtools --mode=2775 \
 {%- for path in stack.anonymous_volumes %}
     {{ path }}{% if not loop.last or stack.named_volumes %} \{% endif %}
@@ -247,20 +185,14 @@ RUN install --directory --owner={{ user }} --group=devtools --mode=2775 \
     && chown -R {{ user }}:{{ user }} {{ dev_user.home }}
 {%- endif %}
 
-# Where `pip install --user`, `uv tool install` and `uvx` put their commands.
 ENV PATH="{{ dev_user.home }}/.local/bin:${PATH}"
 
-# Logs every command bash can't find, and every try at root for a package,
-# so the ones missed often can be baked in above - scripts/missing_commands
-# ranks them (docs/architecture/development.md). BASH_ENV loads it into the
-# non-interactive shells - the coding agents' command tools, scripts -
-# /etc/bash.bashrc into terminals. Root's file, so dev can't change it. The
-# log is on the bind mount, so it survives a rebuild; .cache is gitignored.
+# BASH_ENV covers non-interactive shells, bash.bashrc terminals - see
+# docs/architecture/development.md.
 COPY .devcontainer/missing-commands.bash /etc/missing-commands.bash
 RUN echo '. /etc/missing-commands.bash' >> /etc/bash.bashrc
 ENV BASH_ENV=/etc/missing-commands.bash \
     MISSING_COMMANDS_LOG=/workspace/.cache/missing-commands.jsonl
 
-# By UID rather than name: tools that check for a non-root user can only
-# verify a number.
+# By UID: tools that check for non-root can only verify a number.
 USER {{ dev_user.uid }}
