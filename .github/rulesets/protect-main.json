@@ -35,8 +35,7 @@
         "strict_required_status_checks_policy": true,
         "do_not_enforce_on_create": false,
         "required_status_checks": [
-          { "context": "lint", "integration_id": 15368 },
-          { "context": "test", "integration_id": 15368 }
+          { "context": "ci-success", "integration_id": 15368 }
         ]
       }
     }

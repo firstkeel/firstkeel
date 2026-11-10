@@ -94,15 +94,10 @@ exclude = [
   "_template_output/",
 ]
 strict = true
+# The tests are held to strict too: a typed test catches a fixture or helper
+# used wrong before it runs.
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 warn_unreachable = true
-
-[[tool.mypy.overrides]]
-# be more lenient on tests so that test code stays cheap to write
-module = "tests.*"
-disallow_untyped_defs = false
-disallow_incomplete_defs = false
-disallow_untyped_calls = false
 
 [tool.pydantic-mypy]
 # The settings pydantic's docs recommend. Without the first two, the plugin
