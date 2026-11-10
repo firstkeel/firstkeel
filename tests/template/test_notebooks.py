@@ -6,8 +6,8 @@ import tomllib
 
 import pytest
 import yaml
-from future_package.pins.catalog import Datasource
 
+from blueprint_kit.pins.catalog import Datasource
 from tests.rendering import PINS, PROJECT_TYPES, Rendered
 
 MARIMO_FILES = ("notebooks/explore.py", "tests/test_notebooks.py")

@@ -1,0 +1,31 @@
+[project]
+# The Python behind templates/copier-env-setup-blueprint: its Jinja extension
+# and the data it renders from. A uv workspace member of this repository, so
+# the template and its code change in one commit and one test run - see
+# docs/architecture/layout.md.
+name = "blueprint-kit"
+# Nothing is published yet: the only consumer is the template beside it, which
+# copier imports from this workspace's editable install. Move the version once
+# a release exists.
+version = "0.0.0"
+description = "The Jinja extension, component catalog and pins behind the copier-env-setup-blueprint template."
+# A floor, as for any library - its line must match the root's requires-python
+# (tests/repo/test_python_version_consistency.py).
+requires-python = ">=3.14"
+license = "MIT"
+classifiers = [
+  # PyPI rejects any upload carrying it: nothing is published yet.
+  "Private :: Do Not Upload",
+  "Typing :: Typed",  # src/blueprint_kit/py.typed - PEP 561
+]
+# Only what the package imports. Floors; exact versions are in the root uv.lock.
+dependencies = ["jinja2>=3.1.6"]
+
+[build-system]
+# hatchling, the backend the template generates for distributable projects.
+requires = ["hatchling>=1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# Everything under it ships, the TOML data files included.
+packages = ["src/blueprint_kit"]

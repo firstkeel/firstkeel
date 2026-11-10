@@ -4,12 +4,12 @@ import tomllib
 
 import pytest
 import yaml
-from future_package.copier_extension import CopierExtension
-from future_package.pins.catalog import Datasource, docker_image
-from future_package.project_types.catalog import Feature, project_types
-from future_package.python.catalog import python_version_spec, supported_python_lines
 from jinja2 import Environment
 
+from blueprint_kit.copier_extension import CopierExtension
+from blueprint_kit.pins.catalog import Datasource, docker_image
+from blueprint_kit.project_types.catalog import Feature, project_types
+from blueprint_kit.python.catalog import python_version_spec, supported_python_lines
 from tests.paths import TEMPLATE
 from tests.rendering import PINS, PROJECT_TYPES, PYTHON_VERSIONS, Rendered
 

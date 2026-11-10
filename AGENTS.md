@@ -48,6 +48,23 @@ asked to review it, propose the Dockerfile packages for the top entries, and
 A Copier Playground.
 See [README.md](README.md) for the full feature description.
 
+## Where code goes
+
+- `templates/copier-env-setup-blueprint/` - the Copier template: what a generated
+  project contains.
+- `packages/blueprint_kit/` - the template's Python, a uv workspace member, with
+  the data it renders from (pins, package sets, project types, Python lines).
+- `tests/` - one suite for both.
+
+Jinja holds no complex logic. It may choose between two texts on one condition,
+loop over data the package prepared, look up a literal, join answers, and call a
+package function. Anything more - nested decisions, `elif`, sorting, filtering,
+state across a loop, arithmetic, parsing, anything worth a unit test - goes in a
+`blueprint_kit` function, registered in `copier_extension.py`, with a unit test.
+`tests/template/test_jinja_logic.py` enforces it, if you dissagree with the baseline,
+propose the change to your human.
+See [docs/architecture/layout.md](docs/architecture/layout.md).
+
 ## Architecture decisions
 
 [docs/architecture/](docs/architecture/README.md) records why things are the way they

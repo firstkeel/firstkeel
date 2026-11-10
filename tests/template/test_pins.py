@@ -3,9 +3,9 @@
 import re
 
 import pytest
-from future_package.pins.catalog import Datasource
-from future_package.python.catalog import python_version_spec
 
+from blueprint_kit.pins.catalog import Datasource
+from blueprint_kit.python.catalog import python_version_spec
 from tests.paths import TEMPLATE
 from tests.rendering import (
     ACTION_LOCKS,

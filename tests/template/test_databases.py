@@ -9,17 +9,17 @@ from typing import Any
 
 import pytest
 import yaml
-from future_package.components.catalog import component, component_choices
-from future_package.components.model import Service
-from future_package.dependencies.catalog import Ecosystem
-from future_package.dependencies.catalog import catalog as dependency_catalog
-from future_package.pins.catalog import (
+
+from blueprint_kit.components.catalog import component, component_choices
+from blueprint_kit.components.model import Service
+from blueprint_kit.dependencies.catalog import Ecosystem
+from blueprint_kit.dependencies.catalog import catalog as dependency_catalog
+from blueprint_kit.pins.catalog import (
     Datasource,
     docker_image,
     docker_image_major,
     docker_image_name,
 )
-
 from tests.rendering import IMAGE_LOCKS, PINS, Rendered
 
 DATABASES = list(component_choices("databases").values())

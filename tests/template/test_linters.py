@@ -6,9 +6,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from future_package.components.catalog import component_choices
-from future_package.pins.catalog import docker_image
 
+from blueprint_kit.components.catalog import component_choices
+from blueprint_kit.pins.catalog import docker_image
 from tests.rendering import (
     ACTION_LOCKS,
     IMAGE_LOCKS,

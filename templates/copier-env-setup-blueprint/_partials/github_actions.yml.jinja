@@ -1,0 +1,14 @@
+{#- action(key, path) renders what a workflow's `uses:` says for a
+    [github-tags.<key>] pin in blueprint_kit/pins/pins.toml, for the
+    github_action_lock answer: "major" -> owner/repo@v7, "version" ->
+    owner/repo@v7.0.1, "sha" -> owner/repo@<sha> # v7.0.1 - owner/repo/<path>
+    for an action in a subdirectory of its repository
+    (blueprint_kit/pins/catalog.py).
+    pinned_to() names what the actions are pinned to, for zizmor.yml's comment.
+    Import both `with context`, so they see the answers. -#}
+{%- macro action(key, path="") -%}
+{{ github_action(key, github_action_lock, path) }}
+{%- endmacro -%}
+{%- macro pinned_to() -%}
+{{ {"major": "floating majors", "version": "release tags", "sha": "commit SHAs"}[github_action_lock] }}
+{%- endmacro -%}

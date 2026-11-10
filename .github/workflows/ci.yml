@@ -61,9 +61,12 @@ jobs:
         run: uv run ruff format --check .
       - name: typos
         run: uv run typos .
-      # typos skips any file named pyproject.toml - see scripts/lib.sh.
+      # typos skips any file named pyproject.toml - see scripts/lib.sh, whose
+      # `pyprojects` list this one and the validate-pyproject step repeat.
       - name: typos (pyproject.toml)
-        run: uv run typos - < pyproject.toml
+        run: |
+          uv run typos - < pyproject.toml
+          uv run typos - < packages/blueprint_kit/pyproject.toml
       - name: prettier
         run: npx prettier --check .
       - name: rumdl
@@ -73,7 +76,7 @@ jobs:
       - name: tombi lint
         run: uv run tombi lint --error-on-warnings .
       - name: validate-pyproject
-        run: uv run validate-pyproject pyproject.toml
+        run: uv run validate-pyproject pyproject.toml packages/blueprint_kit/pyproject.toml
       # Offline here (no GH_TOKEN, no network in this job) - audit.yml runs
       # zizmor's online audits separately, on a schedule.
       - name: zizmor (offline)

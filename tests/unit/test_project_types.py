@@ -5,10 +5,11 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from future_package.components.model import Category
-from future_package.dependencies import catalog as dependency_catalog
-from future_package.project_types import catalog
-from future_package.project_types.catalog import Feature, ProjectType, ProjectTypeError
+
+from blueprint_kit.components.model import Category
+from blueprint_kit.dependencies import catalog as dependency_catalog
+from blueprint_kit.project_types import catalog
+from blueprint_kit.project_types.catalog import Feature, ProjectType, ProjectTypeError
 
 KNOWN_COMPONENTS = {"web-api": Category.APP, "sqlite": Category.DATABASES}
 

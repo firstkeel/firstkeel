@@ -10,8 +10,9 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 import pytest
-from future_package.pins.datasources import packages as registry
-from future_package.pins.datasources.matching import newest_matching, version_key
+
+from blueprint_kit.pins.datasources import packages as registry
+from blueprint_kit.pins.datasources.matching import newest_matching, version_key
 
 Response = AbstractContextManager[SimpleNamespace]
 

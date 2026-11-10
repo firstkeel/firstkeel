@@ -4,7 +4,7 @@ Keeps renovate.json and pins.toml in step - offline, without Renovate.
 Renovate moves the template's pins with regex custom managers that read
 pins.toml's layout. These tests run the very same matchStrings the way
 Renovate applies them, so a pin Renovate would no longer see - or would read
-differently from future_package/pins/catalog.py - fails here, not silently
+differently from blueprint_kit/pins/catalog.py - fails here, not silently
 in production.
 """
 
@@ -14,8 +14,8 @@ import textwrap
 from typing import Any
 
 import pytest
-from future_package.pins.catalog import PINS_FILE, Datasource, Pins, parse_pins
 
+from blueprint_kit.pins.catalog import PINS_FILE, Datasource, Pins, parse_pins
 from tests.paths import ROOT
 
 CONFIG = json.loads((ROOT / "renovate.json").read_text())

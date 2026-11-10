@@ -37,13 +37,20 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # every start would otherwise recompile the imported packages. A flag on each
 # `uv sync` line, not UV_COMPILE_BYTECODE in the ENV: the variable would make
 # every `uv run` in the devcontainer recompile the whole environment.
+# The workspace is mounted at /workspace, its path at runtime, and with every
+# member (tests/repo/test_workspace_members.py): --locked checks the members'
+# pyproject.toml too, and blueprint-kit installs editable, through a .pth that
+# names its source by absolute path. Mounted there, that path is the checkout
+# the devcontainer bind-mounts, so `import blueprint_kit` works from the first
+# start - see docs/architecture/devcontainer.md.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local \
     UV_LINK_MODE=copy
 RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --inexact --no-default-groups --no-install-project \
-    --compile-bytecode
+    --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
+    --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
+    uv sync --project /workspace --locked --inexact --no-default-groups \
+    --no-install-project --compile-bytecode
 
 FROM base AS dev
 
@@ -102,11 +109,13 @@ ENV NODE_PATH=/opt/npm-tools/node_modules
 ENV DISABLE_AUTOUPDATER=1
 
 # Install the dev Python packages (pytest, mypy, ruff, etc.) at the
-# exact versions in uv.lock.
+# exact versions in uv.lock - mounted as in the base stage above.
 RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    uv sync --locked --inexact --no-install-project --compile-bytecode
+    --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
+    --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
+    uv sync --project /workspace --locked --inexact --no-install-project \
+    --compile-bytecode
 
 # The system libraries Chromium's headless shell links, so the online tests
 # can run a generated project's browser tests. The shell itself is the build

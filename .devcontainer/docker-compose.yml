@@ -32,10 +32,6 @@ services:
       - /workspace/.hypothesis
       - /workspace/node_modules
     environment:
-      # The template directory lets copier import its Jinja extension
-      # (future_package). No "${PYTHONPATH}:" prefix: an empty leading entry
-      # would put the current working directory on sys.path.
-      PYTHONPATH: /workspace/src:/workspace/src/copier-env-setup-blueprint
       PYTHONDONTWRITEBYTECODE: 1
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-text}

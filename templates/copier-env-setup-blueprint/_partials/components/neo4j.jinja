@@ -1,0 +1,40 @@
+{#- Neo4j - the neo4j service. Which macro renders what, and where:
+    blueprint_kit/components/model.py. -#}
+{%- set server = component("neo4j").service %}
+
+{%- macro workspace_env(host, credential) -%}
+# Where src/{{ package_name }}/neo4j_db.py connects - its Bolt port. The
+# image only lets the password be set: the user is neo4j.
+NEO4J_HOST: {{ host }}
+NEO4J_PORT: {{ server.port }}
+NEO4J_USERNAME: neo4j
+NEO4J_PASSWORD: {{ credential("NEO4J_PASSWORD") }}
+{%- endmacro %}
+
+{%- macro service_env(credential) -%}
+NEO4J_AUTH: neo4j/{{ credential("NEO4J_PASSWORD") }}
+# dbms.usage_report.enabled - no usage data from a development
+# database.
+NEO4J_dbms_usage__report_enabled: "false"
+{%- endmacro %}
+
+{%- macro service_keys() -%}
+# Community Edition. The password is only set when the data volume is first
+# created. The healthcheck asks the HTTP port, which answers once the server
+# has started - with wget: the image has no curl.
+{%- endmacro %}
+
+{%- macro env_example() -%}
+# Neo4j - local development only. Read once, when its data volume is first
+# created. The user is always neo4j; the password needs at least 8 characters.
+NEO4J_PASSWORD="dev-only-password"
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| Neo4j | The `neo4j` service, from the official `neo4j` image (Community Edition) | `{{ package_name }}.neo4j_db.connect()` |
+{%- endmacro %}
+
+{%- macro upgrade_note() -%}
+# Neo4j: its year counts as its major - a new year may start a series that
+# needs a checkpoint release first.
+{%- endmacro %}

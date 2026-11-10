@@ -15,7 +15,7 @@
 # overwrite or clutter the user's own files.
 . "$(dirname -- "$0")/lib.sh"
 
-template="$PWD/src/copier-env-setup-blueprint"
+template="$PWD/templates/copier-env-setup-blueprint"
 
 # `read` returns non-zero on EOF (stdin closed or not a terminal): stop
 # instead of looping forever on an empty answer.
@@ -100,14 +100,13 @@ fi
 # creates new ones.
 if [ -e "$destination" ]; then
   echo "$script_name: $destination already exists - pick another name," \
-    "delete it, or re-render it with 'copier recopy' (src/commands.md)." >&2
+    "delete it, or re-render it with 'copier recopy' (docs/commands.md)." >&2
   exit 1
 fi
 
 echo ""
 echo "+ copier copy --trust ${*:+$* }$template $destination"
 # --trust: the template's _jinja_extensions are an "unsafe" copier feature.
-# PYTHONPATH: those extensions are local modules, not installed packages.
+# They import from blueprint_kit, which `uv run` installs from the workspace.
 # "$@": the preset's --data-file, or nothing for the manual type.
-PYTHONPATH="$template" exec uv run copier copy --trust "$@" \
-  "$template" "$destination"
+exec uv run copier copy --trust "$@" "$template" "$destination"

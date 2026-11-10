@@ -7,9 +7,9 @@ from datetime import UTC, datetime
 
 import pytest
 import yaml
-from future_package.components.catalog import component
-from future_package.project_types.catalog import Feature, project_types
 
+from blueprint_kit.components.catalog import component
+from blueprint_kit.project_types.catalog import Feature, project_types
 from tests.rendering import PINNED_VERSIONS, PROJECT_TYPES, Rendered
 
 # What each license_type answer renders: LICENSE's first line, the SPDX

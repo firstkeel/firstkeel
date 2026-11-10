@@ -5,10 +5,10 @@ import textwrap
 from collections.abc import Iterator
 
 import pytest
-from future_package.pins import catalog
-from future_package.pins.catalog import Datasource, Pin, PinsError
-from future_package.python.catalog import load_python_versions
 
+from blueprint_kit.pins import catalog
+from blueprint_kit.pins.catalog import Datasource, Pin, PinsError
+from blueprint_kit.python.catalog import load_python_versions
 from tests.paths import TEMPLATE
 
 DIGEST = "sha256:" + "ab" * 32

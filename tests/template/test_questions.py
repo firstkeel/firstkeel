@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 import yaml
-from future_package.components.catalog import component_choices
-from future_package.copier_extension import CopierExtension
-from future_package.dependencies.catalog import package_set_choices
-from future_package.project_types.catalog import project_type_choices
-from future_package.python.catalog import python_version_choices
 from jinja2 import Environment
 
+from blueprint_kit.components.catalog import component_choices
+from blueprint_kit.copier_extension import CopierExtension
+from blueprint_kit.dependencies.catalog import package_set_choices
+from blueprint_kit.project_types.catalog import project_type_choices
+from blueprint_kit.python.catalog import python_version_choices
 from tests.paths import TEMPLATE
 from tests.rendering import render
 

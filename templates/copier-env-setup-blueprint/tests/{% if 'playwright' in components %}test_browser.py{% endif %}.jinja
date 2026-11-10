@@ -1,0 +1,189 @@
+"""
+Tests for {{ package_name }}.browser - with a real headless Chromium.
+
+No network: the pages are data: URLs, or answered by Playwright's request
+routing before a request leaves the browser. Chromium launches sandboxed, as
+in production, so a devcontainer or CI runner whose sandbox can't start fails
+here.
+"""
+
+import asyncio
+import logging
+from typing import Any
+
+import pytest
+from playwright.async_api import BrowserType, Route
+from playwright.async_api import Error as PlaywrightError
+
+from {{ package_name }}.browser import (
+    FULL_CHROMIUM_CHANNEL,
+    SANDBOX_VARIABLE,
+    FullChromiumMissingError,
+    SandboxUnavailableError,
+    launch_options,
+    main,
+    open_browser,
+    page_title,
+    sandbox_requested,
+)
+from {{ package_name }}.environment import EnvironmentVariableError
+
+PAGE = "data:text/html,<title>Hello from Chromium</title>"
+
+
+def test_page_title_reads_the_title() -> None:
+    assert asyncio.run(page_title(PAGE)) == "Hello from Chromium"
+
+
+def test_routes_answer_requests_without_the_network() -> None:
+    async def visit() -> str:
+        async with open_browser() as browser:
+            context = await browser.new_context()
+
+            async def fulfill(route: Route) -> None:
+                await route.fulfill(content_type="text/html", body="<h1>Routed</h1>")
+
+            await context.route("https://shop.example/**", fulfill)
+            page = await context.new_page()
+            await page.goto("https://shop.example/")
+            return await page.locator("h1").inner_text()
+
+    assert asyncio.run(visit()) == "Routed"
+
+
+def test_main_logs_the_title(capsys: pytest.CaptureFixture[str]) -> None:
+    main([PAGE])
+
+    assert "Title: Hello from Chromium" in capsys.readouterr().err
+{%- if full_chromium %}
+
+
+def test_the_full_build_reads_the_title() -> None:
+    # Installed next to the headless shell - the full_chromium answer.
+    assert asyncio.run(page_title(PAGE, full_chromium=True)) == "Hello from Chromium"
+{%- endif %}
+
+
+@pytest.mark.parametrize("full_chromium", [False, True])
+def test_launch_options_pick_the_build(
+    monkeypatch: pytest.MonkeyPatch, full_chromium: bool
+) -> None:
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+
+    options = launch_options(full_chromium=full_chromium)
+
+    # No channel is the headless shell; either build keeps its sandbox.
+    assert options.get("channel") == (FULL_CHROMIUM_CHANNEL if full_chromium else None)
+    assert options["chromium_sandbox"] is True
+
+
+@pytest.mark.parametrize(
+    ("value", "requested"),
+    [(None, True), ("", True), ("1", True), ("0", False)],
+)
+def test_the_sandbox_is_opt_out(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    value: str | None,
+    requested: bool,
+) -> None:
+    if value is None:
+        monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    else:
+        monkeypatch.setenv(SANDBOX_VARIABLE, value)
+
+    with caplog.at_level(logging.WARNING):
+        assert sandbox_requested() is requested
+
+    # Never unsandboxed without a word.
+    assert ("without its sandbox" in caplog.text) is not requested
+
+
+@pytest.mark.parametrize("value", ["true", "yes", "off"])
+def test_any_other_value_fails(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv(SANDBOX_VARIABLE, value)
+
+    with pytest.raises(EnvironmentVariableError, match=r"must be 1 .* or 0"):
+        sandbox_requested()
+
+
+def test_root_is_told_to_drop_root_or_the_sandbox(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+
+    with pytest.raises(SandboxUnavailableError, match=f"{SANDBOX_VARIABLE}=0"):
+        asyncio.run(page_title(PAGE))
+
+
+def test_root_can_run_without_the_sandbox(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(SANDBOX_VARIABLE, "0")
+    monkeypatch.setattr("os.geteuid", lambda: 0)
+
+    assert asyncio.run(page_title(PAGE)) == "Hello from Chromium"
+
+
+def failing_launch(message: str) -> Any:
+    async def launch(self: BrowserType, **kwargs: Any) -> None:
+        raise PlaywrightError(message)
+
+    return launch
+
+
+def test_a_sandbox_that_cannot_start_names_the_fix(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Chromium's own failure, as Playwright reports it: what a host without
+    # the seccomp profile, or with Ubuntu's AppArmor restriction, ends in.
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    monkeypatch.setattr(
+        BrowserType,
+        "launch",
+        failing_launch("Browser logs:\nChromium sandboxing failed!\n"),
+    )
+
+    with pytest.raises(
+        SandboxUnavailableError, match=rf"chromium-seccomp\.json.*{SANDBOX_VARIABLE}=0"
+    ):
+        asyncio.run(page_title(PAGE))
+
+
+# Playwright's launch error for a build that isn't installed.
+EXECUTABLE_MISSING = (
+    "BrowserType.launch: Executable doesn't exist at "
+    "/usr/local/lib/ms-playwright/chromium-1234/chrome-linux64/chrome"
+)
+
+
+def test_a_missing_full_build_names_how_to_install_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    monkeypatch.setattr(BrowserType, "launch", failing_launch(EXECUTABLE_MISSING))
+
+    # Through the command line, so --full-chromium is seen to reach the launch.
+    with pytest.raises(
+        FullChromiumMissingError,
+        match=r"(?s)--only-shell.*playwright install line \(Dockerfile, CI\)",
+    ):
+        main([PAGE, "--full-chromium"])
+
+
+def test_a_missing_headless_shell_keeps_playwrights_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Playwright's own message already says how to install the shell.
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    monkeypatch.setattr(BrowserType, "launch", failing_launch(EXECUTABLE_MISSING))
+
+    with pytest.raises(PlaywrightError, match="Executable doesn't exist"):
+        asyncio.run(page_title(PAGE))
+
+
+def test_other_launch_failures_pass_through(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(SANDBOX_VARIABLE, "1")
+    monkeypatch.setattr(BrowserType, "launch", failing_launch("Executable missing"))
+
+    with pytest.raises(PlaywrightError, match="Executable missing"):
+        asyncio.run(page_title(PAGE))

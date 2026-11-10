@@ -5,15 +5,16 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from future_package.dependencies import catalog
-from future_package.dependencies.catalog import (
+
+from blueprint_kit.dependencies import catalog
+from blueprint_kit.dependencies.catalog import (
     DATASOURCES,
     CatalogError,
     Ecosystem,
     Package,
     Requirement,
 )
-from future_package.pins import catalog as pins_catalog
+from blueprint_kit.pins import catalog as pins_catalog
 
 
 @pytest.fixture(autouse=True)

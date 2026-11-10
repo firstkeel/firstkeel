@@ -5,9 +5,10 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from future_package.pins import refresh
-from future_package.pins.catalog import Datasource, PinsError, parse_pins
-from future_package.pins.datasources import docker, github_tags, packages
+
+from blueprint_kit.pins import refresh
+from blueprint_kit.pins.catalog import Datasource, PinsError, parse_pins
+from blueprint_kit.pins.datasources import docker, github_tags, packages
 
 DIGEST = "sha256:" + "ab" * 32
 NEW_DIGEST = "sha256:" + "cd" * 32
@@ -174,7 +175,7 @@ def test_refresh_edits_pins_toml_in_place(
     # Comments, order and layout stay; only versions and digests move.
     assert files[0].read_text() == textwrap.dedent(REFRESHED).lstrip()
     # A held pin's version stays put; only its digest is looked up.
-    assert ("future_package.pins.datasources.docker.get_latest_tag", "base") not in {
+    assert ("blueprint_kit.pins.datasources.docker.get_latest_tag", "base") not in {
         call[:2] for call in asked
     }
     # Every floating ref is checked - but a pin without one has none to check.

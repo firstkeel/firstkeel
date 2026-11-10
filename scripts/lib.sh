@@ -55,11 +55,17 @@ require_git_work_tree() {
   fi
 }
 
+# Every pyproject.toml: the workspace root's, then each member's. lint and
+# the pre-commit hook check each the same way. Keep it in step with
+# [tool.uv.workspace] members - so do .github/workflows/ci.yml and
+# .devcontainer/Dockerfile (tests/repo/test_workspace_members.py).
+pyprojects="pyproject.toml packages/blueprint_kit/pyproject.toml"
+
 # typos never checks a file named pyproject.toml, even one named outright: it
 # takes it for a config file of its own. On stdin it is checked like any
-# other file - a finding shows as `-:line:column`.
+# other file - a finding shows as `-:line:column`, in the file `check` names.
 typos_pyproject() {
-  uv run typos - <pyproject.toml
+  uv run typos - <"$1"
 }
 
 failures=""

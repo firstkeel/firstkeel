@@ -1,0 +1,31 @@
+{#- Crawlee - an HTTP crawler on the workspace service. Which macro renders
+    what, and where: blueprint_kit/components/model.py. -#}
+
+{%- macro workspace_env(host, credential) -%}
+# Where Crawlee keeps its request queues, datasets and key-value stores when
+# a crawl uses the file-system storage - in the data folder, so they survive
+# rebuilds and stay out of git.
+CRAWLEE_STORAGE_DIR: ${DATA_PATH_DOCKER}/crawlee
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| Crawlee | Over plain HTTP, parsing the HTML with parsel | `{{ package_name }}.crawler.crawl()`, or `uv run python -m {{ package_name }}.crawler <url>` |
+{%- endmacro %}
+
+{%- macro readme_commands() -%}
+| `uv run python -m {{ package_name }}.crawler https://example.com` | Crawl a site, one JSON line per page |
+{%- endmacro %}
+
+{%- macro readme_note() -%}
+The crawler is polite by default: it honours robots.txt - Crawl-delay
+included - and sends two requests a second at most. Each crawl keeps its
+queue in memory; Crawlee's file-system storage, for crawls that must survive
+a restart, lives under `$CRAWLEE_STORAGE_DIR` in the data folder.
+{%- endmacro %}
+
+{%- macro service_steps() -%}
+# Crawlee's file-system storage, if a crawl uses it - writable by the app
+# user; mount a volume here to keep it.
+ENV CRAWLEE_STORAGE_DIR=/data/crawlee
+RUN install --directory --owner=10001 /data
+{%- endmacro %}

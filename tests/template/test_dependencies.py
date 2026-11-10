@@ -4,8 +4,8 @@ import json
 import tomllib
 
 import pytest
-from future_package.components.catalog import component_choices
 
+from blueprint_kit.components.catalog import component_choices
 from tests.rendering import PINNED_VERSIONS, Rendered, python_requirements
 
 

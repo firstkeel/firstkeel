@@ -10,6 +10,8 @@ Read the page for the area you are about to change:
 - [Dependencies](dependencies.md) - packages, pins, and how they meet strict mypy.
 - [Devcontainer](devcontainer.md) - the non-root `dev` user, its volumes and installs, and
   the missing-commands log.
+- [Layout](layout.md) - the template, the package behind it, and which logic goes
+  where.
 - [Testing](testing.md) - what the gates catch, and what a passing run does not prove.
 
 ## Principles

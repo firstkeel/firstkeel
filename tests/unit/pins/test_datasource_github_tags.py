@@ -5,8 +5,9 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from future_package.pins.datasources import github_tags as remote
-from future_package.pins.datasources.github_tags import GitHubLookupError
+
+from blueprint_kit.pins.datasources import github_tags as remote
+from blueprint_kit.pins.datasources.github_tags import GitHubLookupError
 
 TAG_OBJECT = "11" * 20
 COMMIT = "22" * 20

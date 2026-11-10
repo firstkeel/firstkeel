@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from future_package.components.catalog import component_choices
-from future_package.components.model import DEV_USER
 
+from blueprint_kit.components.catalog import component_choices
+from blueprint_kit.components.model import DEV_USER
 from tests.paths import ROOT
 from tests.rendering import Rendered
 
