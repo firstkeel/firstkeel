@@ -55,6 +55,8 @@ def _lookup(
     """
     try:
         version = read_version(_fetch_json(url, accept))
+    # URLError covers HTTPError; ValueError covers malformed JSON; KeyError,
+    # TypeError and AttributeError cover a document of the wrong shape.
     except (
         URLError,
         TimeoutError,

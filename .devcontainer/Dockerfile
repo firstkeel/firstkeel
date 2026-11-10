@@ -17,7 +17,8 @@ FROM python:3.14-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71
 COPY --from=uv /uv /uvx /usr/local/bin/
 
 # No `apt-get full-upgrade`: the digest pins the package versions, so builds
-# stay reproducible. Security patches arrive as Dependabot digest bumps.
+# stay reproducible. Security patches arrive as Dependabot digest bumps -
+# merge those promptly.
 
 # Into the system interpreter, no venv. --inexact keeps pip. Mounted at
 # /workspace with every member so the editable .pth points at the runtime

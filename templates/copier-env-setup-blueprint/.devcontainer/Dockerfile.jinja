@@ -20,16 +20,25 @@ FROM {{ image("hadolint") }} AS hadolint
 FROM {{ image(key) }} AS {{ key }}
 {%- endfor %}
 
+{% if docker_image_lock == "latest" and python_version == "latest" -%}
+# The newest Python release: requires-python in pyproject.toml must still
+# allow it, so a new Python line can break the build until you update it.
+{%- else -%}
 # Keep in step with requires-python in pyproject.toml.
+{%- endif %}
 FROM {{ image(python_image) }} AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
 {% if docker_image_lock == "digest" -%}
 # No `apt-get full-upgrade`: the digest pins the package versions, so builds
-# stay reproducible. Security patches arrive as Dependabot digest bumps.
+# stay reproducible. Security patches arrive as Dependabot digest bumps -
+# merge those promptly.
+{%- else -%}
+# Not digest-locked: every build pulls the newest image under each tag,
+# Debian security rebuilds included - so builds aren't reproducible.
+{%- endif %}
 
-{% endif -%}
 # Into the system interpreter, no venv. --inexact keeps pip. Bytecode is
 # compiled here because nothing writes it at runtime; a flag rather than
 # UV_COMPILE_BYTECODE, which would recompile on every `uv run`.

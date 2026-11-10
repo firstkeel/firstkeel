@@ -34,6 +34,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # Reads the ci-success check run on the tagged commit.
       checks: read
     steps:
       - uses: {{ action("checkout") }}
@@ -66,7 +67,8 @@ jobs:
       url: https://pypi.org/project/{{ repo_name }}/
     permissions:
       contents: read
-      # This job's only: verify never holds it.
+      # Exchanged for a short-lived PyPI upload credential and used to sign the
+      # PEP 740 attestations. This job's only: verify never holds it.
       id-token: write
     steps:
       - uses: {{ action("checkout") }}

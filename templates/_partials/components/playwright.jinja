@@ -90,7 +90,8 @@ Docker default it is rebuilt from.
 # Under /usr/local, not root's cache: the service's user must find it, and the
 # dev user can install a newer build. libatomic1 first: playwright's bundled
 # Node.js links it and python:slim lacks it, so without it `playwright install`
-# fails before --with-deps can install anything.
+# fails before --with-deps can install anything. The service needs it too:
+# every launch runs that Node.js.
 ARG DEBIAN_FRONTEND=noninteractive
 ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/lib/ms-playwright
 RUN apt-get update \

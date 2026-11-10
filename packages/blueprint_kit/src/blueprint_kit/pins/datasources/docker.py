@@ -149,6 +149,8 @@ def get_latest_tag(image: str, pattern: str) -> str:
     host, repository = _split_image(image)
     try:
         tags = [tag for page in _tag_pages(host, repository) for tag in page]
+    # ValueError covers malformed JSON; AttributeError a document of the
+    # wrong shape.
     except (
         HTTPError,
         URLError,

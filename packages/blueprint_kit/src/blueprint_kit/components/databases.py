@@ -1,6 +1,7 @@
 from blueprint_kit.components.model import Category, Component, ImageCopy, Service
 
 COMPONENTS: tuple[Component, ...] = (
+    # sqlite3, its driver, ships with Python; the apt package is its shell.
     Component(
         name="sqlite",
         category=Category.DATABASES,
