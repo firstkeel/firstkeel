@@ -186,6 +186,11 @@ class Component:
     # tests/examples/test_<name>_example.py, behind the include_examples
     # question.
     example: bool = False
+    # copier.yml questions about it alone, asked only when it is chosen: each
+    # one's `when:` is `'<question>' in component_stack(components).questions`
+    # - shared files never name a component. Its own files and partial read
+    # the answer; unasked, it keeps its default.
+    questions: tuple[str, ...] = ()
 
     # --- what it adds ----------------------------------------------------------
     # Sets from ../dependencies/package_sets.toml, any group of them.

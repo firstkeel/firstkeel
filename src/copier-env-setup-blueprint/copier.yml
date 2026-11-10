@@ -244,6 +244,18 @@ use_examples:
     {{ component_stack(components).examples | length > 0 and include_examples }}
   when: false
 
+# Asked only with Playwright (the component's `questions`). Either way
+# browser.py launches both builds - this picks only what gets installed.
+# "Full" still runs headless: Playwright's `chromium` channel, the real
+# browser in Chrome's own headless mode instead of the separate shell build.
+full_chromium:
+  type: bool
+  help: >-
+    Also install the full Chromium build - the Docker image grows by ~400 MB
+    on disk. Default: headless shell only.
+  default: false
+  when: "{{ 'full_chromium' in component_stack(components).questions }}"
+
 # package_set picks WHICH packages go into the manifests (on top of the
 # project type's), version_constraint HOW they state them. The versions - and
 # the image digests and action SHAs - come from future_package/pins/pins.toml.

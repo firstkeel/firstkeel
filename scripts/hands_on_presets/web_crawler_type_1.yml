@@ -14,6 +14,7 @@ github_action_lock: sha
 harnesses:
   - claude_code
   - openai_codex
+full_chromium: false
 include_examples: true
 license_type: mit
 notebooks:

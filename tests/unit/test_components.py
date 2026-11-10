@@ -510,6 +510,20 @@ def test_shared_templates_never_name_a_component() -> None:
             assert f'"{item.name}" in' not in text, (relative, item.name)
 
 
+def test_every_component_question_is_asked_with_it() -> None:
+    # copier.yml asks each one exactly when its component is chosen - the
+    # shared file can't name the component itself.
+    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    for item in CATALOG:
+        for question in item.questions:
+            assert question in questions, (item.name, question)
+            assert questions[question]["when"] == (
+                f"{{{{ '{question}' in component_stack(components).questions }}}}"
+            ), (item.name, question)
+    assert component_stack(["playwright"]).questions == ("full_chromium",)
+    assert component_stack(["crawlee"]).questions == ()
+
+
 def test_every_example_has_its_package_and_test() -> None:
     # The spec's `example` flag and the template's folders must agree: the
     # question is asked exactly for the components that have files to render.

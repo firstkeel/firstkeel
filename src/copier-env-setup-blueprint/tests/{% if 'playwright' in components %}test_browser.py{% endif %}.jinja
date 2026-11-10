@@ -16,8 +16,11 @@ from playwright.async_api import BrowserType, Route
 from playwright.async_api import Error as PlaywrightError
 
 from {{ package_name }}.browser import (
+    FULL_CHROMIUM_CHANNEL,
     SANDBOX_VARIABLE,
+    FullChromiumMissingError,
     SandboxUnavailableError,
+    launch_options,
     main,
     open_browser,
     page_title,
@@ -52,6 +55,26 @@ def test_main_logs_the_title(capsys: pytest.CaptureFixture[str]) -> None:
     main([PAGE])
 
     assert "Title: Hello from Chromium" in capsys.readouterr().err
+{%- if full_chromium %}
+
+
+def test_the_full_build_reads_the_title() -> None:
+    # Installed next to the headless shell - the full_chromium answer.
+    assert asyncio.run(page_title(PAGE, full_chromium=True)) == "Hello from Chromium"
+{%- endif %}
+
+
+@pytest.mark.parametrize("full_chromium", [False, True])
+def test_launch_options_pick_the_build(
+    monkeypatch: pytest.MonkeyPatch, full_chromium: bool
+) -> None:
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+
+    options = launch_options(full_chromium=full_chromium)
+
+    # No channel is the headless shell; either build keeps its sandbox.
+    assert options.get("channel") == (FULL_CHROMIUM_CHANNEL if full_chromium else None)
+    assert options["chromium_sandbox"] is True
 
 
 @pytest.mark.parametrize(
@@ -123,6 +146,38 @@ def test_a_sandbox_that_cannot_start_names_the_fix(
     with pytest.raises(
         SandboxUnavailableError, match=rf"chromium-seccomp\.json.*{SANDBOX_VARIABLE}=0"
     ):
+        asyncio.run(page_title(PAGE))
+
+
+# Playwright's launch error for a build that isn't installed.
+EXECUTABLE_MISSING = (
+    "BrowserType.launch: Executable doesn't exist at "
+    "/usr/local/lib/ms-playwright/chromium-1234/chrome-linux64/chrome"
+)
+
+
+def test_a_missing_full_build_names_how_to_install_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    monkeypatch.setattr(BrowserType, "launch", failing_launch(EXECUTABLE_MISSING))
+
+    # Through the command line, so --full-chromium is seen to reach the launch.
+    with pytest.raises(
+        FullChromiumMissingError,
+        match=r"(?s)--only-shell.*`uv run playwright install --with-deps chromium`",
+    ):
+        main([PAGE, "--full-chromium"])
+
+
+def test_a_missing_headless_shell_keeps_playwrights_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Playwright's own message already says how to install the shell.
+    monkeypatch.delenv(SANDBOX_VARIABLE, raising=False)
+    monkeypatch.setattr(BrowserType, "launch", failing_launch(EXECUTABLE_MISSING))
+
+    with pytest.raises(PlaywrightError, match="Executable doesn't exist"):
         asyncio.run(page_title(PAGE))
 
 
