@@ -92,10 +92,10 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 
 COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 
-# npm-based lint/format tools and coding-agent CLIs at the exact versions in
-# package-lock.json - to a fixed prefix rather than /workspace, which the
-# devcontainer hides behind a bind mount. .npmrc along with them, so its
-# strict-allow-scripts applies here too.
+# npm-based lint/format tools at the exact versions in package-lock.json - to
+# a fixed prefix rather than /workspace, which the devcontainer hides behind a
+# bind mount. .npmrc along with them, so its strict-allow-scripts applies
+# here too.
 COPY package.json package-lock.json .npmrc /opt/npm-tools/
 # npm's cache is a BuildKit cache mount too, like uv's above.
 RUN --mount=type=cache,target=/root/.npm \
@@ -103,9 +103,19 @@ RUN --mount=type=cache,target=/root/.npm \
 ENV PATH="/opt/npm-tools/node_modules/.bin:${PATH}"
 # Let Node-based config files resolve packages from the baked-in prefix.
 ENV NODE_PATH=/opt/npm-tools/node_modules
-# package-lock.json moves Claude Code's version. Its self-updater would
-# `npm install -g` a second copy into /usr/local, behind this one on PATH -
-# never run, and gone on a rebuild.
+
+# The coding-agent CLIs, from a manifest of their own (.devcontainer/agents/)
+# that only this image installs - CI's `npm ci` of the lint tools never runs
+# their install scripts. A prefix of their own too, with that directory's
+# .npmrc.
+COPY .devcontainer/agents/package.json .devcontainer/agents/package-lock.json \
+     .devcontainer/agents/.npmrc /opt/agent-tools/
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --prefix /opt/agent-tools --no-audit --no-fund
+ENV PATH="/opt/agent-tools/node_modules/.bin:${PATH}"
+# .devcontainer/agents/package-lock.json moves Claude Code's version. Its
+# self-updater would `npm install -g` a second copy into /usr/local, behind
+# the locked one on PATH - never run, and gone on a rebuild.
 ENV DISABLE_AUTOUPDATER=1
 
 # Install the dev Python packages (pytest, mypy, ruff, etc.) at the

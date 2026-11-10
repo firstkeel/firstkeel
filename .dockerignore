@@ -11,3 +11,6 @@
 **/__pycache__
 !.devcontainer/copier_settings.yml
 !.devcontainer/missing-commands.bash
+!.devcontainer/agents/package.json
+!.devcontainer/agents/package-lock.json
+!.devcontainer/agents/.npmrc

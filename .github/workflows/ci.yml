@@ -1,6 +1,9 @@
-# The lint and test gates of scripts/lint and scripts/test. Separate steps on
-# purpose - per-step names, logs and timings in the Actions UI - so keep the
-# lists in sync.
+# The lint and test jobs run scripts/lint and scripts/test themselves, so CI
+# checks exactly what a local run does - scripts/lib.sh folds each command
+# into a log group of its own and annotates the ones that fail.
+#
+# No setup-python: setup-uv's uv installs the Python requires-python in
+# pyproject.toml asks for, as it does locally.
 name: CI
 
 on:
@@ -29,9 +32,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: pyproject.toml
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: true
@@ -42,6 +42,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json
+      # The lint tools only: the coding-agent CLIs live in
+      # .devcontainer/agents/, which only the devcontainer image installs.
       - name: Install npm tools
         run: npm ci
       # Out of the image .devcontainer/Dockerfile names, where Dependabot bumps
@@ -55,52 +57,33 @@ jobs:
           docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
           docker rm "$container"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: ruff check
-        run: uv run ruff check .
-      - name: ruff format
-        run: uv run ruff format --check .
-      - name: typos
-        run: uv run typos .
-      # typos skips any file named pyproject.toml - see scripts/lib.sh, whose
-      # `pyprojects` list this one and the validate-pyproject step repeat.
-      - name: typos (pyproject.toml)
-        run: |
-          uv run typos - < pyproject.toml
-          uv run typos - < packages/blueprint_kit/pyproject.toml
-      - name: prettier
-        run: npx prettier --check .
-      - name: rumdl
-        run: uv run rumdl check .
-      - name: tombi format
-        run: uv run tombi format --check .
-      - name: tombi lint
-        run: uv run tombi lint --error-on-warnings .
-      - name: validate-pyproject
-        run: uv run validate-pyproject pyproject.toml packages/blueprint_kit/pyproject.toml
-      # Offline here (no GH_TOKEN, no network in this job) - audit.yml runs
-      # zizmor's online audits separately, on a schedule.
-      - name: zizmor (offline)
-        run: uv run zizmor --offline .
-      - name: hadolint
-        run: hadolint .devcontainer/Dockerfile
-      - name: mypy
-        run: uv run mypy
+      # Every check, even after one fails, then a summary of the failures.
+      # zizmor runs offline there; audit.yml runs its online audits weekly.
+      - name: scripts/lint
+        run: scripts/lint
 
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The online template tests generate and test whole projects - a run
+    # takes about 8 minutes on a hosted runner.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: pyproject.toml
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: true
       - name: Install dependencies
         run: uv sync --locked
+      # The template tests run the generated projects' prettier gates with
+      # this repository's prettier, as the devcontainer does - scripts/lib.sh
+      # puts node_modules/.bin on PATH.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+      - name: Install npm tools
+        run: npm ci
       # The template tests lint the Dockerfiles they render - with the
       # hadolint .devcontainer/Dockerfile names, as in the lint job.
       - name: Install hadolint
@@ -116,15 +99,6 @@ jobs:
       # installs them - the online tests run a generated project's browser.
       - name: Install Chromium's system libraries
         run: uv run playwright install-deps chromium-headless-shell
-      # The template tests run the generated project's prettier gates - with
-      # this repo's prettier, as the devcontainer bakes it in (/opt/npm-tools).
-      # On PATH, as the tests call it bare.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: package.json
-      - name: Install npm tools
-        run: |
-          npm ci
-          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
+      # scripts/test itself, so the run matches the local one.
       - name: pytest
-        run: uv run pytest --cov -n auto
+        run: scripts/test --online

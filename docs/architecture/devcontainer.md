@@ -112,10 +112,12 @@ profile allows them.
 
 ## The coding-agent CLIs don't update themselves
 
-**Decision:** The CLIs are pinned in a lockfile (`.devcontainer/agents/` in generated
-projects, `package.json` here) and updated by Dependabot or Renovate. The image sets
-`DISABLE_AUTOUPDATER=1` for Claude Code and `OPENCODE_DISABLE_AUTOUPDATE=1` for OpenCode.
-We turned down making `/opt/npm-tools` writable by `devtools` so the updaters work.
+**Decision:** The CLIs are pinned in a lockfile of their own, `.devcontainer/agents/`
+(here and in generated projects), and updated by Dependabot or Renovate. Only the image
+installs them, so CI's `npm ci` of the lint tools never runs their install scripts. The
+image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `OPENCODE_DISABLE_AUTOUPDATE=1`
+for OpenCode.
+We turned down making `/opt/agent-tools` writable by `devtools` so the updaters work.
 
 **Why:** Making it writable wouldn't help. Claude Code treats any copy under
 `node_modules/@anthropic-ai/` as an npm-global install and updates with
@@ -154,7 +156,8 @@ sources, not just its `pyproject.toml`. Without them it builds an editable wheel
 no `.pth` and no error. A non-editable copy would go stale with the first edit, and
 `uv run` would replace it with the editable one anyway. `.dockerignore` lets each
 member into the build context. `tests/repo/test_workspace_members.py` checks that
-the mounts, `.dockerignore`, `scripts/lib.sh` and CI name every member.
+the mounts, `.dockerignore` and `scripts/lib.sh` name every member; CI runs
+`scripts/lint`.
 
 **Revisit when:** uv can check the lock and install a workspace without the members'
 sources.
