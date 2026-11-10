@@ -1,7 +1,7 @@
 # CodeQL static analysis of the python code and the GitHub Actions workflows
 # (injection, excessive permissions, untrusted checkouts); findings appear
 # under the Security tab. Advisory, not a merge gate -
-# `lint` and `test` are the only required checks (.github/rulesets/).
+# ci.yml's `ci-success` is the only required check (.github/rulesets/).
 #
 # Free on public repos only: on a private one code scanning needs paid GitHub
 # Advanced Security, or the results upload fails - delete this workflow then.
