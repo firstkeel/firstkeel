@@ -2,18 +2,18 @@
 Every place that names the uv workspace's members names all of them.
 
 [tool.uv.workspace] members in the root pyproject.toml is the list. The
-image, the lint gates and CI each repeat it, because none of them can read
-it: the Dockerfile mounts each member for its `uv sync --locked`, and
-typos and validate-pyproject need each pyproject.toml named outright. A
-member added to one place and not the others would install without its lock
-check, or skip its lint - silently. This catches it.
+image and the lint gates each repeat it, because neither can read it: the
+Dockerfile mounts each member for its `uv sync --locked`, and typos and
+validate-pyproject need each pyproject.toml named outright. CI runs
+scripts/lint, so it checks what lib.sh's list names. A member added to one
+place and not the others would install without its lock check, or skip its
+lint - silently. This catches it.
 """
 
 import re
 import tomllib
 
 import pytest
-import yaml
 
 from tests.paths import ROOT
 
@@ -21,15 +21,6 @@ MEMBERS: list[str] = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"
     "workspace"
 ]["members"]
 PYPROJECTS = ["pyproject.toml", *(f"{member}/pyproject.toml" for member in MEMBERS)]
-
-
-def ci_step(name: str) -> str:
-    workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
-    (step,) = [
-        step for step in workflow["jobs"]["lint"]["steps"] if step.get("name") == name
-    ]
-    run: str = step["run"]
-    return run
 
 
 def test_members_exist_and_are_root_dependencies() -> None:
@@ -48,17 +39,6 @@ def test_lib_sh_lists_every_pyproject() -> None:
     found = re.search(r'^pyprojects="([^"]*)"$', lib, re.MULTILINE)
     assert found is not None, "scripts/lib.sh lost its pyprojects= line"
     assert found[1].split() == PYPROJECTS
-
-
-def test_ci_checks_every_pyproject() -> None:
-    assert ci_step("validate-pyproject").split() == [
-        "uv",
-        "run",
-        "validate-pyproject",
-        *PYPROJECTS,
-    ]
-    typos = ci_step("typos (pyproject.toml)").splitlines()
-    assert typos == [f"uv run typos - < {path}" for path in PYPROJECTS]
 
 
 @pytest.mark.parametrize("member", MEMBERS)

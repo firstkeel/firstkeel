@@ -310,21 +310,23 @@ def test_dismiss_refuses_what_the_log_could_not_hold(log: Path) -> None:
     assert not log.exists()
 
 
+# The nudge and gate tests log made-up names: a miss that is installed is left
+# out, and a real tool such as lsof is installed on the CI runner - by apt, too.
 def test_the_nudge_names_what_reached_the_threshold(log: Path) -> None:
     write_log(
         log,
-        (DAY1, "not-found", "lsof", "claude"),
-        (DAY2, "not-found", "lsof", "claude"),
-        (DAY3, "not-found", "lsof", "claude"),
-        (DAY1, "apt", "lsof", "claude"),
+        (DAY1, "not-found", "not-a-tool", "claude"),
+        (DAY2, "not-found", "not-a-tool", "claude"),
+        (DAY3, "not-found", "not-a-tool", "claude"),
+        (DAY1, "apt", "not-a-tool", "claude"),
         (DAY1, "not-found", "rare-tool", "claude"),
     )
     assert report(log, "--nudge").stdout == (
-        "missing_commands: missed on 3+ days: lsof (3)"
+        "missing_commands: missed on 3+ days: not-a-tool (3)"
         " - scripts/missing_commands for details.\n"
     )
     assert report(log, "--nudge", MISSING_COMMANDS_THRESHOLD="1").stdout.startswith(
-        "missing_commands: missed on 1+ days: lsof (3), lsof [apt] (1), rare-tool (1)"
+        "missing_commands: missed on 1+ days: not-a-tool (3), not-a-tool [apt] (1), rare-tool (1)"
     )
     assert report(log, "--nudge", MISSING_COMMANDS_THRESHOLD="4").stdout == ""
 
@@ -350,18 +352,18 @@ def test_the_report_explains_a_missing_log(log: Path) -> None:
 
 
 def test_malformed_lines_are_named_and_skipped(log: Path) -> None:
-    write_log(log, (DAY1, "not-found", "lsof", "claude"))
+    write_log(log, (DAY1, "not-found", "not-a-tool", "claude"))
     with log.open("a") as file:
         file.write(
             '{"broken\n["a list"]\n{"ts":"x","kind":"other","name":"n","by":"b"}\n'
         )
     result = report(log)
-    assert "lsof" in result.stdout
+    assert "not-a-tool" in result.stdout
     assert "malformed line(s) 2, 3, 4 of" in result.stderr
 
 
 def test_every_gate_ends_with_the_nudge(log: Path) -> None:
-    write_log(log, (DAY1, "not-found", "lsof", "claude"))
+    write_log(log, (DAY1, "not-found", "not-a-tool", "claude"))
     # $0 names a script in scripts/, so lib.sh changes to the repository root.
     result = subprocess.run(
         ["sh", "-c", ". scripts/lib.sh; summary", "scripts/gate"],
@@ -377,7 +379,7 @@ def test_every_gate_ends_with_the_nudge(log: Path) -> None:
     )
     assert result.returncode == 0, result.stderr
     assert [line for line in result.stdout.splitlines() if line][-2:] == [
-        "missing_commands: missed on 1+ days: lsof (1) - scripts/missing_commands for details.",
+        "missing_commands: missed on 1+ days: not-a-tool (1) - scripts/missing_commands for details.",
         "gate: all commands passed.",
     ]
 
@@ -385,7 +387,7 @@ def test_every_gate_ends_with_the_nudge(log: Path) -> None:
 @pytest.mark.parametrize("threshold", ["1", "not-a-number"])
 def test_the_nudge_never_fails_a_gate(log: Path, threshold: str) -> None:
     """A reminder, never a blocker - not even when the script itself fails."""
-    write_log(log, (DAY1, "not-found", "lsof", "claude"))
+    write_log(log, (DAY1, "not-found", "not-a-tool", "claude"))
     result = subprocess.run(
         ["sh", "-c", ". scripts/lib.sh; summary", "scripts/gate"],
         cwd=ROOT,

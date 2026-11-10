@@ -57,8 +57,8 @@ require_git_work_tree() {
 
 # Every pyproject.toml: the workspace root's, then each member's. lint and
 # the pre-commit hook check each the same way. Keep it in step with
-# [tool.uv.workspace] members - so do .github/workflows/ci.yml and
-# .devcontainer/Dockerfile (tests/repo/test_workspace_members.py).
+# [tool.uv.workspace] members - so does .devcontainer/Dockerfile
+# (tests/repo/test_workspace_members.py).
 pyprojects="pyproject.toml packages/blueprint_kit/pyproject.toml"
 
 # typos never checks a file named pyproject.toml, even one named outright: it
@@ -70,11 +70,28 @@ typos_pyproject() {
 
 failures=""
 
+# On GitHub Actions each command folds into a log group of its own and a
+# failure is annotated on the run - per-command logs without repeating the
+# commands as workflow steps, so CI runs these scripts as they are.
 check() {
   echo ""
-  echo "+ $*"
-  "$@" || failures="$failures
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::group::$*"
+  else
+    echo "+ $*"
+  fi
+  "$@"
+  check_status=$?
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::endgroup::"
+    if [ "$check_status" -ne 0 ]; then
+      echo "::error title=$script_name::$* failed (exit $check_status)"
+    fi
+  fi
+  if [ "$check_status" -ne 0 ]; then
+    failures="$failures
   $*"
+  fi
 }
 
 summary() {

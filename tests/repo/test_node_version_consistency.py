@@ -1,19 +1,25 @@
 """
 Guards a promise made in .devcontainer/Dockerfile's comments.
 
-The Dockerfile copies Node from a pinned node:<major> image, and
-package.json's engines.node names the major CI's setup-node installs.
-Nothing keeps the two in sync automatically, so this asserts it.
+The Dockerfile copies Node from a pinned node:<major> image, and engines.node
+in each npm manifest - package.json, which CI's setup-node reads, and
+.devcontainer/agents/package.json, the coding-agent CLIs' - names a major.
+Nothing keeps them in sync automatically, so this asserts it.
 """
 
 import json
 import re
 
+import pytest
+
 from tests.paths import ROOT
 
+MANIFESTS = ["package.json", ".devcontainer/agents/package.json"]
 
-def test_node_version_consistency() -> None:
-    package_json = json.loads((ROOT / "package.json").read_text())
+
+@pytest.mark.parametrize("manifest", MANIFESTS)
+def test_node_version_consistency(manifest: str) -> None:
+    package_json = json.loads((ROOT / manifest).read_text())
     engines_major = package_json["engines"]["node"].split(".")[0]
 
     dockerfile = (ROOT / ".devcontainer" / "Dockerfile").read_text()
@@ -22,6 +28,6 @@ def test_node_version_consistency() -> None:
     dockerfile_major = match.group(1)
 
     assert engines_major == dockerfile_major, (
-        f"package.json engines.node ({engines_major}) does not match the "
+        f"{manifest} engines.node ({engines_major}) does not match the "
         f"Node major version pinned in .devcontainer/Dockerfile ({dockerfile_major})"
     )

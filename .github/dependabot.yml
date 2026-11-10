@@ -1,7 +1,8 @@
 # Keeps every pinned version from silently aging - one entry per lock point:
 # GitHub Actions (SHA-pinned in the workflows), python packages (uv.lock), npm
-# lint tools and coding-agent CLIs (package-lock.json), and the Docker images
-# pulled in .devcontainer/Dockerfile (python, uv, node and hadolint).
+# lint tools (package-lock.json), the coding-agent CLIs
+# (.devcontainer/agents/package-lock.json) and the Docker images pulled in
+# .devcontainer/Dockerfile (python, uv, node and hadolint).
 #
 # `groups` batches each ecosystem's minor + patch bumps into one weekly PR;
 # major bumps stay individual PRs so breaking changes get reviewed alone.
@@ -36,6 +37,15 @@ updates:
       default-days: 7
     groups:
       npm-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /.devcontainer/agents
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      agents-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: docker
     directory: /.devcontainer
