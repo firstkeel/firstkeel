@@ -12,7 +12,7 @@
 #
 # Adding a component:
 #   1. Add its spec to its category's module - nothing else registers it -
-#      and, if it has text to add, its partial: _partials/components/
+#      and, if it has text to add, its partial: templates/_partials/components/
 #      <name>.jinja, with a macro per extension point (model.MACROS).
 #   2. Add its package sets to ../dependencies/package_sets.toml and the
 #      images it pulls to ../pins/pins.toml; then run

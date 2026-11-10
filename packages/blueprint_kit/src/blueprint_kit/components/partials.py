@@ -1,4 +1,4 @@
-# Renders the chosen components' partials - _partials/components/<name>.jinja -
+# Renders the chosen components' partials - templates/_partials/components/<name>.jinja -
 # one extension point at a time, for the shared templates:
 #   {{ contributions("readme_commands") | join("\n") }}
 # A partial is optional, and so is each macro in it: a component contributes
@@ -14,7 +14,7 @@ from jinja2.runtime import Context
 from blueprint_kit.components.catalog import ComponentError
 from blueprint_kit.components.model import MACROS
 
-PARTIALS = "_partials/components"
+PARTIALS = "templates/_partials/components"
 
 
 def partial_name(component: str) -> str:
@@ -22,7 +22,7 @@ def partial_name(component: str) -> str:
     Name a component's partial as the template loader finds it.
 
     Returns:
-        str: Its path from the template's root.
+        str: Its path from the repository root, where copier's loader starts.
     """
     return f"{PARTIALS}/{component}.jinja"
 

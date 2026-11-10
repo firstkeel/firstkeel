@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.paths import ROOT, TEMPLATE
+from tests.paths import COPIER_YML, ROOT
 
 PRESETS = sorted((ROOT / "scripts/hands_on_presets").glob("*.yml"))
 
@@ -24,7 +24,7 @@ def test_presets_exist() -> None:
 
 @pytest.mark.parametrize("preset", PRESETS, ids=lambda path: path.stem)
 def test_preset_answers_only_asked_questions(preset: Path) -> None:
-    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    questions = yaml.safe_load(COPIER_YML.read_text())
     asked = {
         name
         for name, spec in questions.items()
@@ -49,9 +49,12 @@ def test_preset_renders_with_its_answers(preset: Path, tmp_path: Path) -> None:
             "--skip-tasks",
             "--defaults",
             "--quiet",
+            # The working tree, not the newest git tag.
+            "--vcs-ref",
+            "HEAD",
             "--data-file",
             str(preset),
-            str(TEMPLATE),
+            str(ROOT),
             str(tmp_path),
         ],
         capture_output=True,

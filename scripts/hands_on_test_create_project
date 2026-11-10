@@ -15,7 +15,9 @@
 # overwrite or clutter the user's own files.
 . "$(dirname -- "$0")/lib.sh"
 
-template="$PWD/templates/copier-env-setup-blueprint"
+# The repository root: copier.yml is there, and points at the template's
+# files with _subdirectory.
+template="$PWD"
 
 # `read` returns non-zero on EOF (stdin closed or not a terminal): stop
 # instead of looping forever on an empty answer.
@@ -105,8 +107,10 @@ if [ -e "$destination" ]; then
 fi
 
 echo ""
-echo "+ copier copy --trust ${*:+$* }$template $destination"
+echo "+ copier copy --trust --vcs-ref HEAD ${*:+$* }$template $destination"
 # --trust: the template's _jinja_extensions are an "unsafe" copier feature.
 # They import from blueprint_kit, which `uv run` installs from the workspace.
+# --vcs-ref HEAD: the working tree, dirty changes included. Without it copier
+# renders the newest git tag of the repository.
 # "$@": the preset's --data-file, or nothing for the manual type.
-exec uv run copier copy --trust "$@" "$template" "$destination"
+exec uv run copier copy --trust --vcs-ref HEAD "$@" "$template" "$destination"

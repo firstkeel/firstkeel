@@ -53,7 +53,7 @@ rows = int(table.num_rows)  # not: return table.num_rows
 ```
 
 **Revisit when:** PyArrow ships `py.typed`, or `pyarrow-stubs` catches up. Then delete the
-macro from `_partials/components/pyarrow.jinja`.
+macro from `templates/_partials/components/pyarrow.jinja`.
 
 ## Compiled packages need wheels for every Python line
 

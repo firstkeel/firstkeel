@@ -9,9 +9,10 @@ building data, state carried across a loop, arithmetic, parsing - goes in a
 blueprint_kit function that copier_extension.py registers, with a unit test.
 docs/architecture/layout.md records why.
 
-Jinja's own parser reads every Jinja source of the template: each `*.jinja`
-file, everything under `_partials/`, each templated file or folder name, and
-each Jinja string in copier.yml. Files without the suffix are copied verbatim,
+Jinja's own parser reads every Jinja source copier reads from the repository
+root: each `*.jinja` file under `templates/`, everything under
+`templates/_partials/`, each templated file or folder name, and each Jinja
+string in copier.yml. Files without the suffix are copied verbatim,
 so they are not Jinja. Each scope - a macro, or the top level of a source - is
 measured against RULES. BASELINE lists the code that predates the rule.
 """
@@ -25,7 +26,7 @@ import pytest
 import yaml
 from jinja2 import Environment, nodes
 
-from tests.paths import TEMPLATE
+from tests.paths import PARTIALS_ROOT, ROOT, TEMPLATE
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,10 @@ class Rule:
     measures: str
     fix: str
 
+
+# Sources are named by their path from the repository root.
+BLUEPRINT: Final = f"{TEMPLATE.relative_to(ROOT).as_posix()}/"
+PARTIALS: Final = f"{PARTIALS_ROOT.relative_to(ROOT).as_posix()}/"
 
 MOVE_IT: Final = (
     "move it into a blueprint_kit function, register it in copier_extension.py, "
@@ -80,63 +85,67 @@ TOP_LEVEL: Final = "top level"
 # Only shrinks: lower a measure when the code improves, delete the entry once
 # it is within RULES, and never add one - new logic goes in blueprint_kit.
 BASELINE: Final[dict[tuple[str, str, str], tuple[int, str]]] = {
-    (".devcontainer/Dockerfile.jinja", TOP_LEVEL, "elif"): (
+    (f"{BLUEPRINT}.devcontainer/Dockerfile.jinja", TOP_LEVEL, "elif"): (
         1,
         "picks the base image's comment from docker_image_lock and python_version",
     ),
-    (".github/dependabot.yml.jinja", TOP_LEVEL, "arithmetic"): (
+    (f"{BLUEPRINT}.github/dependabot.yml.jinja", TOP_LEVEL, "arithmetic"): (
         1,
         "adds the components' images to the fixed ones to name them all",
     ),
-    (".github/dependabot.yml.jinja", TOP_LEVEL, "data-shaping"): (
+    (f"{BLUEPRINT}.github/dependabot.yml.jinja", TOP_LEVEL, "data-shaping"): (
         1,
         "slices that list to write it as 'a, b and c'",
     ),
-    (".github/dependabot.yml.jinja", TOP_LEVEL, "nesting"): (
+    (f"{BLUEPRINT}.github/dependabot.yml.jinja", TOP_LEVEL, "nesting"): (
         3,
         "loops over each service's upgrade notes inside the services loop",
     ),
-    (".github/workflows/ci.yml.jinja", TOP_LEVEL, "nesting"): (
+    (f"{BLUEPRINT}.github/workflows/ci.yml.jinja", TOP_LEVEL, "nesting"): (
         3,
         "loops over each service's env contributions inside the services loop",
     ),
-    (".github/workflows/ci.yml.jinja", TOP_LEVEL, "state"): (
+    (f"{BLUEPRINT}.github/workflows/ci.yml.jinja", TOP_LEVEL, "state"): (
         3,
         "gated_jobs collects the jobs features add, each where the job is defined",
     ),
-    ("CONTRIBUTING.md.jinja", TOP_LEVEL, "elif"): (
+    (f"{BLUEPRINT}CONTRIBUTING.md.jinja", TOP_LEVEL, "elif"): (
         1,
         "a text per github_action_lock and per docker_image_lock answer",
     ),
-    ("README.md.jinja", TOP_LEVEL, "data-shaping"): (
+    (f"{BLUEPRINT}README.md.jinja", TOP_LEVEL, "data-shaping"): (
         3,
         "selects the chosen databases and tools that have services or examples",
     ),
-    ("README.md.jinja", TOP_LEVEL, "elif"): (
+    (f"{BLUEPRINT}README.md.jinja", TOP_LEVEL, "elif"): (
         1,
         "the GitHub plan text by repository_visibility, then paid features",
     ),
-    ("README.md.jinja", TOP_LEVEL, "nesting"): (
+    (f"{BLUEPRINT}README.md.jinja", TOP_LEVEL, "nesting"): (
         3,
         "lists who needs each pulled-in component inside the required_by loop",
     ),
-    ("_partials/components/playwright.jinja", "macro readme_section", "data-shaping"): (
+    (
+        f"{PARTIALS}components/playwright.jinja",
+        "macro readme_section",
+        "data-shaping",
+    ): (
         1,
         "`for ... if service_image` skips the arguments when there is no image",
     ),
-    ("_partials/package_json.jinja", "macro package_json", "data-shaping"): (
+    (f"{PARTIALS}package_json.jinja", "macro package_json", "data-shaping"): (
         1,
         "selects the npm packages allowed to run install scripts",
     ),
-    ("_partials/requirements.toml.jinja", "macro dependency_groups", "data-shaping"): (
+    (f"{PARTIALS}requirements.toml.jinja", "macro dependency_groups", "data-shaping"): (
         4,
         "sorts the groups and filters out runtime, build and empty ones, twice",
     ),
-    ("_partials/requirements.toml.jinja", "macro dependency_groups", "nesting"): (
+    (f"{PARTIALS}requirements.toml.jinja", "macro dependency_groups", "nesting"): (
         3,
         "loops over dev's include-groups inside the groups loop",
     ),
-    ("_partials/requirements.toml.jinja", "macro dependency_groups", "operators"): (
+    (f"{PARTIALS}requirements.toml.jinja", "macro dependency_groups", "operators"): (
         4,
         "the loop filter that decides which groups get a table",
     ),
@@ -352,19 +361,19 @@ def copier_strings(value: Any, path: str = "") -> Iterator[tuple[str, str]]:
             yield from copier_strings(item, f"{path}[{index}]")
 
 
-def sources(template: Path) -> Iterator[tuple[str, str, str]]:
-    """Every Jinja source of a template: (source name, scope, text)."""
-    for path in sorted(template.rglob("*")):
-        relative = path.relative_to(template).as_posix()
+def sources(root: Path) -> Iterator[tuple[str, str, str]]:
+    """Every Jinja source copier reads from a root: (source name, scope, text)."""
+    for path in sorted((root / "templates").rglob("*")):
+        relative = path.relative_to(root).as_posix()
         if "__pycache__" in path.parts:
             continue
         if "{{" in path.name or "{%" in path.name:
             yield relative, "file name", path.name
         if path.is_file() and (
-            path.suffix == ".jinja" or relative.startswith("_partials/")
+            path.suffix == ".jinja" or relative.startswith(PARTIALS)
         ):
             yield relative, TOP_LEVEL, path.read_text(encoding="utf-8")
-    copier = yaml.safe_load((template / "copier.yml").read_text(encoding="utf-8"))
+    copier = yaml.safe_load((root / "copier.yml").read_text(encoding="utf-8"))
     for yaml_path, text in copier_strings(copier):
         yield "copier.yml", yaml_path, text
 
@@ -415,18 +424,18 @@ def baseline_problems(
 
 
 def test_jinja_holds_no_complex_logic() -> None:
-    problems = baseline_problems(over_the_limits(TEMPLATE), BASELINE)
+    problems = baseline_problems(over_the_limits(ROOT), BASELINE)
     assert not problems, "Complex logic in Jinja:\n" + "\n".join(problems)
 
 
 def test_every_source_parses_and_is_found() -> None:
-    found = list(sources(TEMPLATE))
+    found = list(sources(ROOT))
     names = {name for name, _, _ in found}
-    assert "_partials/requirements.toml.jinja" in names
-    assert "pyproject.toml.jinja" in names
+    assert f"{PARTIALS}requirements.toml.jinja" in names
+    assert f"{BLUEPRINT}pyproject.toml.jinja" in names
     assert "copier.yml" in names
     # Copied verbatim: not Jinja, never parsed.
-    assert ".editorconfig" not in names
+    assert f"{BLUEPRINT}.editorconfig" not in names
     assert any(scope == "file name" for _, scope, _ in found)
 
 
@@ -434,7 +443,7 @@ def scope_measures(source: str, scope: str) -> dict[str, int]:
     """One scope's measures in the template, by rule."""
     return {
         rule: result.value
-        for name, where, text in sources(TEMPLATE)
+        for name, where, text in sources(ROOT)
         if name == source
         for (at, rule), result in measure(text, where).items()
         if at == scope
@@ -453,9 +462,9 @@ def scope_measures(source: str, scope: str) -> dict[str, int]:
         ("copier.yml", "target_name.validator"),
         ("copier.yml", "repo_name.validator"),
         # chromium_install, joining an answer-chosen text into a command
-        ("_partials/components/playwright.jinja", TOP_LEVEL),
+        (f"{PARTIALS}components/playwright.jinja", TOP_LEVEL),
         # a loop over data the package prepared
-        ("_partials/requirements.toml.jinja", "macro requirement_lines"),
+        (f"{PARTIALS}requirements.toml.jinja", "macro requirement_lines"),
     ],
 )
 def test_simple_logic_stays_within_the_rules(source: str, scope: str) -> None:
@@ -467,7 +476,7 @@ def test_simple_logic_stays_within_the_rules(source: str, scope: str) -> None:
 
 def test_dependency_groups_counts_as_complex() -> None:
     measured = scope_measures(
-        "_partials/requirements.toml.jinja", "macro dependency_groups"
+        f"{PARTIALS}requirements.toml.jinja", "macro dependency_groups"
     )
     over = {rule for rule, value in measured.items() if value > RULES[rule].limit}
     assert over >= {"nesting", "operators", "data-shaping"}
@@ -528,18 +537,19 @@ def test_simple_logic_passes(snippet: str) -> None:
 
 def test_a_failure_names_the_file_what_tripped_and_the_fix(tmp_path: Path) -> None:
     (tmp_path / "copier.yml").write_text('q:\n  default: "{{ a + 1 }}"\n')
-    (tmp_path / "README.md.jinja").write_text(
+    (tmp_path / "templates").mkdir()
+    (tmp_path / "templates/README.md.jinja").write_text(
         "x\n{% if a %}1{% elif b %}2{% endif %}\n"
     )
     problems = baseline_problems(over_the_limits(tmp_path), {})
     assert problems == [
         (
-            "README.md.jinja:2 (top level): elif is 1, over the limit of 0 - it "
-            f"counts elif branches on one if. Fix: {RULES['elif'].fix}."
-        ),
-        (
             "copier.yml (q.default): arithmetic is 1, over the limit of 0 - it "
             f"counts {RULES['arithmetic'].measures}. Fix: {MOVE_IT}."
+        ),
+        (
+            "templates/README.md.jinja:2 (top level): elif is 1, over the limit of "
+            f"0 - it counts elif branches on one if. Fix: {RULES['elif'].fix}."
         ),
     ]
 

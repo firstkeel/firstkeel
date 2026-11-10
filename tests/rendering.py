@@ -8,7 +8,7 @@ from typing import Any
 from blueprint_kit.pins.catalog import Datasource, load_pins
 from blueprint_kit.project_types.catalog import project_types
 from blueprint_kit.python.catalog import python_versions
-from tests.paths import TEMPLATE
+from tests.paths import ROOT
 
 # The pins every project renders - read, never hard-coded, so
 # scripts/update_cached_versions doesn't break the tests.
@@ -41,6 +41,10 @@ def render(
         *([] if tasks else ["--skip-tasks"]),
         "--defaults",
         "--quiet",
+        # The working tree, dirty changes included - not the newest git tag,
+        # which copier picks for a git repository by default.
+        "--vcs-ref",
+        "HEAD",
         "-d",
         "target_name=sample-owner",
         "-d",
@@ -51,7 +55,7 @@ def render(
     for answer in answers:
         command.extend(["-d", answer])
     return subprocess.run(
-        [*command, str(TEMPLATE), str(destination)],
+        [*command, str(ROOT), str(destination)],
         capture_output=True,
         text=True,
         check=False,

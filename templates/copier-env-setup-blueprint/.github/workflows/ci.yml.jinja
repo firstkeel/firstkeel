@@ -1,10 +1,10 @@
-{%- from "_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 {#- The jobs a feature adds append themselves where they are defined, so
     ci-success needs each of them without a second list to keep in step. -#}
 {%- set gated_jobs = [] -%}
 {%- set stack = component_stack(components) -%}
 {%- set services = stack.services | map(attribute="name") | list -%}
-{#- How the components' macros (_partials/components/) spell a
+{#- How the components' macros (templates/_partials/components/) spell a
     .devcontainer/.env credential: throwaway values, at least 8 characters for
     a password (as Neo4j wants). -#}
 {%- macro ci_credential(name) -%}

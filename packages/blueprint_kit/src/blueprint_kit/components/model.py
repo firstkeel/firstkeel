@@ -4,7 +4,7 @@
 #   its spec      a Component below - the facts: packages, images, ports,
 #                 volumes... One per component, in the category modules next
 #                 to this one (databases.py, web_automation.py, ...).
-#   its partial   _partials/components/<name>.jinja (optional) - the text:
+#   its partial   templates/_partials/components/<name>.jinja (optional) - the text:
 #                 Jinja macros named after the extension point they fill, from
 #                 MACROS below. A partial defines only the ones it has
 #                 something for.

@@ -9,7 +9,7 @@ import pytest
 from blueprint_kit.pins import catalog
 from blueprint_kit.pins.catalog import Datasource, Pin, PinsError
 from blueprint_kit.python.catalog import load_python_versions
-from tests.paths import TEMPLATE
+from tests.paths import PARTIALS_ROOT
 
 DIGEST = "sha256:" + "ab" * 32
 SHA = "ab" * 20
@@ -126,7 +126,7 @@ def test_held_images_match_the_templates() -> None:
     # The python lines are versions.toml's - test_python_versions.py keeps
     # those together.
     images = SHIPPED[Datasource.DOCKER]
-    package_json = (TEMPLATE / "_partials/package_json.jinja").read_text()
+    package_json = (PARTIALS_ROOT / "package_json.jinja").read_text()
     assert '"node": "{{ docker_image_major("node") }}.x"' in package_json
     assert images["node"].held
     assert all(images[key].held for key in PYTHON_IMAGES)

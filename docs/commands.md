@@ -4,16 +4,21 @@ Run them from the repository root. `uv run` installs the workspace first, so cop
 can import `blueprint_kit`, the template's Jinja extension. `--trust` is required
 because `_jinja_extensions` is an "unsafe" Copier feature.
 
+The template is the repository root (`.`): `copier.yml` is there and points at
+`templates/copier-env-setup-blueprint/` with `_subdirectory`. Copier renders a git
+repository from a git ref, the newest tag by default, so `--vcs-ref HEAD` is what
+makes it render the working tree, uncommitted changes included.
+
 ## Render the template
 
 ```sh
-uv run copier copy --trust templates/copier-env-setup-blueprint /tmp/my-project
+uv run copier copy --trust --vcs-ref HEAD . /tmp/my-project
 ```
 
 Render it again after changing the template, keeping the recorded answers:
 
 ```sh
-uv run copier recopy --trust /tmp/my-project --overwrite --skip-answered
+uv run copier recopy --trust --vcs-ref HEAD /tmp/my-project --overwrite --skip-answered
 ```
 
 `--data-file ./answers.yml` answers the questions from a file, and `--skip-tasks`

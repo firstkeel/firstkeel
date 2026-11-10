@@ -42,7 +42,7 @@ from blueprint_kit.copier_extension import CopierExtension
 from blueprint_kit.dependencies import catalog as dependency_catalog
 from blueprint_kit.pins.catalog import Datasource, load_pins
 from blueprint_kit.project_types import catalog as project_catalog
-from tests.paths import TEMPLATE
+from tests.paths import COPIER_YML, PARTIALS_ROOT, ROOT, TEMPLATE
 
 # How a template file's path gates it on a component.
 GATE = re.compile(r"\{% if '([\w-]+)' in components %\}")
@@ -89,7 +89,7 @@ def test_the_shipped_catalog_keeps_its_rules() -> None:
 
 
 def test_every_asked_category_is_a_question() -> None:
-    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    questions = yaml.safe_load(COPIER_YML.read_text())
     for category in ASKED:
         question = questions[category]
         assert f"component_choices('{category}')" in question["choices"]
@@ -447,7 +447,7 @@ def test_component_stack_checks_the_choice() -> None:
 
 def partial_macros(name: str) -> set[str]:
     environment = Environment(
-        loader=FileSystemLoader(TEMPLATE), extensions=[CopierExtension]
+        loader=FileSystemLoader(ROOT), extensions=[CopierExtension]
     )
     module = environment.get_template(partial_name(name)).make_module(
         {"components": [name]}
@@ -457,13 +457,13 @@ def partial_macros(name: str) -> set[str]:
 
 def test_every_partial_belongs_to_a_component() -> None:
     # A partial whose name is a typo would never render - silently.
-    partials = {path.stem for path in (TEMPLATE / PARTIALS).iterdir()}
+    partials = {path.stem for path in (ROOT / PARTIALS).iterdir()}
     assert partials <= set(components())
 
 
 @pytest.mark.parametrize("item", CATALOG, ids=lambda item: item.name)
 def test_partials_define_only_extension_points(item: Component) -> None:
-    if not (TEMPLATE / partial_name(item.name)).is_file():
+    if not (ROOT / partial_name(item.name)).is_file():
         assert not REQUIRED_MACROS.get(item.category) or item.selected_with
         return
     macros = partial_macros(item.name)
@@ -480,17 +480,17 @@ def test_partials_define_only_extension_points(item: Component) -> None:
 
 
 def template_files() -> list[Path]:
+    """What copier reads: copier.yml, the rendered files and the partials."""
+    paths = [COPIER_YML, *TEMPLATE.rglob("*"), *PARTIALS_ROOT.rglob("*")]
     return [
-        path
-        for path in TEMPLATE.rglob("*")
-        if path.is_file() and "__pycache__" not in path.parts
+        path for path in paths if path.is_file() and "__pycache__" not in path.parts
     ]
 
 
 def test_every_file_gate_names_a_component() -> None:
     # A gate on a name that isn't one would leave its file out - silently.
     for path in template_files():
-        for name in GATE.findall(str(path.relative_to(TEMPLATE))):
+        for name in GATE.findall(str(path.relative_to(ROOT))):
             assert name in components(), path
 
 
@@ -498,7 +498,7 @@ def test_shared_templates_never_name_a_component() -> None:
     # They loop over what the components declare instead: a component's text
     # lives in its partial, its files are gated by name.
     for path in template_files():
-        relative = str(path.relative_to(TEMPLATE))
+        relative = str(path.relative_to(ROOT))
         if relative.startswith(PARTIALS) or GATE.search(relative):
             continue
         text = path.read_text()
@@ -511,7 +511,7 @@ def test_shared_templates_never_name_a_component() -> None:
 def test_every_component_question_is_asked_with_it() -> None:
     # copier.yml asks each one exactly when its component is chosen - the
     # shared file can't name the component itself.
-    questions = yaml.safe_load((TEMPLATE / "copier.yml").read_text())
+    questions = yaml.safe_load(COPIER_YML.read_text())
     for item in CATALOG:
         for question in item.questions:
             assert question in questions, (item.name, question)
@@ -546,7 +546,7 @@ def test_every_example_has_its_package_and_test() -> None:
 
 def render(source: str, **context: Any) -> str:
     environment = Environment(
-        loader=FileSystemLoader(TEMPLATE), extensions=[CopierExtension]
+        loader=FileSystemLoader(ROOT), extensions=[CopierExtension]
     )
     return environment.from_string(source).render(package_name="pkg", **context)
 
@@ -573,7 +573,7 @@ def test_contributions_pass_the_arguments_on() -> None:
 
 
 def test_a_component_without_a_partial_contributes_nothing() -> None:
-    assert not (TEMPLATE / partial_name("openai_codex")).exists()
+    assert not (ROOT / partial_name("openai_codex")).exists()
     assert render('{{ contributions("readme_row") }}', components=["openai_codex"]) == (
         "[]"
     )

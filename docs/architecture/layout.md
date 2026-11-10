@@ -26,7 +26,7 @@ publicly.
 
 **Decision:** The package is at `packages/blueprint_kit/src/blueprint_kit/`, the
 template at `templates/copier-env-setup-blueprint/`, and the root has no `src/`.
-`tests/` stays at the root as one suite for both.
+`copier.yml` sits at the root and `tests/` at the root as one suite for both.
 
 **Why:** A root `src/` holding a template reads as the root project's source, which it
 isn't. The root is never built. Siblings say what each is, and leave room for a
@@ -36,6 +36,44 @@ this: a dynamic one makes uv run setuptools for the metadata, and setuptools'
 package discovery refuses a root holding `packages/` and `templates/`.
 
 **Revisit when:** Not expected to change.
+
+## `copier.yml` is at the root, the template's files in `_subdirectory`
+
+**Decision:** `copier.yml` sits at the repository root, with `_subdirectory:
+templates/copier-env-setup-blueprint`. The shared partials are in
+`templates/_partials/`, outside the subdirectory, and are included by their path from
+the root. Everything that renders the template, tests included, renders the root with
+`--vcs-ref HEAD`.
+
+**Why:** `copier copy gh:owner/repo` only reads `copier.yml` from the root. Copier's
+Jinja loader starts at the root, not at `_subdirectory`, so an include names its path
+from the root. Copier never renders anything outside `_subdirectory`. Partials in
+`templates/_partials/` lets a later template share them. Rendering a git
+repository without `--vcs-ref` uses its newest tag, so once a release is tagged, tests
+and scripts would silently render that tag instead of the working tree. `HEAD`
+includes uncommitted changes. It also renders what git tracks, with the file modes git
+records, just as a consumer gets it.
+
+**Revisit when:** A second template is added. One root `copier.yml` serves one
+template, or several behind a templated `_subdirectory` that share one questionnaire
+and one tag history.
+
+## Copier imports `blueprint_kit` from its own environment
+
+**Decision:** `_jinja_extensions` names `blueprint_kit` by its import name. Copier
+imports it from whatever environment copier runs in. Here, `uv run copier` uses the
+workspace's editable install. Anyone else will install the published package next to
+copier once it is on PyPI.
+
+**Why:** Copier has no way to install an extension, or to load one from the
+template's own clone. A plain `copier` without the package fails with `Copier could
+not load some Jinja extensions: No module named 'blueprint_kit'`. A `copier` installed
+outside `uv run` (`uv tool install copier`, say) never sees the editable install. It
+either fails like that or, with an older release installed beside it, renders this
+checkout's template with that release's code.
+
+**Revisit when:** The package is published. Then decide how a template version states
+the package versions it works with.
 
 ## Jinja holds no complex logic
 
@@ -57,7 +95,7 @@ parser and fails on code over its limits:
 
 The limits sit between the simplest cases (`cli_command` and
 `use_paid_github_features` in `copier.yml`, 2 operators each) and
-`dependency_groups()` in `_partials/requirements.toml.jinja` (nesting 3, 4
+`dependency_groups()` in `templates/_partials/requirements.toml.jinja` (nesting 3, 4
 operators, 4 sorts and filters). Code that predates the rule is listed in the test's
 `BASELINE` with its measure and reason. Those entries may only shrink. The test fails
 when one grows, improves without lowering its number, or stops tripping without
