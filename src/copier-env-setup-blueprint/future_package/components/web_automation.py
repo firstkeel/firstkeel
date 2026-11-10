@@ -21,13 +21,17 @@ COMPONENTS: tuple[Component, ...] = (
         example=True,
     ),
     # src/<package>/browser.py - a headless Chromium, the build the locked
-    # playwright names, in the Dockerfile's runtime stage.
+    # playwright names, in the Dockerfile's runtime stage: its headless shell,
+    # and the full browser too if full_chromium says so.
     Component(
         name="playwright",
         category=Category.WEB_AUTOMATION,
         label="Playwright - drive a headless Chromium for JavaScript-heavy pages",
         package_sets=("playwright",),
         example=True,
+        # Whether the image gets the full Chromium build next to the headless
+        # shell - browser.py can launch either.
+        questions=("full_chromium",),
     ),
     # With a browser at hand, Crawlee's PlaywrightCrawler renders pages in the
     # same Chromium.

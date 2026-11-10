@@ -431,6 +431,13 @@ class Stack:
         return tuple(spec.name for spec in self.components if spec.example)
 
     @cached_property
+    def questions(self) -> tuple[str, ...]:
+        """The copier.yml questions only the chosen components are asked."""
+        return _first_seen(
+            question for spec in self.components for question in spec.questions
+        )
+
+    @cached_property
     def package_sets(self) -> tuple[str, ...]:
         return tuple(
             package_set for spec in self.components for package_set in spec.package_sets

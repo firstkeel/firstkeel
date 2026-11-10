@@ -59,6 +59,34 @@ so removing the last notebook removes the libraries cleanly.
 **Revisit when:** Copier applies `when:` to `--data` answers itself. Until then, any new
 conditional category needs its own `ASKED_WITH` entry.
 
+## A component's own questions are declared on its spec
+
+**Decision:** A question about one component alone, such as Playwright's
+`full_chromium`, is listed in that component's `questions`. Its `when:` in `copier.yml`
+is `'<question>' in component_stack(components).questions`, and a unit test checks
+that the two match. Only the component's own files and partial read the answer.
+
+**Why:** `copier.yml` is a shared template, so it can't say
+`'playwright' in components`. A stray `--data full_chromium=true` without Playwright is
+harmless: nothing reads it. That is why it gets no `check_selection()` guard, unlike
+`dataframes`.
+
+**Revisit when:** A component question changes something outside the component's own
+files. Then it needs the same guard as `dataframes`.
+
+## Full Chromium is an install choice, not a code choice
+
+**Decision:** `full_chromium` changes only the `playwright install` lines. `browser.py`
+always accepts `full_chromium=True`, which sets `channel="chromium"`. If the full build
+is missing, it fails and names the fix. The coding agents' `playwright-cli` browser
+stays shell-only.
+
+**Why:** A project can switch builds later by reinstalling, without regenerating. Full
+Chromium still runs headless, in Chrome's own headless mode, because there is no
+display. The full build costs about 400 MB of image (2026-11), so it is opt-in.
+
+**Revisit when:** Playwright stops shipping the headless shell as a separate build.
+
 ## Dataframe libraries change group with the answers
 
 **Decision:** Each library is a pair of components: `pandas`, which adds it to the dev

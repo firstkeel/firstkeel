@@ -80,8 +80,16 @@ def test_web_automation_decides_the_setup(
     # Chromium comes from the locked playwright, into a stage the dev and
     # service stages build on; the agents' own Chromium only into dev.
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
-    install = "RUN playwright install --with-deps --only-shell chromium \\\n"
+    install = "    && playwright install --with-deps --only-shell chromium \\\n"
     assert (install in dockerfile) is playwright
+    if playwright:
+        # The Node.js playwright bundles links libatomic - in the runtime
+        # stage, before playwright first runs, and for the service's launches.
+        runtime_stage = dockerfile[
+            dockerfile.index("AS runtime\n") : dockerfile.index("AS dev\n")
+        ]
+        atomic = "    && apt-get install -y --no-install-recommends libatomic1 \\\n"
+        assert runtime_stage.index(atomic) < runtime_stage.index(install)
     # Under /usr/local, which the dev user may write, so it can install the
     # build a newer playwright names.
     browsers = "ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/lib/ms-playwright\n"
@@ -170,6 +178,55 @@ def test_web_automation_decides_the_setup(
     # Computed from the answers on every run - never recorded.
     assert "components" not in answers
     assert not list(project_dir.rglob("*.jinja"))
+
+
+# Unanswered, full_chromium keeps its default: the headless shell only.
+@pytest.mark.parametrize("full_chromium", [None, "false", "true"])
+def test_full_chromium_decides_the_install(
+    rendered: Rendered, full_chromium: str | None
+) -> None:
+    project_dir = rendered(
+        'web_automation=["playwright"]',
+        "harnesses=[]",
+        *([] if full_chromium is None else [f"full_chromium={full_chromium}"]),
+    )
+    full = full_chromium == "true"
+    # Without --only-shell, Playwright installs the full build next to the
+    # shell - browser.py can launch either.
+    install = (
+        "playwright install --with-deps chromium"
+        if full
+        else "playwright install --with-deps --only-shell chromium"
+    )
+    other = "--only-shell" if full else "--with-deps chromium"
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    assert f"\n    && {install} \\\n" in dockerfile
+    ci = (project_dir / ".github/workflows/ci.yml").read_text()
+    steps = yaml.safe_load(ci)["jobs"]["test"]["steps"]
+    (step,) = (step for step in steps if step.get("name") == "Install Chromium")
+    assert step["run"] == f"uv run {install}"
+    readme = (project_dir / "README.md").read_text()
+    assert f"`uv run {install}`" in readme
+    browser = (project_dir / "src/sample_project/browser.py").read_text()
+    assert f"`uv run {install}`" in browser
+    # The installs run the one command - never the other answer's. (The
+    # README and browser.py's error still name the full build's, as the way
+    # to get it later.)
+    for text in (dockerfile, ci):
+        assert f"playwright install {other}" not in text
+    # browser.py supports both builds whatever was installed; the project's
+    # own suite launches the full one only where it is installed.
+    assert "--full-chromium" in browser
+    test_browser = (project_dir / "tests/test_browser.py").read_text()
+    assert ("def test_the_full_build_reads_the_title" in test_browser) is full
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["full_chromium"] is full
+
+
+def test_full_chromium_is_asked_only_with_playwright(rendered: Rendered) -> None:
+    project_dir = rendered('web_automation=["crawlee"]', "harnesses=[]")
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert "full_chromium" not in answers
 
 
 @pytest.mark.parametrize("web_automation", [[], ["crawlee"], ["playwright"]])
