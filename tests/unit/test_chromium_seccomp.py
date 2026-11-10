@@ -2,6 +2,7 @@
 
 import io
 import json
+import shlex
 from contextlib import nullcontext
 from email.message import Message
 from pathlib import Path
@@ -10,7 +11,9 @@ from typing import Any
 from urllib.error import HTTPError
 
 import pytest
-from future_package.components import chromium_seccomp as seccomp
+
+from blueprint_kit.components import chromium_seccomp as seccomp
+from tests.paths import TEMPLATE
 
 DOCKER_DEFAULT: dict[str, Any] = {
     "defaultAction": "SCMP_ACT_ERRNO",
@@ -102,7 +105,7 @@ def test_the_committed_profile_is_built_by_this_module() -> None:
     # Offline: rebuilding the template's profile from its own rules changes
     # nothing - so it is Docker's profile with exactly the one rule added, laid
     # out as the generated project's prettier wants it.
-    text = seccomp.PROFILE_FILE.read_text()
+    text = seccomp.profile_file(TEMPLATE).read_text()
     profile = json.loads(text)
     assert seccomp.serialize(seccomp.chromium_profile(profile)) == text
     assert profile["syscalls"][-1] == seccomp.USER_NAMESPACES
@@ -118,25 +121,33 @@ def fake_docker_default(monkeypatch: pytest.MonkeyPatch, payload: object) -> Non
 
 
 def run_main(
-    capsys: pytest.CaptureFixture[str], profile_file: Path, *argv: str
+    capsys: pytest.CaptureFixture[str], template: Path, *argv: str
 ) -> tuple[int, str]:
-    status = seccomp.main(list(argv), profile_file=profile_file)
+    status = seccomp.main([*argv, "--template", str(template)])
     return status, capsys.readouterr().out
+
+
+def stale_profile(template: Path) -> Path:
+    """Give a template directory a profile that is out of date."""
+    profile_file = seccomp.profile_file(template)
+    profile_file.parent.mkdir(parents=True)
+    profile_file.write_text("{}\n")
+    return profile_file
 
 
 def test_main_writes_the_profile(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     fake_docker_default(monkeypatch, DOCKER_DEFAULT)
-    profile_file = tmp_path / "chromium-seccomp.json"
+    profile_file = stale_profile(tmp_path)
 
-    assert run_main(capsys, profile_file) == (
+    assert run_main(capsys, tmp_path) == (
         0,
         "Updated chromium-seccomp.json - review and commit the diff.\n",
     )
     expected = seccomp.serialize(seccomp.chromium_profile(DOCKER_DEFAULT))
     assert profile_file.read_text() == expected
-    assert run_main(capsys, profile_file, "--check") == (
+    assert run_main(capsys, tmp_path, "--check") == (
         0,
         "chromium-seccomp.json is up to date.\n",
     )
@@ -146,25 +157,38 @@ def test_check_reports_without_writing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     fake_docker_default(monkeypatch, DOCKER_DEFAULT)
-    profile_file = tmp_path / "chromium-seccomp.json"
-    profile_file.write_text("{}\n")
+    profile_file = stale_profile(tmp_path)
 
-    assert run_main(capsys, profile_file, "--check") == (
+    assert run_main(capsys, tmp_path, "--check") == (
         1,
         "chromium-seccomp.json is out of date.\n",
     )
     assert profile_file.read_text() == "{}\n"
 
 
-def test_main_names_the_template_file_by_its_rendered_name(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+@pytest.mark.parametrize("argv", [[], ["--check"]])
+def test_main_refuses_a_template_without_the_profile(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    argv: list[str],
 ) -> None:
-    fake_docker_default(monkeypatch, DOCKER_DEFAULT)
-    profile_file = tmp_path / seccomp.PROFILE_FILE.name
+    # A wrong --template must not leave a new profile where no template reads
+    # it - and it fails before fetching anything.
+    def fetch() -> object:
+        raise AssertionError("fetched before checking the target")
 
-    _, out = run_main(capsys, profile_file, "--check")
+    monkeypatch.setattr(seccomp, "fetch_docker_default", fetch)
 
-    assert out == "chromium-seccomp.json is out of date.\n"
+    with pytest.raises(SystemExit) as exit_info:
+        seccomp.main([*argv, "--template", str(tmp_path)])
+
+    assert exit_info.value.code == 2
+    err = capsys.readouterr().err
+    assert f"{seccomp.profile_file(tmp_path)} not found" in err
+    assert "--template must name the template directory" in err
+    assert f"git checkout -- {shlex.quote(str(seccomp.profile_file(tmp_path)))}`" in err
+    assert not (tmp_path / ".devcontainer").exists()
 
 
 def test_fetch_reads_dockers_default(monkeypatch: pytest.MonkeyPatch) -> None:

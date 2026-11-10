@@ -6,7 +6,6 @@ scripts/hands_on_test_create_project hands a preset to copier with
 dropped choice would otherwise surface only when the user picks the preset.
 """
 
-import os
 import subprocess
 from pathlib import Path
 
@@ -55,7 +54,6 @@ def test_preset_renders_with_its_answers(preset: Path, tmp_path: Path) -> None:
             str(TEMPLATE),
             str(tmp_path),
         ],
-        env={**os.environ, "PYTHONPATH": str(TEMPLATE)},
         capture_output=True,
         text=True,
         check=False,

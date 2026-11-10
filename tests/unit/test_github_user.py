@@ -3,7 +3,8 @@
 import subprocess
 
 import pytest
-from future_package.github import user
+
+from blueprint_kit.github import user
 
 GH = ("gh", "api", "user", "--jq", ".login")
 EMAIL = ("git", "config", "user.email")

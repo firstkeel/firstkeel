@@ -7,8 +7,11 @@ from typing import Any
 
 import pytest
 import yaml
-from future_package.components import catalog
-from future_package.components.catalog import (
+from jinja2 import Environment, FileSystemLoader
+from jinja2.runtime import Macro
+
+from blueprint_kit.components import catalog
+from blueprint_kit.components.catalog import (
     CATALOG,
     WORKSPACE_CACHES,
     ComponentError,
@@ -21,7 +24,7 @@ from future_package.components.catalog import (
     components,
     resolve_components,
 )
-from future_package.components.model import (
+from blueprint_kit.components.model import (
     ASKED,
     DEV_USER,
     MACROS,
@@ -34,14 +37,11 @@ from future_package.components.model import (
     Service,
     ServiceImage,
 )
-from future_package.components.partials import PARTIALS, partial_name
-from future_package.copier_extension import CopierExtension
-from future_package.dependencies import catalog as dependency_catalog
-from future_package.pins.catalog import Datasource, load_pins
-from future_package.project_types import catalog as project_catalog
-from jinja2 import Environment, FileSystemLoader
-from jinja2.runtime import Macro
-
+from blueprint_kit.components.partials import PARTIALS, partial_name
+from blueprint_kit.copier_extension import CopierExtension
+from blueprint_kit.dependencies import catalog as dependency_catalog
+from blueprint_kit.pins.catalog import Datasource, load_pins
+from blueprint_kit.project_types import catalog as project_catalog
 from tests.paths import TEMPLATE
 
 # How a template file's path gates it on a component.
@@ -483,9 +483,7 @@ def template_files() -> list[Path]:
     return [
         path
         for path in TEMPLATE.rglob("*")
-        if path.is_file()
-        and "future_package" not in path.parts
-        and "__pycache__" not in path.parts
+        if path.is_file() and "__pycache__" not in path.parts
     ]
 
 

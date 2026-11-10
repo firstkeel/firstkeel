@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 import yaml
-from future_package.components import chromium_seccomp as seccomp
-from future_package.components.catalog import component_choices
 
+from blueprint_kit.components import chromium_seccomp as seccomp
+from blueprint_kit.components.catalog import component_choices
+from tests.paths import TEMPLATE
 from tests.rendering import Rendered
 
 WEB_TOOLS = list(component_choices("web_automation").values())
@@ -107,7 +108,7 @@ def test_web_automation_decides_the_setup(
     profile = project_dir / SECCOMP_PROFILE
     assert profile.is_file() is playwright
     if playwright:
-        assert profile.read_text() == seccomp.PROFILE_FILE.read_text()
+        assert profile.read_text() == seccomp.profile_file(TEMPLATE).read_text()
     config = project_dir / ".playwright/cli.config.json"
     assert config.is_file() is agents
     if agents:

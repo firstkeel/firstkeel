@@ -5,7 +5,7 @@
 **Decision:** The dev image creates `dev` with UID and GID 1000 and ends on `USER 1000`.
 `devcontainer.json` sets `remoteUser: dev` and `updateRemoteUserUID: true`. Its volumes
 mount in `/home/dev`. This holds for the playground and for every generated project: in
-the template, `DEV_USER` in `future_package/components/model.py` names the user once, and
+the template, `DEV_USER` in `blueprint_kit/components/model.py` names the user once, and
 the templates read it as `dev_user`.
 
 **Why:** On a Linux filesystem, such as a WSL checkout, root's files in the bind-mounted
@@ -136,6 +136,28 @@ lockfile.
 other tools that write their config there then fail.
 
 **Revisit when:** Not expected to change.
+
+## The image installs the workspace at `/workspace`, its path at runtime
+
+**Decision:** Both `uv sync` lines in the Dockerfile bind-mount `pyproject.toml`,
+`uv.lock` and each workspace member at their paths under `/workspace`, and run
+`uv sync --project /workspace`. Every other line still runs at `/`, with no
+`WORKDIR`. `blueprint-kit` installs editable into the system interpreter. We turned
+down a non-editable install in the image, and leaving it to the first `uv run`.
+
+**Why:** `--locked` checks every member's `pyproject.toml` against `uv.lock`, so
+without them the build fails. An editable install is a `.pth` file that names the
+member's `src/` by its absolute path at build time. Built at `/workspace`, that is the
+checkout the devcontainer bind-mounts there, so `import blueprint_kit` works from the
+first start, before any `uv run`, and sees every edit. hatchling needs the member's
+sources, not just its `pyproject.toml`. Without them it builds an editable wheel with
+no `.pth` and no error. A non-editable copy would go stale with the first edit, and
+`uv run` would replace it with the editable one anyway. `.dockerignore` lets each
+member into the build context. `tests/repo/test_workspace_members.py` checks that
+the mounts, `.dockerignore`, `scripts/lib.sh` and CI name every member.
+
+**Revisit when:** uv can check the lock and install a workspace without the members'
+sources.
 
 ## Bytecode is compiled by the image's `uv sync` lines, not by an `ENV`
 

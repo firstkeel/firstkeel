@@ -12,12 +12,15 @@ require_git_work_tree
 check uv run ruff check .
 check uv run ruff format --check .
 check uv run typos .
-check typos_pyproject
+for pyproject in $pyprojects; do
+  check typos_pyproject "$pyproject"
+done
 check prettier --check .
 check uv run rumdl check .
 check uv run tombi format --check --offline .
 check uv run tombi lint --error-on-warnings .
-check uv run validate-pyproject pyproject.toml
+# shellcheck disable=SC2086 # one argument per file, none has a space
+check uv run validate-pyproject $pyprojects
 check uv run zizmor --offline .
 check hadolint .devcontainer/Dockerfile
 check uv run mypy

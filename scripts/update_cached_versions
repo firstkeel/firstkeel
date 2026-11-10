@@ -1,17 +1,17 @@
 #!/bin/sh
 # Refresh the template's pins - package versions, image tags and digests,
 # action tags and SHAs - to the newest releases their tracks allow:
-#   src/copier-env-setup-blueprint/future_package/pins/pins.toml
+#   packages/blueprint_kit/src/blueprint_kit/pins/pins.toml
 # and rebuild Chromium's seccomp profile from Docker's current default
-# (future_package/components/chromium_seccomp.py).
+# (blueprint_kit/components/chromium_seccomp.py) in the template below.
 # Needs network access; review and commit the diff. Renovate moves the same
 # pins weekly - this moves them now. `--check` only reports what would change
 # and exits 1 if anything would.
 . "$(dirname -- "$0")/lib.sh"
 
-# The template directory, so `future_package` imports as it does under copier.
-export PYTHONPATH="src/copier-env-setup-blueprint"
-check uv run python -m future_package.pins.refresh "$@"
-check uv run python -m future_package.components.chromium_seccomp "$@"
+template="templates/copier-env-setup-blueprint"
+check uv run python -m blueprint_kit.pins.refresh "$@"
+check uv run python -m blueprint_kit.components.chromium_seccomp \
+  --template "$template" "$@"
 
 summary

@@ -1,0 +1,17 @@
+{#- The FastAPI app - src/<package>/app.py. Which macro renders what, and
+    where: blueprint_kit/components/model.py. -#}
+
+{%- macro readme_development() -%}
+`app.py` is the FastAPI application - thin routes over the plain functions in
+`core.py`. While the dev server runs, the interactive API docs are at
+<http://localhost:8000/docs>.
+{%- endmacro %}
+
+{%- macro readme_commands() -%}
+| `uv run uvicorn --app-dir src {{ package_name }}.app:app --reload` | Serve the API on port 8000, reloading on changes |
+{%- endmacro %}
+
+{%- macro ci_image_checks() -%}
+- name: Verify the app imports in the image
+  run: docker run --rm {{ repo_name }}:ci python -c "import {{ package_name }}.app"
+{%- endmacro %}

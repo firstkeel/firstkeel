@@ -1,0 +1,42 @@
+{#- Helpers for the pyproject.toml dependency lists, which come from
+    blueprint_kit/project_types/catalog.py (project_dependencies, registered
+    as `dependencies`) and follow the project_type, package_set and
+    version_constraint answers and the chosen components. Import them `with
+    context` so they see those answers. -#}
+
+{#- requirement_lines(group) renders one array entry per line for one
+    pyproject.toml group ("runtime", "build", "lint", "release" or "dev"). -#}
+{%- macro requirement_lines(group) -%}
+{%- for requirement in dependencies(project_type, package_set, version_constraint, components).python[group] -%}
+{%- if requirement.comment %}  # {{ requirement.comment }}
+{% endif %}  "{{ requirement.name }}{{ requirement.version }}",
+{% endfor -%}
+{%- endmacro -%}
+
+{#- dependency_groups() renders the [dependency-groups] entries in name order
+    (the order `tombi format` keeps): every group the package sets fill -
+    bar "runtime" and "build", which have tables of their own - and
+    `dev`, which includes each of them after its own requirements - so a
+    plain `uv sync` installs every tool. A group no set fills (`release`,
+    until a project type needs release tools) is left out rather than
+    rendered empty. -#}
+{%- macro dependency_groups() -%}
+{%- set groups = dependencies(project_type, package_set, version_constraint, components).python -%}
+{%- for group in groups | sort if group not in ("runtime", "build") and (group == "dev" or groups[group]) -%}
+{{ group }} = [
+{{ requirement_lines(group) -}}
+{%- if group == "dev" -%}
+{%- for included in groups | sort if included not in ("runtime", "build", "dev") and groups[included] %}  { include-group = "{{ included }}" },
+{% endfor -%}
+{%- endif -%}
+]
+{%- if not loop.last %}
+{% endif -%}
+{%- endfor -%}
+{%- endmacro -%}
+
+{#- version_policy() says, in a comment-ready phrase, what the rendered
+    versions mean. -#}
+{%- macro version_policy() -%}
+{{ 'these are floors' if version_constraint == 'minimum' else 'these pin exact versions' }}
+{%- endmacro -%}

@@ -1,15 +1,13 @@
 """Render the template with copier - shared by the template and e2e tests."""
 
-import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from future_package.pins.catalog import Datasource, load_pins
-from future_package.project_types.catalog import project_types
-from future_package.python.catalog import python_versions
-
+from blueprint_kit.pins.catalog import Datasource, load_pins
+from blueprint_kit.project_types.catalog import project_types
+from blueprint_kit.python.catalog import python_versions
 from tests.paths import TEMPLATE
 
 # The pins every project renders - read, never hard-coded, so
@@ -54,7 +52,6 @@ def render(
         command.extend(["-d", answer])
     return subprocess.run(
         [*command, str(TEMPLATE), str(destination)],
-        env={**os.environ, "PYTHONPATH": str(TEMPLATE)},
         capture_output=True,
         text=True,
         check=False,

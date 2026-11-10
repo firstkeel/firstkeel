@@ -5,15 +5,16 @@ from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from future_package import copier_extension, dates, slug, validation
-from future_package.components import catalog as components
-from future_package.components import partials
-from future_package.copier_questionnaire_defaults import unset_if_none
-from future_package.dependencies import catalog
-from future_package.github.token import url_generation
-from future_package.project_types import catalog as project_types
-from future_package.python import catalog as python_versions
 from jinja2 import Environment
+
+from blueprint_kit import copier_extension, dates, slug, validation
+from blueprint_kit.components import catalog as components
+from blueprint_kit.components import partials
+from blueprint_kit.copier_questionnaire_defaults import unset_if_none
+from blueprint_kit.dependencies import catalog
+from blueprint_kit.github.token import url_generation
+from blueprint_kit.project_types import catalog as project_types
+from blueprint_kit.python import catalog as python_versions
 
 
 def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:

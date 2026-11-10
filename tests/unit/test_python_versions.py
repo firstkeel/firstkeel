@@ -5,9 +5,10 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from future_package.pins.catalog import Datasource, load_pins
-from future_package.python import catalog
-from future_package.python.catalog import PythonLine, PythonVersionError
+
+from blueprint_kit.pins.catalog import Datasource, load_pins
+from blueprint_kit.python import catalog
+from blueprint_kit.python.catalog import PythonLine, PythonVersionError
 
 
 @pytest.fixture(autouse=True)

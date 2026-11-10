@@ -2,6 +2,11 @@
 # Not a distributable package (no [build-system]): uv installs only the
 # dependencies. The table records metadata for tools that read it.
 name = "copier-env-setup-blueprint"
+# A placeholder: nothing is built or published from it. Static because a
+# dynamic version makes uv run setuptools to read the metadata, and its
+# package discovery fails on a root holding packages/ and templates/. Track
+# releases with Git tags such as `v0.1.0` on commits that have passed CI.
+version = "0+placeholder.not.a.python.package"
 description = "A copier playground for testing templates and template features."
 requires-python = "==3.14.*"
 license = "MIT"
@@ -10,14 +15,12 @@ license-files = ["LICENSE"]
 # SBOM generators and scanners see them too. Exact versions are in uv.lock;
 # these are floors. `uv sync --no-default-groups` skips the dev tooling.
 dependencies = [
+  # The template's Jinja extension and data - the workspace member below.
+  "blueprint-kit",
   "copier>=9.19.1",
   "jinja2>=3.1.6",
   "pydantic>=2.14.1",
 ]
-# Not stored here: nothing is built or published from it, so no tool computes
-# a version - `uv version` says so instead of reporting a made-up one. Track
-# releases with Git tags such as `v0.1.0` on commits that have passed CI.
-dynamic = ["version"]
 
 [dependency-groups]
 # Dev-only dependencies (PEP 735); exact versions are in uv.lock. `uv sync`
@@ -57,7 +60,7 @@ lint = [
 [tool.coverage.run]
 # The package name, not a path, so it resolves from any cwd. Measured by the
 # unit tests - the copier runs in tests/template/ and tests/e2e/ are subprocesses.
-source = ["future_package"]
+source = ["blueprint_kit"]
 branch = true
 
 [tool.coverage.report]
@@ -73,17 +76,12 @@ max_line_length = 88
 [tool.mypy]
 # Run as plain `mypy`. No python_version: mypy uses the running interpreter,
 # whose line requires-python pins - one source of truth.
-files = ["src", "tests", "scripts/missing_commands"]
-# the template dir, so its `future_package.*` imports resolve
-mypy_path = ["src/copier-env-setup-blueprint"]
-# map files to modules by path (relative to mypy_path) - future_package has no
-# __init__.py files
-explicit_package_bases = true
+files = ["packages", "templates", "tests", "scripts/missing_commands"]
 # The template's tests are type-checked in each generated project (here they
 # would clash with tests/ of the same name); hands-on render output is a
 # separate project with its own dependencies.
 exclude = [
-  "^src/copier-env-setup-blueprint/tests/",
+  "^templates/copier-env-setup-blueprint/tests/",
   "_template_output/",
 ]
 strict = true
@@ -109,13 +107,14 @@ markers = [
   # deselect with `pytest -m 'not online'` (what `scripts/test` runs by default)
   "online: needs outbound internet access",
 ]
-# the template dir, so tests can import `future_package.*` without PYTHONPATH (CI)
-pythonpath = ["src/copier-env-setup-blueprint"]
 strict = true
 testpaths = ["tests"]
 
 [tool.ruff]
 exclude = [".claude/"]
+# Where first-party imports live, so isort sorts blueprint_kit with tests, not
+# with the third-party packages. The workspace members' source roots.
+src = [".", "packages/*/src"]
 # The scripts/ written in Python - no .py, so ruff wouldn't find them. The
 # template's copy too.
 extend-include = ["**/scripts/missing_commands"]
@@ -202,3 +201,12 @@ line-width = 88  # same as ruff
 # files are checked too (.github, .devcontainer, ...), all but git's own.
 extend-exclude = [".git"]
 ignore-hidden = false
+
+[tool.uv.sources]
+blueprint-kit = { workspace = true }
+
+[tool.uv.workspace]
+# Named one by one rather than `packages/*`: .devcontainer/Dockerfile,
+# scripts/lib.sh and CI name each member's pyproject.toml too
+# (tests/repo/test_workspace_members.py keeps them in step).
+members = ["packages/blueprint_kit"]

@@ -1,7 +1,0 @@
-{#- The crawler service - a production image that runs Crawlee's crawler.
-    Which macro renders what, and where: future_package/components/model.py. -#}
-
-{%- macro ci_image_checks() -%}
-- name: Verify the crawler starts in the image
-  run: docker run --rm {{ repo_name }}:ci --help
-{%- endmacro %}

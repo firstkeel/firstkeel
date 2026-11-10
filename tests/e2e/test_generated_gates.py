@@ -7,8 +7,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from future_package.components.catalog import component, component_choices
 
+from blueprint_kit.components.catalog import component, component_choices
 from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render, write_dirty_files
 
 pytestmark = pytest.mark.online
@@ -43,7 +43,8 @@ def init_git(project_dir: Path) -> None:
 
 def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
     # Its own .venv: UV_PROJECT_ENVIRONMENT would otherwise point uv sync at
-    # this devcontainer's system interpreter, PYTHONPATH at this repo's code.
+    # this devcontainer's system interpreter, and a PYTHONPATH would reach past
+    # the project's own code.
     # Its own coverage data too: with this devcontainer's COVERAGE_FILE, the
     # projects tested in parallel would all write into one file.
     env = {

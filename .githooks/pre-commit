@@ -43,10 +43,12 @@ check staged ":!*'*" prettier --check --ignore-unknown
 check staged '*.md' uv run rumdl check
 check staged '*.toml' uv run tombi format --check --offline
 check staged '*.toml' uv run tombi lint --error-on-warnings
-check staged pyproject.toml uv run validate-pyproject
 # typos skips pyproject.toml when walking or named (see scripts/lib.sh).
-git diff --cached --quiet --diff-filter=ACMR -- pyproject.toml ||
-  check typos_pyproject
+for pyproject in $pyprojects; do
+  check staged "$pyproject" uv run validate-pyproject
+  git diff --cached --quiet --diff-filter=ACMR -- "$pyproject" ||
+    check typos_pyproject "$pyproject"
+done
 check staged '*Dockerfile' hadolint
 
 summary

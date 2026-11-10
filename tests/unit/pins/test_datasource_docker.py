@@ -10,7 +10,8 @@ from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request
 
 import pytest
-from future_package.pins.datasources import docker as registry
+
+from blueprint_kit.pins.datasources import docker as registry
 
 DIGEST = "sha256:" + "ab" * 32
 CHALLENGE = (

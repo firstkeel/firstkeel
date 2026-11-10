@@ -7,7 +7,7 @@
 !package.json
 !package-lock.json
 !.npmrc
-!src/copier-env-setup-blueprint
-src/copier-env-setup-blueprint/**/__pycache__
+!packages/blueprint_kit
+**/__pycache__
 !.devcontainer/copier_settings.yml
 !.devcontainer/missing-commands.bash

@@ -1,0 +1,61 @@
+{#- PostgreSQL - the postgresql service. Which macro renders what, and
+    where: blueprint_kit/components/model.py. -#}
+{%- set server = component("postgresql").service %}
+
+{%- macro workspace_env(host, credential) -%}
+# libpq's own variables, so psycopg and psql connect with no arguments
+# (src/{{ package_name }}/postgresql_db.py).
+PGHOST: {{ host }}
+PGPORT: {{ server.port }}
+PGUSER: {{ credential("POSTGRES_USER") }}
+PGPASSWORD: {{ credential("POSTGRES_PASSWORD") }}
+PGDATABASE: {{ credential("POSTGRES_DB") }}
+{%- endmacro %}
+
+{%- macro service_env(credential) -%}
+POSTGRES_USER: {{ credential("POSTGRES_USER") }}
+POSTGRES_PASSWORD: {{ credential("POSTGRES_PASSWORD") }}
+POSTGRES_DB: {{ credential("POSTGRES_DB") }}
+{%- endmacro %}
+
+{%- macro service_keys() -%}
+# The credentials only take effect when the data volume is first created. It
+# mounts at the parent of PGDATA, as the image (18+) expects: the data lives
+# in a subdirectory per major version, which keeps pg_upgrade possible.
+{%- endmacro %}
+
+{%- macro env_example() -%}
+# PostgreSQL - local development only. Read once, when its data volume is
+# first created: to change them later, change the database or drop the volume.
+POSTGRES_USER="{{ package_name }}"
+POSTGRES_PASSWORD="dev-only-password"
+POSTGRES_DB="{{ package_name }}"
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| PostgreSQL | The `postgresql` service, from the official `postgres` image | `{{ package_name }}.postgresql_db.connect()` for SQL, `{{ package_name }}.postgresql_sqlalchemy.make_engine()` for SQLAlchemy |
+{%- endmacro %}
+
+{%- macro dev_steps() -%}
+{%- set major = docker_image_major("postgresql") %}
+# psql, on the postgresql service's major, from the PostgreSQL project's apt
+# repository: Debian's postgresql-client is its release's major (17 in
+# trixie), and a psql older than the server warns on every start and can
+# misread the newer catalogs. The major moves with the service's image
+# (tests/test_postgresql_version_consistency.py); the minor floats, like gh's -
+# rebuild with `--no-cache-filter dev` to refresh it.
+RUN install -m 0755 -d /etc/apt/keyrings \
+    && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+       -o /etc/apt/keyrings/postgresql.asc \
+    && chmod go+r /etc/apt/keyrings/postgresql.asc \
+    && echo "deb [signed-by=/etc/apt/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt $(sed -n 's/^VERSION_CODENAME=//p' /etc/os-release)-pgdg main" \
+       > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-client-{{ major }} \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+{%- endmacro %}
+
+{%- macro upgrade_note() -%}
+# PostgreSQL: a new major runs pg_upgrade on the data first, and moves
+# postgresql-client-<major> in .devcontainer/Dockerfile along with the image.
+{%- endmacro %}

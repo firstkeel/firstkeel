@@ -6,8 +6,8 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from future_package.project_types.catalog import Feature, project_types
 
+from blueprint_kit.project_types.catalog import Feature, project_types
 from tests.rendering import PROJECT_TYPES, python_requirements, render
 
 pytestmark = pytest.mark.online
