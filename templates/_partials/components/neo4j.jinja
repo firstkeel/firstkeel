@@ -1,8 +1,11 @@
 {%- set server = component("neo4j").service %}
 
 {%- macro workspace_env(host, credential) -%}
-# Where src/{{ package_name }}/neo4j_db.py connects - its Bolt port. The
-# image only lets the password be set: the user is neo4j.
+{% filter reflow_text(width=82, prefix="# ") %}
+{#- docker-compose.yml and ci.yml indent this by 6. #}
+Where src/{{ package_name }}/neo4j_db.py connects - its Bolt port. The
+image only lets the password be set: the user is neo4j.
+{% endfilter %}
 NEO4J_HOST: {{ host }}
 NEO4J_PORT: {{ server.port }}
 NEO4J_USERNAME: neo4j

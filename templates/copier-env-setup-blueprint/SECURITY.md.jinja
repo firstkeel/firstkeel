@@ -11,8 +11,10 @@ a month.
 {%- else -%}
 Please do not open an issue for security problems.
 
+{% filter reflow_text %}
 Contact the maintainers (`@{{ target_name }}`) privately instead. You should
 get a response within a month.
+{% endfilter %}
 {%- endif %}
 
 ## Supported versions
@@ -25,9 +27,11 @@ Only the current `main` branch is supported.
 
 ## Scope
 
+{% filter reflow_text %}
 In scope: the code in `src/{{ package_name }}/`,
 {%- if component_stack(components).service_image %} the production image,{% endif %} the CI
 workflows, and the dev container configuration.
+{% endfilter %}
 
 Out of scope: vulnerabilities in third-party dependencies that are already
 fixed upstream (Dependabot and the CI audits handle those - but a report is

@@ -11,7 +11,11 @@ from blueprint_kit.components.catalog import component_choices
 from blueprint_kit.copier_extension import CopierExtension
 from blueprint_kit.project_types.catalog import project_type_choices
 from blueprint_kit.python.catalog import python_version_choices
-from blueprint_kit.validation import PACKAGE_NAME_MAX_LENGTH
+from blueprint_kit.validation import (
+    PACKAGE_NAME_MAX_LENGTH,
+    PROJECT_DESCRIPTION_MAX_LENGTH,
+    PROJECT_NAME_MAX_LENGTH,
+)
 from tests.paths import COPIER_YML
 from tests.rendering import render
 
@@ -62,6 +66,14 @@ INVALID_ANSWERS = [
     (
         f"package_name={'p' * (PACKAGE_NAME_MAX_LENGTH + 1)}",
         f"at most {PACKAGE_NAME_MAX_LENGTH} characters",
+    ),
+    (
+        f"project_name={'n' * (PROJECT_NAME_MAX_LENGTH + 1)}",
+        f"project_name must be at most {PROJECT_NAME_MAX_LENGTH} characters",
+    ),
+    (
+        f"project_description={'d' * (PROJECT_DESCRIPTION_MAX_LENGTH + 1)}",
+        f"at most {PROJECT_DESCRIPTION_MAX_LENGTH} characters - GitHub's limit",
     ),
 ]
 

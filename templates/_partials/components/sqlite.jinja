@@ -1,6 +1,9 @@
 {%- macro workspace_env(host, credential) -%}
-# The SQLite database file (src/{{ package_name }}/sqlite_db.py) - in the
-# data folder, so it survives rebuilds and stays out of git.
+{% filter reflow_text(width=82, prefix="# ") %}
+{#- docker-compose.yml and ci.yml indent this by 6. #}
+The SQLite database file (src/{{ package_name }}/sqlite_db.py) - in the
+data folder, so it survives rebuilds and stays out of git.
+{% endfilter %}
 SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
 {%- endmacro %}
 

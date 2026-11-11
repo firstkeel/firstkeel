@@ -1,7 +1,10 @@
 {%- set server = component("redis").service %}
 
 {%- macro workspace_env(host, credential) -%}
-# Where src/{{ package_name }}/redis_db.py connects.
+{% filter reflow_text(width=82, prefix="# ") %}
+{#- docker-compose.yml and ci.yml indent this by 6. #}
+Where src/{{ package_name }}/redis_db.py connects.
+{% endfilter %}
 REDIS_HOST: {{ host }}
 REDIS_PORT: {{ server.port }}
 {%- endmacro %}

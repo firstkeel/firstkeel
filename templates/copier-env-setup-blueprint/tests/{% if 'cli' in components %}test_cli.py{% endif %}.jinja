@@ -42,7 +42,9 @@ def test_errors_reach_stderr_as_json(
 def test_runs_as_a_module(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # `python -m {{ package_name }}` - __main__.py hands its exit code to sys.exit.
+{% filter reflow_text(prefix="    # ") %}
+`python -m {{ package_name }}` - __main__.py hands its exit code to sys.exit.
+{% endfilter %}
     monkeypatch.setattr(
         sys,
         "argv",

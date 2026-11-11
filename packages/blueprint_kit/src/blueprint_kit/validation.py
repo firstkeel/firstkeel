@@ -4,12 +4,15 @@ from enum import StrEnum
 
 from email_validator import EmailNotValidError, validate_email
 
+from blueprint_kit.text import LINE_LENGTH
+
 PACKAGE_NAME_MAX_LENGTH = 40
 
 PACKAGE_NAME_HELP = (
     "must be a valid ASCII Python identifier, not a keyword, and at most "
     f"{PACKAGE_NAME_MAX_LENGTH} characters - longer names push the generated "
-    "imports past ruff's 88-column line length. It doesn't have to match "
+    f"imports past ruff's {LINE_LENGTH}-column line length. It doesn't have to "
+    "match "
     "repo_name: pick a shorter import name."
 )
 
@@ -37,6 +40,31 @@ def package_name_or_none(value: object) -> str | None:
         str | None: The value if it is a valid package name, otherwise None.
     """
     return str(value) if is_package_name(value) else None
+
+
+# Free text, so rumdl can't let it overflow the way it lets a word without
+# spaces, and reflow_text can't wrap a heading: the name heads
+# `# <name> documentation`.
+PROJECT_NAME_MAX_LENGTH = LINE_LENGTH - len("#  documentation")
+PROJECT_DESCRIPTION_MAX_LENGTH = 350
+
+PROJECT_DESCRIPTION_HELP = (
+    f"must be at most {PROJECT_DESCRIPTION_MAX_LENGTH} characters - GitHub's "
+    "limit for a repository description, which scripts/setup_git sets."
+)
+
+
+def text_help(max_length: int) -> str:
+    """The error for a free-text answer over its limit - naming the limit's reason."""
+    return (
+        f"must be at most {max_length} characters - longer text pushes the "
+        f"generated Markdown past rumdl's {LINE_LENGTH}-column line length."
+    )
+
+
+def is_short_text(value: object, max_length: int) -> bool:
+    """Never raises, whatever it is handed."""
+    return isinstance(value, str) and len(value) <= max_length
 
 
 _SLUG = re.compile(r"^[a-z][a-z0-9\-]+$")

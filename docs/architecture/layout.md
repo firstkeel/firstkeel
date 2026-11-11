@@ -131,14 +131,27 @@ could outgrow 88 columns. `package_name` is capped at 40 characters
 fits on one line. We turned down a copier task that runs `scripts/fix` after
 rendering.
 
+Prose that holds an answer - a Markdown paragraph, or a comment - goes through a
+`{% filter reflow_text %}` block instead of being wrapped by hand. `reflow_text` in
+`text.py` rewraps it to `LINE_LENGTH` once the answers are in, with a `prefix` - an
+indent, or a comment marker - and never breaks before a word that would start a
+Markdown list, quote or heading. Headings can't be rewrapped, so `project_name` is
+capped where `# <name> documentation` still fits (72). `project_description` is capped
+at GitHub's 350 characters for a repository description, and goes through the
+`reflow_text` filter wherever Markdown shows it. Commands quoted in comments, like the
+`docker build` example in the Dockerfile, stay as written: a rewrapped command can't be
+pasted.
+
 **Why:** Ruff's import sorter and formatter put a statement on one line when it fits,
 so a fixed layout is right for one name length and fails `scripts/lint` for another.
 Both leave a bracket with a magic trailing comma wrapped, at any length. A fix-up task
 would also run again on every `copier update` and rewrite the user's code. It would
-hide the bug from the tests, which render with `--skip-tasks`.
-`test_rendered_python_passes_ruff_at_any_name_length` in
+hide the bug from the tests, which render with `--skip-tasks`. Prose wrapped by hand
+around an answer is right for one length only too, and keeping each answer at the end
+of its line - which rumdl lets overflow by one word - made the sentences read oddly.
+`test_rendered_project_fits_line_length_at_any_name_length` in
 `tests/template/test_linters.py` renders the sample names and the longest accepted
-ones, with every component, and runs ruff over both.
+ones, with every component, and runs ruff and rumdl over both.
 
 **Revisit when:** Ruff can be told to keep a template's layout, or the line length
-changes. The cap and the test follow `PACKAGE_NAME_MAX_LENGTH`.
+changes. The caps and the test follow `LINE_LENGTH` and `PACKAGE_NAME_MAX_LENGTH`.

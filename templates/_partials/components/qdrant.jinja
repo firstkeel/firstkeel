@@ -1,7 +1,10 @@
 {%- set server = component("qdrant").service %}
 
 {%- macro workspace_env(host, credential) -%}
-# Where src/{{ package_name }}/qdrant_db.py connects - its REST port.
+{% filter reflow_text(width=82, prefix="# ") %}
+{#- docker-compose.yml and ci.yml indent this by 6. #}
+Where src/{{ package_name }}/qdrant_db.py connects - its REST port.
+{% endfilter %}
 QDRANT_HOST: {{ host }}
 QDRANT_PORT: {{ server.port }}
 {%- endmacro %}

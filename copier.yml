@@ -27,8 +27,14 @@ _tasks:
 
 project_name:
   type: str
-  help: Human-readable project name.
+  help: >-
+    Human-readable project name (at most {{ PROJECT_NAME_MAX_LENGTH }}
+    characters).
   default: Paradox Specifier
+  validator: >-
+    {% if not is_short_text(project_name, PROJECT_NAME_MAX_LENGTH) %}
+    project_name {{ text_help(PROJECT_NAME_MAX_LENGTH) }}
+    {% endif %}
 
 target_name:
   type: str
@@ -97,8 +103,14 @@ features:
 
 project_description:
   type: str
-  help: Short project description.
+  help: >-
+    Short project description (at most {{ PROJECT_DESCRIPTION_MAX_LENGTH }}
+    characters).
   default: "{{ project_type_spec(project_type).description }}"
+  validator: >-
+    {% if not is_short_text(project_description, PROJECT_DESCRIPTION_MAX_LENGTH) %}
+    project_description {{ PROJECT_DESCRIPTION_HELP }}
+    {% endif %}
 
 license_type:
   type: str

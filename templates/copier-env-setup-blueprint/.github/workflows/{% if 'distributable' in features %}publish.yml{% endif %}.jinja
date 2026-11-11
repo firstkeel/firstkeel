@@ -9,8 +9,10 @@
 {%- endif %}
 #
 # Configure a Trusted Publisher on PyPI against:
-#   owner: {{ target_name }}, repository: {{ repo_name }},
-#   workflow: publish.yml, environment: production
+#   owner: {{ target_name }}
+#   repository: {{ repo_name }}
+#   workflow: publish.yml
+#   environment: production
 # Renaming this file or the environment needs the same change on PyPI.
 #
 # A release can tag any commit, so verify checks the tagged commit is on main
