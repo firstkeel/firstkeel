@@ -74,7 +74,8 @@ branch = true
 
 [tool.coverage.report]
 show_missing = true
-# The tests call main() directly.
+# The tests call main() directly, so the guard holds nothing else - see
+# docs/architecture/development.md.
 exclude_also = ['if __name__ == "__main__":']
 fail_under = 100
 {%- if 'distributable' in features %}

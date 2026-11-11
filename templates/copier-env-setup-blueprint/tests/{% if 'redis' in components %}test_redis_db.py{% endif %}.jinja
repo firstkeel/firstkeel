@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 from redis import Redis
 
-from {{ package_name }}.redis_db import connect, database_version
+from {{ package_name }}.redis_db import connect, database_version, main
 
 
 @pytest.fixture
@@ -45,3 +45,9 @@ def test_counter_increments(client: Redis, key: str) -> None:
 
 def test_database_version_reports_the_server() -> None:
     assert re.match(r"\d+\.\d+", database_version())
+
+
+def test_main_logs_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Database version: {database_version()}" in capsys.readouterr().err

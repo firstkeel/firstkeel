@@ -8,7 +8,9 @@ the PG* environment variables these connect with.
 import os
 import re
 
-from {{ package_name }}.postgresql_db import connect, database_version
+import pytest
+
+from {{ package_name }}.postgresql_db import connect, database_version, main
 
 
 def test_connect_reaches_the_configured_database() -> None:
@@ -19,3 +21,9 @@ def test_connect_reaches_the_configured_database() -> None:
 
 def test_database_version_reports_the_server() -> None:
     assert re.match(r"\d+\.\d+", database_version())
+
+
+def test_main_logs_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Database version: {database_version()}" in capsys.readouterr().err

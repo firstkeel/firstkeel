@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from {{ package_name }}.sqlite_db import connect, database_version
+from {{ package_name }}.sqlite_db import connect, database_version, main
 
 
 @pytest.fixture(autouse=True)
@@ -35,3 +35,9 @@ def test_data_survives_reconnecting() -> None:
 
 def test_database_version_is_the_linked_library() -> None:
     assert database_version() == sqlite3.sqlite_version
+
+
+def test_main_logs_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Database version: {sqlite3.sqlite_version}" in capsys.readouterr().err
