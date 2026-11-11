@@ -155,3 +155,24 @@ ones, with every component, and runs ruff and rumdl over both.
 
 **Revisit when:** Ruff can be told to keep a template's layout, or the line length
 changes. The caps and the test follow `LINE_LENGTH` and `PACKAGE_NAME_MAX_LENGTH`.
+
+## `setup_git` marks the template's executables, listed from git
+
+**Decision:** After `git add --all`, the generated `scripts/setup_git` records the
+project's executables as `100755`, and nothing else. They come from
+`blueprint_kit/executables.toml`, the template's `100755` files in git's index by their
+template path. `scripts/update_executables` rewrites it; a test fails while it is stale.
+At render time `executable_paths()` names each path as copier does (`.jinja` off, a part
+rendered empty skips the file), so the script lists only files this project has. Turned
+down: `scripts/*`, which catches the sourced `scripts/lib.sh`; every file with a shebang,
+which reaches beyond the template's own files; a hand-written list, which drifts; and
+`find -executable`, which reads the disk.
+
+**Why:** On a Windows filesystem `git init` sets `core.filemode=false`, and git then
+adds every new file as `100644` whatever the disk says. The first commit would ship
+`scripts/lint` and the hooks unrunnable, so CI fails with "permission denied". The disk
+can't say which files should be executable there - it is the reason git turned the bit
+off. Git's index can, and copier renders the template's modes from it.
+
+**Revisit when:** Copier records modes itself, or the template's executables move
+outside git (a generated file, say).

@@ -1,4 +1,4 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action, setup_uv with context -%}
 {#- Jobs append themselves where they are defined, for ci-success's `needs`. -#}
 {%- set gated_jobs = [] -%}
 {%- set stack = component_stack(components) -%}
@@ -38,9 +38,7 @@ jobs:
           # hatch-vcs reads the version from the tags.
           fetch-depth: 0
 {%- endif %}
-      - uses: {{ action("setup-uv") }}
-        with:
-          enable-cache: true
+      {{ setup_uv() | indent(6) }}
       - name: Install Python dev tools
         run: uv sync --locked
       - uses: {{ action("setup-node") }}
@@ -133,12 +131,7 @@ jobs:
 {%- if 'distributable' in features %}
           fetch-depth: 0  # tags, for hatch-vcs - see the lint job
 {%- endif %}
-      - uses: {{ action("setup-uv") }}
-        with:
-          enable-cache: true
-{%- if 'distributable' in features %}
-          python-version: {% raw %}${{ matrix.python-version }}{% endraw %}
-{%- endif %}
+      {{ setup_uv(python_version="${{ matrix.python-version }}" if 'distributable' in features else "") | indent(6) }}
       - name: Install dependencies
         run: uv sync --locked
 {%- for steps in contributions("ci_test_setup") %}
@@ -162,9 +155,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: {{ action("setup-uv") }}
-        with:
-          enable-cache: true
+      {{ setup_uv() | indent(6) }}
       - name: Build the sdist and wheel, then verify the installed wheel
         run: scripts/check_build
 {%- endif %}

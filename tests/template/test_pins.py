@@ -15,6 +15,7 @@ from tests.rendering import (
     PYTHON_VERSIONS,
     Rendered,
 )
+from tests.workflows import setup_uv_versions
 
 # What a rendered `uses:` line looks like for each github_action_lock answer:
 # the repository, then an optional subdirectory, then the ref.
@@ -72,6 +73,24 @@ def test_pinned_images_render_for_each_lock(
     }[lock]
     # base and dev build on earlier stages.
     assert sorted(pulled[:4]) == sorted(expected)
+
+
+@pytest.mark.parametrize("lock", IMAGE_LOCKS)
+def test_ci_installs_the_containers_uv(rendered: Rendered, lock: str) -> None:
+    # python-package: the only type whose workflows run every setup-uv.
+    project_dir = rendered("project_type=python-package", f"docker_image_lock={lock}")
+    uv = PINS[Datasource.DOCKER]["uv"]
+    assert uv.version is not None
+    tag = uv.floating_ref(uv.version) if lock == "latest" else uv.version
+    versions = setup_uv_versions(project_dir)
+    assert set(versions) == {
+        "audit.yml:audit",
+        "ci.yml:lint",
+        "ci.yml:test",
+        "ci.yml:build",
+        "publish.yml:publish",
+    }
+    assert set(versions.values()) == {tag}, versions
 
 
 def test_workflow_templates_pin_no_action_themselves() -> None:

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Rewrites blueprint_kit's executables.toml from the template's 100755 files
+# in git's index - stage a new script with `git add --chmod=+x` first. Review
+# the diff. `--check` exits 1 if anything would change.
+. "$(dirname -- "$0")/lib.sh"
+
+check uv run python -m blueprint_kit.executables \
+  --template templates/copier-env-setup-blueprint "$@"
+
+summary
