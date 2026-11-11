@@ -64,6 +64,24 @@ if git rev-parse --verify --quiet HEAD >/dev/null; then
 else
   # .gitignore keeps the .env files and this script out of the commit.
   git add --all
+  # With core.filemode=false (git's setting on a Windows filesystem, which
+  # can't store the bit) every new file is added as 100644, and scripts/lint
+  # and the hooks fail with "permission denied" in CI and every clone. These
+  # are the template's executables; mark any other yourself (AGENTS.md,
+  # "Executable files").
+  executable_files="$(git ls-files --stage --{% for path in executable_paths() %} \
+    {{ path | shell_quote }}{% endfor %} |
+    while read -r mode _ _ path; do
+      if [ "$mode" = 100644 ]; then
+        printf '%s\n' "$path"
+      fi
+    done)"
+  if [ -n "$executable_files" ]; then
+    printf '%s\n' "$executable_files" |
+      git --literal-pathspecs add --chmod=+x --pathspec-from-file=-
+    echo "$script_name: core.filemode is off here - recorded these as" \
+      "executable (100755):" $executable_files
+  fi
   # --no-verify here and on the push: the hooks' tools may not be installed
   # yet, and the template's tests already check the render.
   git commit --quiet --no-verify --message "Initial commit"

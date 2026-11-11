@@ -15,6 +15,13 @@ NAME = "sample-owner"  # and its target_name
 REPOSITORY = "sample-owner/sample-project"  # and its repo_name
 ORIGIN = f"https://github.com/{REPOSITORY}"
 TOKEN = "forwarded-token"  # what the credential helper hands git
+# What `git init` writes on a Windows filesystem, which can't store the bit -
+# from the environment, so the script's own `git init` runs.
+FILEMODE_OFF = {
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "core.filemode",
+    "GIT_CONFIG_VALUE_0": "false",
+}
 
 # Stands in for gh: GitHub is a directory of bare repositories, and every call
 # is logged with the token it ran with.
@@ -181,6 +188,50 @@ def test_commits_creates_a_private_repository_and_pushes(
     assert upstream_of(project, git_env, "dev") == "origin/dev"
     # main went first: GitHub makes the first pushed branch the default one.
     assert result.stdout.index("pushed main") < result.stdout.index("pushed dev")
+
+
+@pytest.mark.parametrize(
+    "answers", [(), ("project_type=python-package",)], ids=["default", "package"]
+)
+def test_without_filemode_marks_the_template_executables(
+    rendered: Rendered,
+    tmp_path: Path,
+    git_env: dict[str, str],
+    answers: tuple[str, ...],
+) -> None:
+    # The package type renders scripts/check_build, the default doesn't.
+    project = copy_of(rendered, tmp_path, *answers)
+    # Executable on disk, but not one of the template's: left alone.
+    executable(project / "scripts/mine", "#!/bin/sh\n")
+    result = setup_git(project, {**git_env, **FILEMODE_OFF})
+    assert result.returncode == 0, result.stderr
+    assert "core.filemode is off here" in result.stdout
+    tree = run(["git", "ls-tree", "-r", "HEAD"], project, git_env)
+    committed = {}
+    for line in tree.splitlines():
+        info, path = line.split("\t", 1)
+        committed[path] = info.split()[0]
+    marked = {path for path, mode in committed.items() if mode == "100755"}
+    # The modes copier rendered from the template's git index - this copy is
+    # on a Linux disk, which keeps them. A rendered name executable_paths()
+    # gets wrong fails here.
+    rendered_executables = {
+        path
+        for path in committed.keys() - {"scripts/mine"}
+        if os.access(project / path, os.X_OK)
+    }
+    assert marked == rendered_executables
+    assert committed["scripts/mine"] == "100644"
+
+
+def test_with_filemode_on_says_nothing_about_modes(
+    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+) -> None:
+    project = copy_of(rendered, tmp_path)
+    result = setup_git(project, git_env)
+    assert result.returncode == 0, result.stderr
+    assert "core.filemode" not in result.stdout
+    assert "Nothing specified" not in result.stderr
 
 
 def test_a_second_run_changes_nothing(

@@ -8,6 +8,7 @@ from blueprint_kit import (
 )
 from blueprint_kit import (
     dates,
+    executables,
     slug,
     text,
     validation,
@@ -52,6 +53,7 @@ class CopierExtension(Extension):
         # For answers rendered into shell scripts: is_email lets quotes and `$`
         # through, so an answer must never reach the shell unquoted.
         environment.filters["shell_quote"] = shlex.quote
+        environment.globals["executable_paths"] = executables.executable_paths
         # The function, not its result: it shells out, so only call it when needed.
         environment.globals["default_git_user"] = get_default_username
         environment.globals["default_git_email"] = get_default_email

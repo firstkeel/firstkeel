@@ -31,7 +31,10 @@ file must be executable, record the mode in git explicitly with
 `git update-index --chmod=+x <file>`, and confirm `git ls-files -s <file>`
 shows `100755`. This includes template files: Copier copies each file's mode
 into the rendered project, so a `scripts/*.jinja` committed as `100644`
-renders a script that can't be run.
+renders a script that can't be run. On such checkouts the generated `scripts/setup_git`
+restores the bit on the template's executables, listed in
+`blueprint_kit/executables.toml`: after staging a template executable's mode,
+run `scripts/update_executables`.
 
 ## Missing commands
 
