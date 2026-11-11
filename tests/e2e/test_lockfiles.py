@@ -13,17 +13,13 @@ from tests.rendering import PROJECT_TYPES, python_requirements, render
 pytestmark = pytest.mark.online
 
 
-@pytest.mark.parametrize("package_set", ["essential", "all"])
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
-def test_tasks_generate_matching_lockfiles(
-    tmp_path: Path, project_type: str, package_set: str
-) -> None:
+def test_tasks_generate_matching_lockfiles(tmp_path: Path, project_type: str) -> None:
     # The generated project's `uv sync --locked` and `npm ci` refuse a
     # lockfile that doesn't match its manifest - this catches that first.
     result = render(
         tmp_path,
         f"project_type={project_type}",
-        f"package_set={package_set}",
         tasks=True,
     )
     assert result.returncode == 0, result.stderr
@@ -50,12 +46,11 @@ def test_tasks_generate_matching_lockfiles(
     # validate-pyproject[all]: the classifier list is locked, not downloaded.
     assert "trove-classifiers" in locked
     assert ("fastapi" in locked) is ("web-api" in spec.components)
-    assert ("pyjokes" in locked) is (package_set == "all")
     package = json.loads((tmp_path / "package.json").read_text())
     npm_lock = json.loads((tmp_path / "package-lock.json").read_text())
     assert npm_lock["name"] == npm_lock["packages"][""]["name"] == package["name"]
     assert npm_lock["packages"][""]["devDependencies"] == package["devDependencies"]
-    assert ("node_modules/is-odd" in npm_lock["packages"]) is (package_set == "all")
+    assert "node_modules/prettier" in npm_lock["packages"]
     # The default harnesses' CLIs lock in a manifest of their own - never in
     # the lint tools' lockfile, which CI installs.
     agents_dir = tmp_path / ".devcontainer/agents"
@@ -71,7 +66,6 @@ def test_fixed_versions_lock_as_pinned(tmp_path: Path) -> None:
     # cached snapshot stops resolving together.
     result = render(
         tmp_path,
-        "package_set=all",
         "version_constraint=fixed",
         tasks=True,
     )

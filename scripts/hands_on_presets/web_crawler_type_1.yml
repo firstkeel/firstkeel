@@ -17,7 +17,6 @@ license_type: mit
 notebooks:
   - marimo
 package_name: crawler_test
-package_set: essential
 project_description: A web crawler service.
 project_name: Crawler Test
 project_type: crawler-service

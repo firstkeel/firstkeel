@@ -50,7 +50,6 @@ def write(tmp_path: Path, name: str, body: str) -> Path:
 
 SETS = """
     [sets.a]
-    label = "A"
     python.dev = ["mypy", "pydantic-v1", "pytest"]
     npm.dev = ["@scope/tool", "prettier"]
     """
@@ -215,7 +214,7 @@ def test_missing_registry_table_is_added(
     fake_registries(monkeypatch)
     files = (
         write(tmp_path, "pins.toml", "[pypi]\nruff = { version = '9.9.9' }\n"),
-        write(tmp_path, "sets.toml", '[sets.a]\nlabel = "A"\nnpm.dev = ["prettier"]\n'),
+        write(tmp_path, "sets.toml", '[sets.a]\nnpm.dev = ["prettier"]\n'),
     )
     assert run(capsys, files)[0] == 0
     # ruff goes - no set names it - and [npm] comes, for prettier.
@@ -278,7 +277,7 @@ def test_layout_it_cannot_edit_is_refused(
     fake_registries(monkeypatch)
     files = (
         write(tmp_path, "pins.toml", body),
-        write(tmp_path, "sets.toml", '[sets.a]\nlabel = "A"\n'),
+        write(tmp_path, "sets.toml", "[sets.a]\n"),
     )
     with pytest.raises(PinsError, match=message):
         run(capsys, files)

@@ -2,9 +2,10 @@
 # a package without disagreeing on its version. A set names a package by its
 # pin's key.
 #
+# Every project gets `essential`; the other sets are building blocks that
+# project types and components pull in.
+#
 # A set:
-#   label    - the questionnaire's text, in file order. No label: a building
-#              block that other sets extend or project types pull in.
 #   extends  - sets whose packages it includes (optional).
 #   <ecosystem>.<group>:
 #     python.runtime                  [project.dependencies]
@@ -18,8 +19,8 @@
 # After adding a set, run scripts/update_cached_versions so its packages get
 # a pin - the tests fail until every package named here has one.
 
+# The toolchain every project needs.
 [sets.essential]
-label = "Essential - the toolchain the project needs"
 python.runtime = ["pydantic[email]"]
 python.lint = [
   "pip-audit",
@@ -40,14 +41,6 @@ python.dev = [
   "types-pyyaml",
 ]
 npm.dev = ["prettier"]
-
-[sets.all]
-label = "All - essential plus optional extras"
-extends = ["essential"]
-python.dev = ["pyjokes"]
-npm.dev = ["is-odd"]
-
-# Building blocks.
 
 # The build backend isn't in uv.lock, so its floor must support PEP 639's
 # `license-files`.
@@ -144,10 +137,8 @@ crawlee = "crawlee crawls sites: request queue, retries, robots.txt and autoscal
 marimo = "marimo edits and runs the notebooks in notebooks/ - reactive, saved as plain Python"
 pandas-stubs = "pandas-stubs is pandas' own type information, which pandas doesn't ship"
 playwright = "playwright pins its Chromium too - the Dockerfile and CI install the build it names"
-pyjokes = "Example of an `all`-only package: one-liner programmer jokes"
 
 [notes.npm]
-is-odd = "Example of an `all`-only package: tells you whether a number is odd"
 "@anthropic-ai/claude-code" = "The Claude Code CLI - its postinstall puts the native binary in place"
 "@openai/codex" = "The OpenAI Codex CLI"
 "@playwright/cli" = "Playwright for the coding agents - browse, snapshot and click from the shell"

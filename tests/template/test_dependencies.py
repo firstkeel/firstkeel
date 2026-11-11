@@ -1,26 +1,19 @@
-"""Render the package_set and version_constraint answers and verify the packages."""
+"""Render the version_constraint answer and verify the packages."""
 
 import json
 import tomllib
-
-import pytest
 
 from blueprint_kit.components.catalog import component_choices
 from tests.rendering import PINNED_VERSIONS, Rendered, python_requirements
 
 
-@pytest.mark.parametrize(
-    ("package_set", "extras"), [("essential", False), ("all", True)]
-)
-def test_package_set_selects_the_packages(
-    rendered: Rendered, package_set: str, extras: bool
-) -> None:
-    project_dir = rendered(f"package_set={package_set}")
+def test_minimum_renders_the_essential_packages(rendered: Rendered) -> None:
+    project_dir = rendered()
     project = tomllib.loads((project_dir / "pyproject.toml").read_text())
     package = json.loads((project_dir / "package.json").read_text())
-    pyjokes = f"pyjokes>={PINNED_VERSIONS['python']['pyjokes']}"
-    assert (pyjokes in project["dependency-groups"]["dev"]) is extras
-    assert ("is-odd" in package["devDependencies"]) is extras
+    pytest_floor = f"pytest>={PINNED_VERSIONS['python']['pytest']}"
+    assert pytest_floor in project["dependency-groups"]["dev"]
+    assert "prettier" in package["devDependencies"]
     # "minimum" is the default answer: floors, never exact pins.
     assert all(">=" in requirement for requirement in python_requirements(project))
     assert all(v.startswith("^") for v in package["devDependencies"].values())
@@ -36,7 +29,6 @@ def test_fixed_pins_the_pinned_versions(rendered: Rendered) -> None:
     # package, so the build system's are.
     project_dir = rendered(
         "project_type=python-package",
-        "package_set=all",
         "version_constraint=fixed",
         f"harnesses={json.dumps(list(component_choices('harnesses').values()))}",
         f"web_automation={json.dumps(list(component_choices('web_automation').values()))}",

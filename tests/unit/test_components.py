@@ -139,12 +139,10 @@ def test_unknown_component_is_rejected() -> None:
         component("nope")
 
 
-def test_every_package_set_is_a_building_block() -> None:
+def test_every_package_set_is_known() -> None:
     known = dependency_catalog.catalog().sets
     for item in CATALOG:
         assert set(item.package_sets) <= set(known), item.name
-        # The questionnaire never offers them on their own.
-        assert all(known[name].label is None for name in item.package_sets)
 
 
 def test_every_image_is_pinned() -> None:
@@ -634,11 +632,9 @@ def test_project_dependencies_add_the_components_packages(
     for name in chosen:
         answers.setdefault(str(component(name).category), []).append(name)
     resolved = resolve_components(**answers)
-    plain = project_catalog.project_dependencies(
-        "python-project", "essential", "minimum"
-    )
+    plain = project_catalog.project_dependencies("python-project", "minimum")
     with_components = project_catalog.project_dependencies(
-        "python-project", "essential", "minimum", resolved
+        "python-project", "minimum", resolved
     )
     assert (
         names(with_components, "python", "runtime") - names(plain, "python", "runtime")
@@ -654,12 +650,9 @@ def test_project_dependencies_add_the_components_packages(
 def test_the_notebook_editor_is_a_dev_tool() -> None:
     # The notebooks import the package, never the reverse: marimo stays out
     # of the runtime dependencies, so the production image goes without it.
-    plain = project_catalog.project_dependencies(
-        "python-project", "essential", "minimum"
-    )
+    plain = project_catalog.project_dependencies("python-project", "minimum")
     with_marimo = project_catalog.project_dependencies(
         "python-project",
-        "essential",
         "minimum",
         resolve_components(notebooks=["marimo"]),
     )
@@ -678,14 +671,11 @@ def test_a_dataframe_library_is_at_runtime_only_with_a_database(
 ) -> None:
     # A notebook is a dev tool, so production goes without what only it uses;
     # the package reads a database, so production needs what it reads it with.
-    plain = project_catalog.project_dependencies(
-        "python-project", "essential", "minimum"
-    )
+    plain = project_catalog.project_dependencies("python-project", "minimum")
 
     def added(group: str, **answers: list[str]) -> set[str]:
         chosen = project_catalog.project_dependencies(
             "python-project",
-            "essential",
             "minimum",
             resolve_components(dataframes=[library], **answers),
         )
