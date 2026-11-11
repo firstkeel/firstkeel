@@ -216,6 +216,11 @@ exclude = ["scratchpad/**"]
 [tool.tombi.format.rules]
 line-width = 88
 
+[tool.typos.default]
+# The template's commit hash in .copier-answers.yml: typos splits it at digits and 
+# flags some of the letter runs as typos, so the gate would fail on random hashes.
+extend-ignore-re = ["(?m)^_commit: .*$"]
+
 [tool.typos.files]
 extend-exclude = [".git", "scratchpad/"]
 ignore-hidden = false
