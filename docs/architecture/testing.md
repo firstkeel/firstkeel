@@ -37,3 +37,21 @@ rc=$?
 already been reported as exit 0 this way.
 
 **Revisit when:** Not expected to change.
+
+## The root suite runs the template's `tests/test_missing_commands.py`
+
+**Decision:** `[tool.pytest] testpaths` names
+`templates/copier-env-setup-blueprint/tests/test_missing_commands.py` beside `tests/`,
+and `[tool.coverage.run] source_dirs` names the template's `scripts/`. The file finds
+what it tests relative to itself, so the same file runs in this repository and in every
+generated project. `tests/repo/test_missing_commands.py` keeps only what is this
+repository's own: its copies match the template's, and its `scripts/lib.sh` ends with
+the nudge.
+
+**Why:** The hook and the script are shipped as they are, not rendered, and the
+playground runs byte-identical copies. A review of a generated project found the
+script untested there and outside its coverage gate. One test file serves both, so
+neither copy of it can drift.
+
+**Revisit when:** A second template test needs no render. Then collect a folder
+rather than naming files.

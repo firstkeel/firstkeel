@@ -70,6 +70,8 @@ build-backend = "hatchling.build"
 source = [
   "{{ package_name }}",
 ]
+# scripts/missing_commands, which its tests load to call main() in-process.
+source_dirs = ["scripts"]
 branch = true
 
 [tool.coverage.report]
@@ -164,6 +166,7 @@ extend-select = [
   "PERF",  # Perflint
   "FURB",  # Refurb
   "DTZ",  # flake8-datetimez
+  "TID251",  # banned-api: nothing imports from scratchpad/
   # Not "ANN": mypy covers types, and it would force annotations everywhere.
 ]
 ignore = [
@@ -175,6 +178,10 @@ ignore = [
   "D104",  # missing docstring in public package
   "D212",  # conflicts with D213 which is better
 ]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Ruff skips scratchpad/ itself, so its files may still import each other.
+scratchpad.msg = "scratchpad/ isn't shipped - move the code into src/ first."
 
 [tool.ruff.lint.per-file-ignores]
 {%- for entries in contributions("ruff_per_file_ignores") %}

@@ -25,6 +25,16 @@ def test_greet_rejects_blank_name(capsys: pytest.CaptureFixture[str]) -> None:
     assert "name must not be empty" in capsys.readouterr().err
 
 
+def test_a_mistyped_command_gets_a_suggestion(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["great", "Ada"])
+
+    assert exc_info.value.code == 2
+    assert "maybe you meant 'greet'?" in capsys.readouterr().err
+
+
 def test_errors_reach_stderr_as_json(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

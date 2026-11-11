@@ -10,7 +10,7 @@ import yaml
 
 from blueprint_kit.components.catalog import component_choices
 from blueprint_kit.components.model import DEV_USER
-from tests.paths import ROOT
+from tests.paths import ROOT, TEMPLATE
 from tests.rendering import Rendered
 
 EVERYTHING = (
@@ -122,7 +122,7 @@ def test_the_devcontainer_logs_missing_commands(
     rendered: Rendered, answers: tuple[str, ...]
 ) -> None:
     project_dir = rendered(*answers)
-    # The playground's own copies - tests/repo/test_missing_commands.py runs them.
+    # The playground's own copies, and the tests the playground runs on them.
     hook = project_dir / ".devcontainer/missing-commands.bash"
     assert (
         hook.read_bytes() == (ROOT / ".devcontainer/missing-commands.bash").read_bytes()
@@ -130,6 +130,8 @@ def test_the_devcontainer_logs_missing_commands(
     script = project_dir / "scripts/missing_commands"
     assert script.read_bytes() == (ROOT / "scripts/missing_commands").read_bytes()
     assert os.access(script, os.X_OK)
+    tests = "tests/test_missing_commands.py"
+    assert (project_dir / tests).read_bytes() == (TEMPLATE / tests).read_bytes()
 
     dev_stage = (
         (project_dir / ".devcontainer/Dockerfile").read_text().split(" AS dev\n")[-1]

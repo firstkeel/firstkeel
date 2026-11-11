@@ -39,8 +39,6 @@ def is_person(data: str | bytes | bytearray) -> bool:
 
     Returns:
         ``True`` if *data* parses as a :class:`Person`, ``False`` otherwise.
-        Use :func:`parse_person` instead when you want the parsed model or
-        the reason validation failed.
     """
     try:
         parse_person(data)

@@ -2,11 +2,7 @@
 # Offline by default; `--online` runs the full suite, as CI does.
 . "$(dirname -- "$0")/lib.sh"
 
-# "$*", so extra arguments hit the usage error. Not forwarded to pytest: a
-# partial run would trip the coverage threshold - run pytest directly for that.
-# MAX_TEST_WORKERS caps the pytest-xdist workers - set it in
-# .devcontainer/.env, or as a repository variable for CI. Past the default,
-# starting workers tends to cost more than it saves.
+# Past the default, starting workers tends to cost more than it saves.
 default_workers=4
 workers="${MAX_TEST_WORKERS:-$default_workers}"
 case "$workers" in
@@ -18,6 +14,8 @@ case "$workers" in
     ;;
 esac
 
+# "$*", so extra arguments hit the usage error. Not forwarded to pytest: a
+# partial run would trip the coverage threshold - run pytest directly for that.
 case "$*" in
   "") check uv run pytest --cov -n auto --maxprocesses="$workers" -m "not online" ;;
   --online) check uv run pytest --cov -n auto --maxprocesses="$workers" ;;
