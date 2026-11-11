@@ -1,6 +1,6 @@
 {%- from "templates/_partials/package_json.jinja" import package_json with context -%}
 {{ package_json(
     repo_name ~ "-agents",
-    "Locked versions of the coding-agent CLIs - only the devcontainer image installs them, so CI's `npm ci` of the lint tools (../../package.json) never runs their install scripts. Exact versions are pinned in package-lock.json, kept current by Dependabot.",
+    "The coding-agent CLIs - a manifest of their own, so CI's `npm ci` never runs their install scripts.",
     "agents",
 ) }}

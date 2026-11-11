@@ -1,4 +1,3 @@
-# Matches what the formatters enforce.
 root = true
 
 [*]
