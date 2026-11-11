@@ -46,11 +46,13 @@ while :; do
   echo "Project type"
   echo "  1) Manual - Interactive CLI"
   echo "  2) Web Crawler Type 1 - Predefined Answers"
-  ask "Project type [1/2]: "
+  echo "  3) Python Project Type 1 - Predefined Answers"
+  ask "Project type #: "
   case "$answer" in
     1) preset="" && break ;;
     2) preset=web_crawler_type_1 && break ;;
-    *) echo "Answer 1 (manual) or 2 (Web Crawler Type 1)." >&2 ;;
+    3) preset=python_project_type_1 && break ;;
+    *) echo "Answer 1 (manual) or 2-n (predefined answers)." >&2 ;;
   esac
 done
 

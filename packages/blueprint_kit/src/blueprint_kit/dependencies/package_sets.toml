@@ -13,7 +13,7 @@
 #     python.lint / .release / .dev   [dependency-groups]
 #     npm.dev                         package.json devDependencies
 #     npm.agents                      .devcontainer/agents/package.json
-#   Python extras ("pydantic[email]") from every set that names a package are
+#   Python extras ("uvicorn[standard]") from every set that names a package are
 #   merged.
 #
 # After adding a set, run scripts/update_cached_versions so its packages get
@@ -21,7 +21,7 @@
 
 # The toolchain every project needs.
 [sets.essential]
-python.runtime = ["pydantic[email]"]
+python.runtime = ["pydantic"]
 python.lint = [
   "pip-audit",
   "ruff",

@@ -1,6 +1,6 @@
 """Business logic for the example package - plain functions, no I/O."""
 
-from pydantic import BaseModel, EmailStr, PositiveInt, ValidationError
+from pydantic import BaseModel, PositiveInt, ValidationError
 
 
 class Person(BaseModel):
@@ -8,7 +8,6 @@ class Person(BaseModel):
 
     name: str
     age: PositiveInt
-    email: EmailStr
 
 
 def parse_person(data: str | bytes | bytearray) -> Person:
@@ -17,11 +16,10 @@ def parse_person(data: str | bytes | bytearray) -> Person:
 
     Args:
         data: A JSON document (text or raw bytes) expected to be an object
-            with ``name``, ``age`` and ``email`` keys.
+            with ``name`` and ``age`` keys.
 
     Returns:
-        The parsed :class:`Person`, with ``age`` coerced to an ``int`` and
-        ``email`` checked for syntactic validity.
+        The parsed :class:`Person`, with ``age`` coerced to an ``int``.
 
     Raises:
         ValidationError: If *data* is not valid JSON, or does not match the

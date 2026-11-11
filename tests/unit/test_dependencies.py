@@ -194,7 +194,7 @@ def test_minimum_renders_floors() -> None:
     python, npm = (pinned(e) for e in Ecosystem)
     deps = catalog.dependencies(("essential",), "minimum")
     assert deps["python"]["runtime"] == (
-        Requirement("pydantic[email]", f">={python['pydantic']}"),
+        Requirement("pydantic", f">={python['pydantic']}"),
     )
     lint = {requirement.name: requirement for requirement in deps["python"]["lint"]}
     assert lint["pip-audit"] == Requirement(
@@ -209,7 +209,7 @@ def test_fixed_pins_the_pinned_versions() -> None:
     python, npm = (pinned(e) for e in Ecosystem)
     deps = catalog.dependencies(("essential",), "fixed")
     assert deps["python"]["runtime"] == (
-        Requirement("pydantic[email]", f"=={python['pydantic']}"),
+        Requirement("pydantic", f"=={python['pydantic']}"),
     )
     assert deps["npm"]["dev"][0] == Requirement("prettier", npm["prettier"])
 
@@ -301,7 +301,7 @@ def test_shipped_install_scripts_reach_the_requirements() -> None:
 def test_several_sets_are_resolved_together() -> None:
     deps = catalog.dependencies(("fastapi", "essential"), "minimum")
     runtime = names(deps["python"]["runtime"])
-    assert runtime == ["fastapi", "pydantic[email]", "uvicorn[standard]"]
+    assert runtime == ["fastapi", "pydantic", "uvicorn[standard]"]
     assert "httpx2" in names(deps["python"]["dev"])
     assert not deps["python"]["build"]
 
