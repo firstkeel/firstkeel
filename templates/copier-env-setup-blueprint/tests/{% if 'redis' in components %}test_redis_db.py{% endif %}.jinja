@@ -12,7 +12,11 @@ from collections.abc import Iterator
 import pytest
 from redis import Redis
 
-from {{ package_name }}.redis_db import connect, database_version, main
+from {{ package_name }}.redis_db import (
+    connect,
+    database_version,
+    main,
+)
 
 
 @pytest.fixture

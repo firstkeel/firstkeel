@@ -34,6 +34,10 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.globals["current_year"] is dates.current_year
     assert env.globals["is_slug"] is validation.is_slug
     assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
+    assert env.globals["is_package_name"] is validation.is_package_name
+    assert env.globals["package_name_or_none"] is validation.package_name_or_none
+    assert env.globals["PACKAGE_NAME_HELP"] == validation.PACKAGE_NAME_HELP
+    assert env.globals["PACKAGE_NAME_MAX_LENGTH"] == validation.PACKAGE_NAME_MAX_LENGTH
     assert env.globals["is_email"] is validation.is_email
     assert env.globals["email_or_none"] is validation.email_or_none
     assert env.globals["EMAIL_HELP"] == validation.EMAIL_HELP
@@ -101,10 +105,13 @@ def test_acronym(name: str, expected: str) -> None:
         ("bad-name", False),
         ("café", False),
         (None, False),
+        ("p" * validation.PACKAGE_NAME_MAX_LENGTH, True),
+        ("p" * (validation.PACKAGE_NAME_MAX_LENGTH + 1), False),
     ],
 )
 def test_is_package_name(value: object, expected: bool) -> None:
     assert validation.is_package_name(value) is expected
+    assert validation.package_name_or_none(value) == (value if expected else None)
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,12 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import ValidationError
 
-from {{ package_name }}.core import Person, greet, is_person, parse_person
+from {{ package_name }}.core import (
+    Person,
+    greet,
+    is_person,
+    parse_person,
+)
 
 VALID_PERSON_JSON = '{"name": "Ada", "age": 36}'
 

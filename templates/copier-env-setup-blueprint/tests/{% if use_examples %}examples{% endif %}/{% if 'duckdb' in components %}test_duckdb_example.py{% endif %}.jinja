@@ -8,7 +8,10 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from {{ package_name }}.examples.duckdb import load, revenue_by_country
+from {{ package_name }}.examples.duckdb import (
+    load,
+    revenue_by_country,
+)
 
 SAMPLE_REVENUE = [
     ("United States", 2, 3, Decimal("370.00")),
@@ -73,7 +76,10 @@ def test_running_the_module_fills_the_database_and_writes_parquet(
     monkeypatch.setenv("DUCKDB_PATH", str(database))
     monkeypatch.setenv("DATA_PATH", str(tmp_path))
 
-    runpy.run_module("{{ package_name }}.examples.duckdb", run_name="__main__")
+    runpy.run_module(
+        "{{ package_name }}.examples.duckdb",
+        run_name="__main__",
+    )
 
     assert "United States" in capsys.readouterr().out
     with duckdb.connect(database) as connection:

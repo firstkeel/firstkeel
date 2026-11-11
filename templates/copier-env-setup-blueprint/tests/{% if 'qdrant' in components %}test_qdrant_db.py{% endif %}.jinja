@@ -14,7 +14,11 @@ import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
-from {{ package_name }}.qdrant_db import connect, database_version, main
+from {{ package_name }}.qdrant_db import (
+    connect,
+    database_version,
+    main,
+)
 
 
 @pytest.fixture

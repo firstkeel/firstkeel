@@ -9,7 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from {{ package_name }}.examples.crawlee import Product, crawl_shop, serve
+from {{ package_name }}.examples.crawlee import (
+    Product,
+    crawl_shop,
+    serve,
+)
 
 SAMPLE_PRODUCTS = [
     ("Desk lamp", Decimal("39.90"), True),
@@ -54,7 +58,10 @@ def test_running_the_module_writes_the_products(
 ) -> None:
     monkeypatch.setenv("DATA_PATH", str(tmp_path))
 
-    runpy.run_module("{{ package_name }}.examples.crawlee", run_name="__main__")
+    runpy.run_module(
+        "{{ package_name }}.examples.crawlee",
+        run_name="__main__",
+    )
 
     written = json.loads((tmp_path / "products.json").read_text())
     products = [Product.model_validate(item) for item in written]

@@ -56,6 +56,11 @@ class CopierExtension(Extension):
         environment.globals["unset_if_none"] = cqd.unset_if_none
         environment.globals["is_slug"] = validation.is_slug
         environment.globals["is_package_name"] = validation.is_package_name
+        environment.globals["package_name_or_none"] = validation.package_name_or_none
+        environment.globals["PACKAGE_NAME_HELP"] = validation.PACKAGE_NAME_HELP
+        environment.globals["PACKAGE_NAME_MAX_LENGTH"] = (
+            validation.PACKAGE_NAME_MAX_LENGTH
+        )
         environment.globals["slug_or_none"] = validation.slug_or_none
         environment.globals["SLUG_HELP"] = validation.SLUG_HELP
         environment.globals["is_email"] = validation.is_email

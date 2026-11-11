@@ -120,3 +120,25 @@ a split would only add a path between them. Renovate and
 
 **Revisit when:** A second template exists. Then its data needs a home that is not the
 first template's package.
+
+## Python lines that hold an answer keep a magic trailing comma
+
+**Decision:** A line in a template's Python that holds an answer, like
+`from {{ package_name }}.core import ...` or `version("{{ repo_name }}")`, is written
+wrapped and ends its brackets with a trailing comma, if it holds more than one name or
+could outgrow 88 columns. `package_name` is capped at 40 characters
+(`PACKAGE_NAME_MAX_LENGTH` in `validation.py`), where every single-name import still
+fits on one line. We turned down a copier task that runs `scripts/fix` after
+rendering.
+
+**Why:** Ruff's import sorter and formatter put a statement on one line when it fits,
+so a fixed layout is right for one name length and fails `scripts/lint` for another.
+Both leave a bracket with a magic trailing comma wrapped, at any length. A fix-up task
+would also run again on every `copier update` and rewrite the user's code. It would
+hide the bug from the tests, which render with `--skip-tasks`.
+`test_rendered_python_passes_ruff_at_any_name_length` in
+`tests/template/test_linters.py` renders the sample names and the longest accepted
+ones, with every component, and runs ruff over both.
+
+**Revisit when:** Ruff can be told to keep a template's layout, or the line length
+changes. The cap and the test follow `PACKAGE_NAME_MAX_LENGTH`.

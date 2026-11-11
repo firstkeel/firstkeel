@@ -16,7 +16,11 @@ from typing import Any
 
 import pytest
 
-from {{ package_name }}.crawler import Page, crawl, main
+from {{ package_name }}.crawler import (
+    Page,
+    crawl,
+    main,
+)
 
 SITE = {
     "robots.txt": "User-agent: *\nDisallow: /private/\n",

@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from {{ package_name }}.sqlite_db import connect, database_version, main
+from {{ package_name }}.sqlite_db import (
+    connect,
+    database_version,
+    main,
+)
 
 
 @pytest.fixture(autouse=True)

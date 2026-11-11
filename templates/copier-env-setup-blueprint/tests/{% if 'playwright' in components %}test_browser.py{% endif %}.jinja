@@ -26,7 +26,9 @@ from {{ package_name }}.browser import (
     page_title,
     sandbox_requested,
 )
-from {{ package_name }}.environment import EnvironmentVariableError
+from {{ package_name }}.environment import (
+    EnvironmentVariableError,
+)
 
 PAGE = "data:text/html,<title>Hello from Chromium</title>"
 

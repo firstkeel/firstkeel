@@ -43,10 +43,17 @@ def test_runs_as_a_module(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # `python -m {{ package_name }}` - __main__.py hands its exit code to sys.exit.
-    monkeypatch.setattr(sys, "argv", ["{{ package_name }}", "greet", "Ada"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["{{ package_name }}", "greet", "Ada"],
+    )
 
     with pytest.raises(SystemExit) as exc_info:
-        runpy.run_module("{{ package_name }}", run_name="__main__")
+        runpy.run_module(
+            "{{ package_name }}",
+            run_name="__main__",
+        )
 
     assert exc_info.value.code == 0
     assert capsys.readouterr().out == "Hello, Ada!\n"

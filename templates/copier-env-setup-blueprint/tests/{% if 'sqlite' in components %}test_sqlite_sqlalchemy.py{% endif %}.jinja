@@ -5,7 +5,11 @@ from pathlib import Path
 
 import pytest
 
-from {{ package_name }}.sqlite_sqlalchemy import database_version, main, make_engine
+from {{ package_name }}.sqlite_sqlalchemy import (
+    database_version,
+    main,
+    make_engine,
+)
 
 
 @pytest.fixture(autouse=True)

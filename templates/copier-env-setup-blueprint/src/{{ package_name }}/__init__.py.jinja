@@ -10,11 +10,18 @@ project layout a project built from this blueprint is expected to follow.
 from importlib.metadata import PackageNotFoundError, version
 {%- endif %}
 
-from {{ package_name }}.core import Person, greet, is_person, parse_person
+from {{ package_name }}.core import (
+    Person,
+    greet,
+    is_person,
+    parse_person,
+)
 {%- if 'distributable' in features %}
 
 try:
-    __version__ = version("{{ repo_name }}")
+    __version__ = version(
+        "{{ repo_name }}",
+    )
 except PackageNotFoundError:  # pragma: no cover - only if the package isn't installed
     __version__ = "0.0.0"
 

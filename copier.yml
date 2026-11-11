@@ -119,11 +119,13 @@ license_expression:
 
 package_name:
   type: str
-  help: Python import name (letters, digits and underscores; no Python keywords).
-  default: "{{ repo_name | replace('-', '_') }}"
+  help: >-
+    Python import name (letters, digits and underscores; no Python keywords;
+    at most {{ PACKAGE_NAME_MAX_LENGTH }} characters).
+  default: "{{ unset_if_none(package_name_or_none(repo_name | replace('-', '_'))) }}"
   validator: >-
     {% if not is_package_name(package_name) %}
-    package_name must be a valid ASCII Python identifier and not a keyword.
+    package_name {{ PACKAGE_NAME_HELP }}
     {% endif %}
 
 # Computed: the console script, or `python -m` for an application.

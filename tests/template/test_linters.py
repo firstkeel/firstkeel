@@ -9,6 +9,7 @@ import pytest
 
 from blueprint_kit.components.catalog import component_choices
 from blueprint_kit.pins.catalog import docker_image
+from blueprint_kit.validation import PACKAGE_NAME_MAX_LENGTH
 from tests.rendering import (
     ACTION_LOCKS,
     IMAGE_LOCKS,
@@ -27,6 +28,16 @@ OPTIONAL_ANSWERS = [
         list(component_choices("web_automation").values()),
     ),
 ]
+
+# The longest names the questions accept: GitHub's longest owner and
+# repository names, 39 and 100 characters, and the package name limit. The
+# other renders use the short sample names, so a line that only outgrows a
+# formatter's line width with a longer answer would slip past them.
+LONGEST_NAMES = (
+    f"target_name={'o' * 39}",
+    f"repo_name={'r' * 100}",
+    f"package_name={'p' * PACKAGE_NAME_MAX_LENGTH}",
+)
 
 
 @pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
@@ -182,14 +193,49 @@ def test_rendered_dockerfile_passes_hadolint(
 def test_long_names_keep_toml_formatted(
     rendered: Rendered, project_type: str, gate: list[str]
 ) -> None:
-    # The other renders use the short sample names, so a line that only
-    # outgrows tombi's line-width with a longer answer would slip past them.
-    # GitHub's longest owner and repository names: 39 and 100 characters.
-    project_dir = rendered(
-        f"project_type={project_type}",
-        f"target_name={'o' * 39}",
-        f"repo_name={'r' * 100}",
+    project_dir = rendered(f"project_type={project_type}", *LONGEST_NAMES)
+    run = subprocess.run(
+        gate, cwd=project_dir, capture_output=True, text=True, check=False
     )
+    assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+# Every component that writes Python, with its examples - each one's modules
+# and tests import the package by name.
+EVERY_COMPONENT = (
+    *(
+        f"{category}={json.dumps(list(component_choices(category).values()))}"
+        for category in ("databases", "web_automation", "notebooks", "dataframes")
+    ),
+    "include_examples=true",
+)
+
+
+@pytest.mark.parametrize(
+    # --no-cache: the render is shared and read-only.
+    "gate",
+    [
+        ["ruff", "check", "--no-cache", "."],
+        ["ruff", "format", "--check", "--no-cache", "."],
+    ],
+    ids=" ".join,
+)
+@pytest.mark.parametrize("components", [(), EVERY_COMPONENT], ids=["none", "every"])
+@pytest.mark.parametrize("names", [(), LONGEST_NAMES], ids=["sample", "longest"])
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_rendered_python_passes_ruff_at_any_name_length(
+    rendered: Rendered,
+    project_type: str,
+    names: tuple[str, ...],
+    components: tuple[str, ...],
+    gate: list[str],
+) -> None:
+    # Ruff's import sorter and formatter put a statement on one line when it
+    # fits, so a template line holding the package name is right for one
+    # length and wrong for another. A magic trailing comma keeps it wrapped
+    # at every length - this proves every such line has one. The same goes
+    # for repo_name, which reaches the code as a string.
+    project_dir = rendered(f"project_type={project_type}", *names, *components)
     run = subprocess.run(
         gate, cwd=project_dir, capture_output=True, text=True, check=False
     )
