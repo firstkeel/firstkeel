@@ -16,6 +16,9 @@ from blueprint_kit.validation import parse_answer
 
 PACKAGE_SETS_FILE = Path(__file__).parent / "package_sets.toml"
 
+# The set every project gets, whatever its type and components.
+ESSENTIAL = "essential"
+
 
 class Ecosystem(StrEnum):
     PYTHON = "python"
@@ -107,8 +110,6 @@ class Package:
 @dataclass(frozen=True)
 class PackageSet:
     name: str
-    # None for a building block the questionnaire doesn't offer.
-    label: str | None
     extends: tuple[str, ...]
     # Excludes what it extends - Catalog.packages() folds that in.
     packages: Mapping[Ecosystem, Mapping[str, tuple[Package, ...]]]
@@ -127,24 +128,9 @@ class Requirement:
 
 @dataclass(frozen=True)
 class Catalog:
-    # In file order, which is the questionnaire's order.
     sets: Mapping[str, PackageSet]
     notes: Mapping[Ecosystem, Mapping[str, str]]
     allow_scripts: Mapping[Ecosystem, frozenset[str]]
-
-    def choices(self) -> dict[str, str]:
-        """
-        List the `package_set` choices - the sets with a label.
-
-        Returns:
-            dict[str, str]: Each set's label mapped to its name, as copier's
-                `choices:` expects them.
-        """
-        return {
-            package_set.label: name
-            for name, package_set in self.sets.items()
-            if package_set.label is not None
-        }
 
     def packages(
         self, set_names: Iterable[str]
@@ -163,7 +149,7 @@ class Catalog:
         set_names = list(set_names)
         for set_name in set_names:
             if set_name not in self.sets:
-                raise ValueError(f"unknown package_set {set_name!r}")
+                raise ValueError(f"unknown package set {set_name!r}")
         merged: dict[Ecosystem, dict[str, dict[str, Package]]] = {
             ecosystem: {group: {} for group in GROUPS[ecosystem]}
             for ecosystem in Ecosystem
@@ -244,9 +230,6 @@ def _ecosystem(key: str, where: str) -> Ecosystem:
 def _parse_set(name: str, raw: dict[str, Any]) -> PackageSet:
     where = f"sets.{name}"
     raw = dict(raw)
-    label = raw.pop("label", None)
-    if label is not None and (not isinstance(label, str) or not label):
-        raise CatalogError(f"{where}.label must be a non-empty string")
     extends = tuple(_strings(raw.pop("extends", []), f"{where}.extends"))
     packages: dict[Ecosystem, dict[str, tuple[Package, ...]]] = {}
     for key, groups in raw.items():
@@ -267,7 +250,7 @@ def _parse_set(name: str, raw: dict[str, Any]) -> PackageSet:
                     f"{where}.{key}.{group}: npm packages have no extras"
                 )
             packages[ecosystem][group] = tuple(parsed)
-    return PackageSet(name, label, extends, packages)
+    return PackageSet(name, extends, packages)
 
 
 def _check_extends(sets: Mapping[str, PackageSet]) -> None:
@@ -335,8 +318,6 @@ def load_catalog(path: Path = PACKAGE_SETS_FILE) -> Catalog:
         name: _parse_set(name, _table(body, f"sets.{name}"))
         for name, body in _table(raw.get("sets", {}), "sets").items()
     }
-    if not any(package_set.label is not None for package_set in sets.values()):
-        raise CatalogError(f"{path.name} offers no set to choose (none has a label)")
     _check_extends(sets)
     notes: dict[Ecosystem, dict[str, str]] = {ecosystem: {} for ecosystem in Ecosystem}
     for key, table in _table(raw.get("notes", {}), "notes").items():
@@ -355,16 +336,6 @@ def load_catalog(path: Path = PACKAGE_SETS_FILE) -> Catalog:
 def catalog() -> Catalog:
     """Read package_sets.toml - once per process."""
     return load_catalog()
-
-
-def package_set_choices() -> dict[str, str]:
-    """
-    List the `package_set` choices, for copier.yml's `choices:`.
-
-    Returns:
-        dict[str, str]: Each set's label mapped to its name.
-    """
-    return catalog().choices()
 
 
 def _pinned(
@@ -390,8 +361,8 @@ def dependencies(
     """
     Resolve the answers into what the manifests list.
 
-    `package_sets` are merged: the `package_set` answer plus whatever the
-    project type adds (blueprint_kit/project_types/catalog.py builds the
+    `package_sets` are merged: `essential` plus whatever the project type
+    and components add (blueprint_kit/project_types/catalog.py builds the
     tuple - a tuple, not a list, so the cache can key on it).
 
     Cached, so the templates can call it once per group while the versions

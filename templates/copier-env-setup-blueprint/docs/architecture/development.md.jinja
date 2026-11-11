@@ -34,6 +34,19 @@ locally then fails in CI, or the other way round.
 
 **Revisit when:** Not expected to change.
 
+## A `__main__` guard only calls `main()`
+
+**Decision:** A module runnable with `python -m` puts its work in a `main()` with a
+test, and its `if __name__ == "__main__":` block holds nothing but the call to `main()`.
+`exclude_also` in `pyproject.toml` drops that block from coverage, rather than a
+`# pragma: no cover` on every guard.
+
+**Why:** Coverage can't see the block: the tests import the module, so `__name__` is
+never `"__main__"`. Anything else put in it is code the 100% gate never checks, so a
+two-line `main()` is not ceremony.
+
+**Revisit when:** Not expected to change.
+
 ## `scratchpad/` is exempt from every check
 
 **Decision:** No linter, formatter, type checker or test applies to `scratchpad/`, and

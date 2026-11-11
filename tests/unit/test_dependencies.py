@@ -55,13 +55,6 @@ def test_shipped_catalog_is_consistent() -> None:
         assert set(notes) <= names[ecosystem], ecosystem
 
 
-def test_copier_choices_come_from_the_catalog() -> None:
-    assert catalog.package_set_choices() == {
-        "Essential - the toolchain the project needs": "essential",
-        "All - essential plus optional extras": "all",
-    }
-
-
 @pytest.mark.parametrize(
     ("spec", "expected"),
     [
@@ -90,23 +83,19 @@ def test_sets_extend_and_merge(tmp_path: Path) -> None:
         tmp_path,
         """
         [sets.base]
-        label = "Base"
         python.runtime = ["pydantic"]
         python.dev = ["pytest"]
 
         [sets.web]
-        label = "Web"
         extends = ["base"]
         python.runtime = ["pydantic[email]", "fastapi"]
 
         [sets.data]
-        label = "Data"
         extends = ["base"]
         python.runtime = ["pydantic[dotenv]"]
         npm.dev = ["prettier"]
 
         [sets.full]
-        label = "Full"
         extends = ["web", "data"]
 
         [notes.python]
@@ -114,12 +103,6 @@ def test_sets_extend_and_merge(tmp_path: Path) -> None:
         """,
     )
     loaded = catalog.load_catalog(path)
-    assert loaded.choices() == {
-        "Base": "base",
-        "Web": "web",
-        "Data": "data",
-        "Full": "full",
-    }
     full = loaded.packages(["full"])
     assert full[Ecosystem.PYTHON] == {
         "runtime": [Package("fastapi"), Package("pydantic", ("dotenv", "email"))],
@@ -135,30 +118,8 @@ def test_sets_extend_and_merge(tmp_path: Path) -> None:
         Ecosystem.NPM: {"prettier"},
     }
     assert loaded.notes[Ecosystem.PYTHON] == {"fastapi": "web framework"}
-    with pytest.raises(ValueError, match="unknown package_set 'nope'"):
+    with pytest.raises(ValueError, match="unknown package set 'nope'"):
         loaded.packages(["base", "nope"])
-
-
-def test_building_blocks_are_merged_but_not_offered(tmp_path: Path) -> None:
-    # A set without a label: the questionnaire skips it, but it merges with
-    # the chosen set like any other - its extras included.
-    path = write_sets(
-        tmp_path,
-        """
-        [sets.essential]
-        label = "Essential"
-        python.runtime = ["pydantic"]
-
-        [sets.web]
-        python.runtime = ["pydantic[email]", "fastapi"]
-        python.dev = ["httpx"]
-        """,
-    )
-    loaded = catalog.load_catalog(path)
-    assert loaded.choices() == {"Essential": "essential"}
-    merged = loaded.packages(["web", "essential"])[Ecosystem.PYTHON]
-    assert merged["runtime"] == [Package("fastapi"), Package("pydantic", ("email",))]
-    assert merged["dev"] == [Package("httpx")]
 
 
 def test_a_runtime_package_is_not_repeated_in_dev(tmp_path: Path) -> None:
@@ -166,7 +127,6 @@ def test_a_runtime_package_is_not_repeated_in_dev(tmp_path: Path) -> None:
         tmp_path,
         """
         [sets.base]
-        label = "Base"
         python.dev = ["one[dev]", "two"]
 
         [sets.runtime]
@@ -180,47 +140,40 @@ def test_a_runtime_package_is_not_repeated_in_dev(tmp_path: Path) -> None:
     assert python["dev"] == [Package("two")]
 
 
-def test_shipped_building_blocks_are_not_offered() -> None:
-    sets = catalog.catalog().sets
-    assert {"packaging", "fastapi"} <= set(sets)
-    assert not {"packaging", "fastapi"} & set(catalog.package_set_choices().values())
+def test_shipped_catalog_has_the_essential_set() -> None:
+    assert catalog.ESSENTIAL in catalog.catalog().sets
 
 
 @pytest.mark.parametrize(
     ("body", "error"),
     [
         ("[other]\n", "unknown top-level keys"),
-        ("", "offers no set to choose"),
-        ('[sets.a]\npython.dev = ["x"]\n', "offers no set to choose"),
         ("sets = 1\n", "sets must be a table"),
-        ('[sets.a]\nlabel = ""\n', "sets.a.label must be a non-empty string"),
-        ("[sets.a]\nlabel = 1\n", "sets.a.label must be a non-empty string"),
-        ('[sets.a]\nlabel = "A"\nextends = "b"\n', "sets.a.extends must be a list"),
-        ('[sets.a]\nlabel = "A"\nrust.dev = ["x"]\n', "unknown ecosystem 'rust'"),
-        ('[sets.a]\nlabel = "A"\npython = ["x"]\n', "sets.a.python must be a table"),
-        ('[sets.a]\nlabel = "A"\npython.docs = ["x"]\n', "unknown group 'docs'"),
-        ('[sets.a]\nlabel = "A"\npython.dev = [1]\n', "must be a list of strings"),
-        ('[sets.a]\nlabel = "A"\nnpm.dev = ["x[y]"]\n', "npm packages have no extras"),
-        ('[sets.a]\nlabel = "A"\nextends = ["b"]\n', "extends unknown set 'b'"),
+        # Nothing offers a set as a choice, so a set has no label.
+        ('[sets.a]\nlabel = "A"\n', "unknown ecosystem 'label'"),
+        ('[sets.a]\nextends = "b"\n', "sets.a.extends must be a list"),
+        ('[sets.a]\nrust.dev = ["x"]\n', "unknown ecosystem 'rust'"),
+        ('[sets.a]\npython = ["x"]\n', "sets.a.python must be a table"),
+        ('[sets.a]\npython.docs = ["x"]\n', "unknown group 'docs'"),
+        ("[sets.a]\npython.dev = [1]\n", "must be a list of strings"),
+        ('[sets.a]\nnpm.dev = ["x[y]"]\n', "npm packages have no extras"),
+        ('[sets.a]\nextends = ["b"]\n', "extends unknown set 'b'"),
         (
-            (
-                '[sets.a]\nlabel = "A"\nextends = ["b"]\n'
-                '[sets.b]\nlabel = "B"\nextends = ["a"]\n'
-            ),
+            ('[sets.a]\nextends = ["b"]\n[sets.b]\nextends = ["a"]\n'),
             "cycle: a -> b -> a",
         ),
         (
-            '[sets.a]\nlabel = "A"\n[notes.python]\nx = 1\n',
+            "[sets.a]\n[notes.python]\nx = 1\n",
             "notes.python.x must be a string",
         ),
-        ('[sets.a]\nlabel = "A"\n[notes.go]\nx = "y"\n', "unknown ecosystem 'go'"),
-        ('[sets.a]\nlabel = "A"\n[allow_scripts]\nnpm = "x"\n', "must be a list"),
+        ('[sets.a]\n[notes.go]\nx = "y"\n', "unknown ecosystem 'go'"),
+        ('[sets.a]\n[allow_scripts]\nnpm = "x"\n', "must be a list"),
         (
-            '[sets.a]\nlabel = "A"\npython.dev = ["x"]\n[allow_scripts]\npython = ["x"]\n',
+            '[sets.a]\npython.dev = ["x"]\n[allow_scripts]\npython = ["x"]\n',
             "python has no install scripts to allow",
         ),
         (
-            '[sets.a]\nlabel = "A"\nnpm.dev = ["x"]\n[allow_scripts]\nnpm = ["x", "y"]\n',
+            '[sets.a]\nnpm.dev = ["x"]\n[allow_scripts]\nnpm = ["x", "y"]\n',
             "allow_scripts.npm names packages no set uses: y",
         ),
     ],
@@ -261,16 +214,6 @@ def test_fixed_pins_the_pinned_versions() -> None:
     assert deps["npm"]["dev"][0] == Requirement("prettier", npm["prettier"])
 
 
-def test_all_adds_the_extras_to_essential() -> None:
-    essential = catalog.dependencies(("essential",), "minimum")
-    every = catalog.dependencies(("all",), "minimum")
-    assert "pyjokes" not in names(essential["python"]["dev"])
-    assert sorted([*names(essential["python"]["dev"]), "pyjokes"]) == names(
-        every["python"]["dev"]
-    )
-    assert names(every["npm"]["dev"]) == ["is-odd", *names(essential["npm"]["dev"])]
-
-
 def use_pins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, body: str) -> None:
     path = tmp_path / "pins.toml"
     path.write_text(textwrap.dedent(body))
@@ -282,9 +225,9 @@ def test_missing_pin_names_the_fix(
 ) -> None:
     use_pins(monkeypatch, tmp_path, "[pypi]\n[npm]\n")
     with pytest.raises(
-        CatalogError, match=r"npm is-odd.*run scripts/update_cached_versions"
+        CatalogError, match=r"npm prettier.*run scripts/update_cached_versions"
     ):
-        catalog.dependencies(("all",), "minimum")
+        catalog.dependencies(("essential",), "minimum")
 
 
 def test_pin_without_a_version_names_the_fix(
@@ -335,16 +278,15 @@ def test_allow_scripts_marks_only_the_named_packages(tmp_path: Path) -> None:
         tmp_path,
         """
         [sets.essential]
-        label = "Essential"
-        npm.dev = ["prettier", "is-odd"]
+        npm.dev = ["prettier", "esbuild"]
 
         [allow_scripts]
-        npm = ["is-odd"]
+        npm = ["esbuild"]
         """,
     )
     assert catalog.load_catalog(path).allow_scripts == {
         Ecosystem.PYTHON: frozenset(),
-        Ecosystem.NPM: frozenset({"is-odd"}),
+        Ecosystem.NPM: frozenset({"esbuild"}),
     }
 
 
@@ -365,7 +307,7 @@ def test_several_sets_are_resolved_together() -> None:
 
 
 def test_unknown_answers_are_rejected() -> None:
-    with pytest.raises(ValueError, match="unknown package_set 'some'"):
+    with pytest.raises(ValueError, match="unknown package set 'some'"):
         catalog.dependencies(("some",), "minimum")
     with pytest.raises(ValueError, match="unknown version_constraint 'exact'"):
-        catalog.dependencies(("all",), "exact")
+        catalog.dependencies(("essential",), "exact")

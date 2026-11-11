@@ -11,6 +11,19 @@ Those tests also prove more that way: the code runs, rather than only type-check
 
 **Revisit when:** Not expected to change.
 
+## A `__main__` guard only calls `main()`
+
+**Decision:** A module runnable with `python -m`, in `blueprint_kit` or a generated
+project, puts its work in a `main()` with a test, and its `if __name__ == "__main__":`
+block holds nothing but the call to `main()`. Both pyproject.toml files drop that block
+from coverage with `exclude_also`, rather than a `# pragma: no cover` on every guard.
+Generated projects carry the same record in their `docs/architecture/development.md`.
+
+**Why:** Anything else in the block is untested code the 100% gate never sees. A review
+of a rendered project flagged the repeated pragmas, hence `exclude_also`.
+
+**Revisit when:** Not expected to change.
+
 ## Read the result, not the exit code of a wrapper
 
 **Decision:** When capturing a run, take the exit code straight after the command.

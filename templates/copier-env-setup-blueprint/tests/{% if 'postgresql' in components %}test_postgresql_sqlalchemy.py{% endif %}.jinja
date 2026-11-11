@@ -8,9 +8,14 @@ the PG* environment variables these connect with.
 import os
 import re
 
+import pytest
 from sqlalchemy import text
 
-from {{ package_name }}.postgresql_sqlalchemy import database_version, make_engine
+from {{ package_name }}.postgresql_sqlalchemy import (
+    database_version,
+    main,
+    make_engine,
+)
 
 
 def test_make_engine_reaches_the_configured_database() -> None:
@@ -24,3 +29,9 @@ def test_make_engine_reaches_the_configured_database() -> None:
 
 def test_database_version_reports_the_server() -> None:
     assert re.match(r"\d+\.\d+", database_version())
+
+
+def test_main_logs_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Database version: {database_version()}" in capsys.readouterr().err

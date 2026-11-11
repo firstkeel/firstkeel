@@ -12,7 +12,7 @@ from collections.abc import Iterator
 import pytest
 from neo4j import Driver
 
-from {{ package_name }}.neo4j_db import connect, database_version
+from {{ package_name }}.neo4j_db import connect, database_version, main
 
 
 @pytest.fixture
@@ -55,3 +55,9 @@ def test_traversal_finds_friends_of_friends(driver: Driver, run_id: str) -> None
 
 def test_database_version_reports_the_server() -> None:
     assert re.match(r"\d+\.\d+", database_version())
+
+
+def test_main_logs_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Database version: {database_version()}" in capsys.readouterr().err

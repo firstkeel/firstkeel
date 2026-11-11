@@ -67,7 +67,7 @@ loop over data the package prepared, look up a literal, join answers, and call a
 package function. Anything more - nested decisions, `elif`, sorting, filtering,
 state across a loop, arithmetic, parsing, anything worth a unit test - goes in a
 `blueprint_kit` function, registered in `copier_extension.py`, with a unit test.
-`tests/template/test_jinja_logic.py` enforces it, if you dissagree with the baseline,
+`tests/template/test_jinja_logic.py` enforces it, if you disagree with the baseline,
 propose the change to your human.
 See [docs/architecture/layout.md](docs/architecture/layout.md).
 

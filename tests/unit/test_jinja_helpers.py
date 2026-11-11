@@ -11,7 +11,6 @@ from blueprint_kit import copier_extension, dates, slug, validation
 from blueprint_kit.components import catalog as components
 from blueprint_kit.components import partials
 from blueprint_kit.copier_questionnaire_defaults import unset_if_none
-from blueprint_kit.dependencies import catalog
 from blueprint_kit.github.token import url_generation
 from blueprint_kit.project_types import catalog as project_types
 from blueprint_kit.python import catalog as python_versions
@@ -39,7 +38,6 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.globals["email_or_none"] is validation.email_or_none
     assert env.globals["EMAIL_HELP"] == validation.EMAIL_HELP
     assert env.globals["dependencies"] is project_types.project_dependencies
-    assert env.globals["package_set_choices"] is catalog.package_set_choices
     assert env.globals["component_choices"] is components.component_choices
     assert env.globals["resolve_components"] is components.resolve_components
     assert env.globals["component_stack"] is components.component_stack

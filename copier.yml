@@ -226,12 +226,6 @@ full_chromium:
   default: false
   when: "{{ 'full_chromium' in component_stack(components).questions }}"
 
-package_set:
-  type: str
-  help: Which predefined set of packages should the project depend on?
-  choices: "{{ package_set_choices() | items | list | tojson }}"
-  default: essential
-
 version_constraint:
   type: str
   help: How should pyproject.toml and package.json state each version?

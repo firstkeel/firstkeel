@@ -168,7 +168,6 @@ def project_type_spec(name: str) -> ProjectType:
 
 def project_dependencies(
     project_type: str,
-    package_set: str,
     version_constraint: str,
     chosen_components: Iterable[str] = (),
 ) -> dict[str, dict[str, tuple[Requirement, ...]]]:
@@ -177,13 +176,13 @@ def project_dependencies(
 
     Returns:
         dict[str, dict[str, tuple[Requirement, ...]]]: Requirements by
-            ecosystem, then group: the `package_set` answer's packages plus
-            the project type's own and every chosen component's.
+            ecosystem, then group: the essential set's packages plus the
+            project type's own and every chosen component's.
     """
     return dependency_catalog.dependencies(
         (
+            dependency_catalog.ESSENTIAL,
             *project_type_spec(project_type).package_sets,
-            package_set,
             *component_stack(chosen_components).package_sets,
         ),
         version_constraint,

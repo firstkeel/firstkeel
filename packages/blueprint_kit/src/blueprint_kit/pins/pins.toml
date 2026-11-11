@@ -170,7 +170,6 @@ polars = { version = "2.1.0" }
 psycopg = { version = "3.3.8" }
 pyarrow = { version = "26.0.1" }
 pydantic = { version = "2.14.3" }
-pyjokes = { version = "0.8.3" }
 pymongo = { version = "4.19.0" }
 pytest = { version = "9.2.0" }
 pytest-cov = { version = "7.1.0" }
@@ -179,7 +178,7 @@ pyyaml = { version = "6.0.3" }
 qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
 ruff = { version = "0.17.4" }
-rumdl = { version = "0.3.2" }
+rumdl = { version = "0.3.3" }
 sqlalchemy = { version = "2.1.8" }
 tombi = { version = "1.11.2" }
 types-pyyaml = { version = "6.0.12.20261103" }
@@ -190,8 +189,7 @@ zizmor = { version = "1.32.0" }
 
 [npm]
 "@anthropic-ai/claude-code" = { version = "2.1.322" }
-"@openai/codex" = { version = "0.167.0" }
+"@openai/codex" = { version = "0.167.1" }
 "@opencode/cli" = { version = "2.2.7" }
 "@playwright/cli" = { version = "0.1.24" }
-is-odd = { version = "3.0.1" }
 prettier = { version = "3.9.10" }

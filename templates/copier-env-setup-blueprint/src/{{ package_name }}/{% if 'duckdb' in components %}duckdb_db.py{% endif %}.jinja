@@ -42,6 +42,11 @@ def database_version() -> str:
         return str(connection.execute("SELECT version()").fetchall()[0][0])
 
 
-if __name__ == "__main__":
+def main() -> None:
+    """Log the database version - proof the connection works."""
     configure_logging()
     logger.info("Database version: %s", database_version())
+
+
+if __name__ == "__main__":
+    main()

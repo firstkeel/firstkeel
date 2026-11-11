@@ -14,7 +14,7 @@ import pytest
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
-from {{ package_name }}.qdrant_db import connect, database_version
+from {{ package_name }}.qdrant_db import connect, database_version, main
 
 
 @pytest.fixture
@@ -48,3 +48,9 @@ def test_search_finds_the_nearest_vector(client: QdrantClient, collection: str) 
 
 def test_database_version_reports_the_server() -> None:
     assert re.match(r"\d+\.\d+", database_version())
+
+
+def test_main_logs_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Database version: {database_version()}" in capsys.readouterr().err

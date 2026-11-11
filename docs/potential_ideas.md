@@ -1,18 +1,6 @@
 # Potential Ideas
 
-## Thoughts
-
-- [Tasks](https://copier.readthedocs.io/en/stable/configuring/#tasks) for running commands after the copy operation is complete.
-  - For example to:
-    - check if it's already a git repository
-      - if not, run `git init`
-    - run a script to run terraform init
-- [Jinja Extensions](https://copier.readthedocs.io/en/stable/configuring/#jinja_extensions) for adding custom filters and tests.
-  - For example to:
-    - add a filter to slugify a string
-    - add a test to check if a string is a valid email address
-
-## Potential Projects?
+## Future Projects?
 
 - Generic Copier Template
   - Template to create a "Generic Copier Template" dev environment

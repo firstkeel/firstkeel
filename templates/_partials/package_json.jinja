@@ -9,7 +9,7 @@
     "node": "{{ docker_image_major("node") }}.x"
   },
   "devDependencies": {
-{%- set requirements = dependencies(project_type, package_set, version_constraint, components).npm[group] %}
+{%- set requirements = dependencies(project_type, version_constraint, components).npm[group] %}
 {%- for requirement in requirements %}
     "{{ requirement.name }}": "{{ requirement.version }}"{{ "," if not loop.last }}
 {%- endfor %}

@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from {{ package_name }}.duckdb_db import connect, database_version
+from {{ package_name }}.duckdb_db import connect, database_version, main
 
 
 @pytest.fixture(autouse=True)
@@ -47,3 +47,9 @@ def test_aggregates_over_many_rows() -> None:
 
 def test_database_version_is_the_installed_package() -> None:
     assert database_version() == f"v{duckdb.__version__}"
+
+
+def test_main_logs_the_version(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Database version: v{duckdb.__version__}" in capsys.readouterr().err

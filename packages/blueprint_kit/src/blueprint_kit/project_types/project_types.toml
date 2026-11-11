@@ -6,7 +6,7 @@
 #   features      - Feature in catalog.py. `distributable`: [build-system],
 #                   git-tag versions, py.typed, publish.yml, CI's build job.
 #   components    - app components; at most one may own the production image.
-#   package_sets  - merged into the `package_set` answer (optional).
+#   package_sets  - merged into the essential set (optional).
 
 [types.python-project]
 label = "Python project - an application or scripts, run from its repository"

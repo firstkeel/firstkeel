@@ -59,20 +59,29 @@ def test_unknown_type_is_rejected() -> None:
 
 
 def test_project_dependencies_add_the_types_sets() -> None:
-    package = catalog.project_dependencies("python-package", "essential", "minimum")
-    project = catalog.project_dependencies("python-project", "essential", "minimum")
+    package = catalog.project_dependencies("python-package", "minimum")
+    project = catalog.project_dependencies("python-project", "minimum")
     build = [requirement.name for requirement in package["python"]["build"]]
     assert build == ["hatch-vcs", "hatchling"]
     assert not project["python"]["build"]
-    # The package_set answer still applies on top of the type's own sets.
+    # The essential set still applies on top of the type's own sets.
     assert project["python"]["lint"] == package["python"]["lint"]
 
 
-def test_project_dependencies_add_the_components_sets() -> None:
-    plain = catalog.project_dependencies("fastapi-service", "essential", "minimum")
-    service = catalog.project_dependencies(
-        "fastapi-service", "essential", "minimum", ["web-api"]
+def test_every_project_gets_the_essential_set() -> None:
+    essential = dependency_catalog.dependencies(
+        (dependency_catalog.ESSENTIAL,), "minimum"
     )
+    for project_type in catalog.project_types():
+        deps = catalog.project_dependencies(project_type, "minimum")
+        for ecosystem, groups in essential.items():
+            for group, requirements in groups.items():
+                assert set(requirements) <= set(deps[ecosystem][group]), project_type
+
+
+def test_project_dependencies_add_the_components_sets() -> None:
+    plain = catalog.project_dependencies("fastapi-service", "minimum")
+    service = catalog.project_dependencies("fastapi-service", "minimum", ["web-api"])
     assert "fastapi" in [r.name for r in service["python"]["runtime"]]
     assert "fastapi" not in [r.name for r in plain["python"]["runtime"]]
 

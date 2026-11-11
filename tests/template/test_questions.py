@@ -9,7 +9,6 @@ from jinja2 import Environment
 
 from blueprint_kit.components.catalog import component_choices
 from blueprint_kit.copier_extension import CopierExtension
-from blueprint_kit.dependencies.catalog import package_set_choices
 from blueprint_kit.project_types.catalog import project_type_choices
 from blueprint_kit.python.catalog import python_version_choices
 from tests.paths import COPIER_YML
@@ -21,7 +20,6 @@ from tests.rendering import render
     [
         ("project_type", project_type_choices),
         ("python_version", python_version_choices),
-        ("package_set", package_set_choices),
         ("harnesses", lambda: component_choices("harnesses")),
         ("databases", lambda: component_choices("databases")),
         ("web_automation", lambda: component_choices("web_automation")),
@@ -41,8 +39,7 @@ def test_computed_choices_keep_the_catalog_order(
 
 
 # Answers copier's own validation refuses, and what its error then says. The
-# computed choices (package_sets.toml and the other catalogs) are enforced
-# like the hand-written ones.
+# computed choices (from the catalogs) are enforced like the hand-written ones.
 INVALID_ANSWERS = [
     ("project_type=nope", "project_type"),
     ('harnesses=["nope"]', "harnesses"),
@@ -50,7 +47,6 @@ INVALID_ANSWERS = [
     ('web_automation=["nope"]', "web_automation"),
     ('notebooks=["nope"]', "notebooks"),
     ('dataframes=["nope"]', "dataframes"),
-    ("package_set=nope", "package_set"),
     ("python_version=nope", "python_version"),
     ("license_type=gpl", "license_type"),
     ("repository_visibility=internal", "repository_visibility"),
