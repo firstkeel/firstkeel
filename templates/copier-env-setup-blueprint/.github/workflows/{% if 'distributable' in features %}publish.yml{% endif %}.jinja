@@ -1,4 +1,4 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action, setup_uv with context -%}
 # Publishes a GitHub Release to PyPI via Trusted Publishing. An OIDC token is
 # minted only for a run
 {%- if use_paid_github_features %}
@@ -79,9 +79,7 @@ jobs:
           fetch-depth: 0
       # No cache: a cache poisoned by a lower-privileged run must not reach a
       # job with id-token: write.
-      - uses: {{ action("setup-uv") }}
-        with:
-          enable-cache: false
+      {{ setup_uv(cache=false) | indent(6) }}
       - name: Build sdist and wheel
         run: uv build
       # Not `uv publish`: it can't produce PEP 740 attestations. No `password`,
