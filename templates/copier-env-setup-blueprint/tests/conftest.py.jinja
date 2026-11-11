@@ -1,4 +1,4 @@
-"""Fixtures shared by the whole suite"""
+"""Fixtures shared by the whole suite."""
 
 import logging
 from collections.abc import Iterator
@@ -10,7 +10,12 @@ from {{ package_name }}.logging_config import HANDLER_NAME
 
 @pytest.fixture(autouse=True)
 def clear_logging_env(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Start every test from the default log settings, not the developer's."""
+    """
+    Start every test from the default log settings, not the developer's.
+
+    docker-compose exports LOG_LEVEL and LOG_FORMAT from .devcontainer/.env.
+    Tests that need a value set it with `monkeypatch.setenv`.
+    """
     monkeypatch.delenv("LOG_LEVEL", raising=False)
     monkeypatch.delenv("LOG_FORMAT", raising=False)
 
@@ -19,7 +24,10 @@ def clear_logging_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def reset_logging() -> Iterator[None]:
     """
     Undo what a test's `configure_logging()` call left on the root logger.
-    Only this package's handler is removed - pytest's own keep working.
+
+    Its handler holds the `sys.stderr` capsys swapped in for that one test, and
+    its root level would decide what later tests log. Only this package's
+    handler is removed - pytest's own (caplog, `--log-file`) keep working.
     """
     root = logging.getLogger()
     level = root.level
