@@ -9,6 +9,7 @@ The rules that keep that safe:
 
 - Nothing outside `scratchpad/` imports from it. It is not in the package,
   the wheel or the production image, so such an import breaks at runtime.
+  Ruff refuses one (`TID251`).
 - Code here can import the project's own package and its dependencies - in
   the devcontainer, run it with `uv run python scratchpad/<file>.py`.
 - Once an experiment is worth keeping, move it into `src/` and `tests/`,

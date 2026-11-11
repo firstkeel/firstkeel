@@ -286,3 +286,24 @@ def test_scratchpad_is_exempt_from_the_linters(tmp_path: Path, gate: list[str]) 
         gate, cwd=tmp_path, capture_output=True, text=True, check=False
     )
     assert run.returncode != 0, f"{' '.join(gate)} passed files outside scratchpad/"
+
+
+def test_nothing_may_import_from_scratchpad(tmp_path: Path) -> None:
+    result = render(tmp_path)
+    assert result.returncode == 0, result.stderr
+    (tmp_path / "tests/test_uses_an_experiment.py").write_text(
+        "from scratchpad.experiment import thing\n\n\n"
+        "def test_thing() -> None:\n    assert thing\n"
+    )
+    run = subprocess.run(
+        ["ruff", "check", "--no-cache", "--output-format", "concise", "."],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1, run.stdout
+    assert (
+        "tests/test_uses_an_experiment.py:1:1: TID251 `scratchpad` is banned:"
+        " scratchpad/ isn't shipped - move the code into src/ first."
+    ) in run.stdout

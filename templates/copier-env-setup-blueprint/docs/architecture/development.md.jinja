@@ -50,10 +50,14 @@ two-line `main()` is not ceremony.
 ## `scratchpad/` is exempt from every check
 
 **Decision:** No linter, formatter, type checker or test applies to `scratchpad/`, and
-nothing outside it may import from it.
+nothing outside it may import from it. Ruff's `TID251` (`banned-api` in
+`pyproject.toml`) refuses `import scratchpad` and `from scratchpad... import` everywhere
+else.
 
 **Why:** Experiments should be quick to try. The import rule keeps that safe: the folder
-is not part of anything the project ships, so an import from it breaks at runtime.
+is not part of anything the project ships, so an import from it breaks at runtime. A
+rule only written down gets broken, so ruff enforces it. It can't see an import by
+another route, such as `importlib` or a `sys.path` entry for `scratchpad/`.
 
 **Revisit when:** Not expected to change.
 
@@ -80,5 +84,9 @@ every start, so it spawns no process except to create the log's folder once.
 `sh -c` (dash) reads neither file, and a program started without a shell gets
 `ENOENT` rather than bash's error, so those misses go unlogged. The coding agents'
 command tools all run bash.
+
+`tests/test_missing_commands.py` runs the hook in a real bash, but loads the script and
+calls its `main()` in-process: coverage can't see a subprocess, and `source_dirs`
+adds `scripts/` to the 100% gate.
 
 **Revisit when:** An agent's command tool stops running bash.

@@ -49,6 +49,9 @@ lint = [
 [tool.coverage.run]
 # Only the unit tests count: the copier runs are subprocesses.
 source = ["blueprint_kit"]
+# The template's scripts/missing_commands, which its own tests call in-process -
+# scripts/missing_commands here is a byte-identical copy.
+source_dirs = ["templates/copier-env-setup-blueprint/scripts"]
 branch = true
 
 [tool.coverage.report]
@@ -88,7 +91,12 @@ markers = [
   "online: needs outbound internet access",
 ]
 strict = true
-testpaths = ["tests"]
+# The one template test that needs no render: it tests files the template ships
+# as they are, and this repository runs them too.
+testpaths = [
+  "templates/copier-env-setup-blueprint/tests/test_missing_commands.py",
+  "tests",
+]
 
 [tool.ruff]
 extend-exclude = [".claude/"]

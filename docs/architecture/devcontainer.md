@@ -203,4 +203,8 @@ every start, so it spawns no process except to create the log's folder once.
 `ENOENT` rather than bash's error, so those misses go unlogged. The coding agents'
 command tools all run bash.
 
+The template's `tests/test_missing_commands.py` tests the hook and the script; this
+repository's copies are byte-identical, and its own suite runs that file too - see
+[testing.md](testing.md).
+
 **Revisit when:** An agent's command tool stops running bash.
