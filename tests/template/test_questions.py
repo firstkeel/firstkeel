@@ -11,6 +11,11 @@ from blueprint_kit.components.catalog import component_choices
 from blueprint_kit.copier_extension import CopierExtension
 from blueprint_kit.project_types.catalog import project_type_choices
 from blueprint_kit.python.catalog import python_version_choices
+from blueprint_kit.validation import (
+    PACKAGE_NAME_MAX_LENGTH,
+    PROJECT_DESCRIPTION_MAX_LENGTH,
+    PROJECT_NAME_MAX_LENGTH,
+)
 from tests.paths import COPIER_YML
 from tests.rendering import render
 
@@ -58,6 +63,18 @@ INVALID_ANSWERS = [
         (f"package_name={name}", "valid ASCII Python identifier")
         for name in ["class", "bad-name", "9package", "foo/bar"]
     ),
+    (
+        f"package_name={'p' * (PACKAGE_NAME_MAX_LENGTH + 1)}",
+        f"at most {PACKAGE_NAME_MAX_LENGTH} characters",
+    ),
+    (
+        f"project_name={'n' * (PROJECT_NAME_MAX_LENGTH + 1)}",
+        f"project_name must be at most {PROJECT_NAME_MAX_LENGTH} characters",
+    ),
+    (
+        f"project_description={'d' * (PROJECT_DESCRIPTION_MAX_LENGTH + 1)}",
+        f"at most {PROJECT_DESCRIPTION_MAX_LENGTH} characters - GitHub's limit",
+    ),
 ]
 
 
@@ -68,3 +85,16 @@ def test_invalid_answers_are_rejected(tmp_path: Path, answer: str, error: str) -
     result = render(tmp_path, answer)
     assert result.returncode != 0
     assert error in result.stderr
+
+
+@pytest.mark.parametrize(
+    "repo_name", ["r" * (PACKAGE_NAME_MAX_LENGTH + 1), "class"], ids=["long", "keyword"]
+)
+def test_unusable_repo_name_asks_for_package_name(
+    tmp_path: Path, repo_name: str
+) -> None:
+    # package_name defaults to repo_name; one it would reject must leave the
+    # question unanswered, not suggest a default that aborts the run.
+    result = render(tmp_path, f"repo_name={repo_name}")
+    assert result.returncode != 0
+    assert 'Question "package_name" is required' in result.stderr

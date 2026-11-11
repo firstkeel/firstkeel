@@ -14,7 +14,10 @@ import logging
 
 from redis import Redis
 
-from {{ package_name }}.environment import required_env, required_env_int
+from {{ package_name }}.environment import (
+    required_env,
+    required_env_int,
+)
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)

@@ -11,12 +11,14 @@ URL it prints - keep that URL to yourself.
 {%- macro readme_section() -%}
 ## Notebooks
 
+{% filter reflow_text %}
 `notebooks/` holds [marimo](https://docs.marimo.io) notebooks - plain Python
 files, so git diffs them and ruff lints them, with no outputs stored in them.
 They are reactive: change a cell and every cell that reads its variables runs
 again, so what you see always matches the code. A notebook imports the
 `{{ package_name }}` package like any other code; keep what is worth keeping in
 the package, where the tests and mypy check it.
+{% endfilter %}
 
 Run `uv run marimo edit notebooks` and open the URL it prints - VS Code forwards
 port 2718 - or open a notebook in VS Code with the marimo extension.

@@ -9,7 +9,11 @@ import re
 
 import pytest
 
-from {{ package_name }}.mongodb_db import connect, database_version, main
+from {{ package_name }}.mongodb_db import (
+    connect,
+    database_version,
+    main,
+)
 
 
 def test_connect_reaches_the_server() -> None:

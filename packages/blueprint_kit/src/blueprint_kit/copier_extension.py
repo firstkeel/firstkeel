@@ -9,6 +9,7 @@ from blueprint_kit import (
 from blueprint_kit import (
     dates,
     slug,
+    text,
     validation,
 )
 from blueprint_kit.components.catalog import (
@@ -46,6 +47,8 @@ class CopierExtension(Extension):
         super().__init__(environment)
         environment.filters["slugify"] = slug.slugify
         environment.filters["acronym"] = slug.acronym
+        environment.filters["reflow_text"] = text.reflow_text
+        environment.globals["LINE_LENGTH"] = text.LINE_LENGTH
         # For answers rendered into shell scripts: is_email lets quotes and `$`
         # through, so an answer must never reach the shell unquoted.
         environment.filters["shell_quote"] = shlex.quote
@@ -56,6 +59,22 @@ class CopierExtension(Extension):
         environment.globals["unset_if_none"] = cqd.unset_if_none
         environment.globals["is_slug"] = validation.is_slug
         environment.globals["is_package_name"] = validation.is_package_name
+        environment.globals["package_name_or_none"] = validation.package_name_or_none
+        environment.globals["PACKAGE_NAME_HELP"] = validation.PACKAGE_NAME_HELP
+        environment.globals["PACKAGE_NAME_MAX_LENGTH"] = (
+            validation.PACKAGE_NAME_MAX_LENGTH
+        )
+        environment.globals["is_short_text"] = validation.is_short_text
+        environment.globals["text_help"] = validation.text_help
+        environment.globals["PROJECT_DESCRIPTION_HELP"] = (
+            validation.PROJECT_DESCRIPTION_HELP
+        )
+        environment.globals["PROJECT_NAME_MAX_LENGTH"] = (
+            validation.PROJECT_NAME_MAX_LENGTH
+        )
+        environment.globals["PROJECT_DESCRIPTION_MAX_LENGTH"] = (
+            validation.PROJECT_DESCRIPTION_MAX_LENGTH
+        )
         environment.globals["slug_or_none"] = validation.slug_or_none
         environment.globals["SLUG_HELP"] = validation.SLUG_HELP
         environment.globals["is_email"] = validation.is_email

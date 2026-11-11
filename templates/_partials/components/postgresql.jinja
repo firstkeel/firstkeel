@@ -1,8 +1,11 @@
 {%- set server = component("postgresql").service %}
 
 {%- macro workspace_env(host, credential) -%}
-# libpq's own variables, so psycopg and psql connect with no arguments
-# (src/{{ package_name }}/postgresql_db.py).
+{% filter reflow_text(width=82, prefix="# ") %}
+{#- docker-compose.yml and ci.yml indent this by 6. #}
+libpq's own variables, so psycopg and psql connect with no arguments
+(src/{{ package_name }}/postgresql_db.py).
+{% endfilter %}
 PGHOST: {{ host }}
 PGPORT: {{ server.port }}
 PGUSER: {{ credential("POSTGRES_USER") }}

@@ -387,7 +387,8 @@ def test_answers_reach_git_verbatim(
     rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
     # is_email lets shell syntax through: quoted, it must stay inert text.
-    email = "o'brien$(touch${IFS}pwned)`touch${IFS}pwned`@example.com"
+    # `$`, `{}`, `'` and backticks are all legal before the @-sign.
+    email = "o'brien$HOME`touch${IFS}pwned`@example.com"
     description = "It's $(touch pwned) `touch pwned`"
     project = copy_of(
         rendered,

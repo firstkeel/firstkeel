@@ -7,7 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from {{ package_name }}.examples.playwright import Product, search_shop
+from {{ package_name }}.examples.playwright import (
+    Product,
+    search_shop,
+)
 
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -42,7 +45,10 @@ def test_running_the_module_saves_a_screenshot(
 ) -> None:
     monkeypatch.setenv("DATA_PATH", str(tmp_path))
 
-    runpy.run_module("{{ package_name }}.examples.playwright", run_name="__main__")
+    runpy.run_module(
+        "{{ package_name }}.examples.playwright",
+        run_name="__main__",
+    )
 
     assert (tmp_path / "shop.png").read_bytes().startswith(PNG_SIGNATURE)
     assert "found: Desk lamp, Floor lamp" in capsys.readouterr().err

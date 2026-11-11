@@ -15,7 +15,10 @@ from typing import Literal
 from fastapi import APIRouter, FastAPI, HTTPException, status
 from pydantic import BaseModel
 
-from {{ package_name }}.core import Person, greet
+from {{ package_name }}.core import (
+    Person,
+    greet,
+)
 from {{ package_name }}.logging_config import configure_logging
 
 router = APIRouter()

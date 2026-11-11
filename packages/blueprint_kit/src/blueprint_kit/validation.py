@@ -2,6 +2,20 @@ import keyword
 import re
 from enum import StrEnum
 
+from email_validator import EmailNotValidError, validate_email
+
+from blueprint_kit.text import LINE_LENGTH
+
+PACKAGE_NAME_MAX_LENGTH = 40
+
+PACKAGE_NAME_HELP = (
+    "must be a valid ASCII Python identifier, not a keyword, and at most "
+    f"{PACKAGE_NAME_MAX_LENGTH} characters - longer names push the generated "
+    f"imports past ruff's {LINE_LENGTH}-column line length. It doesn't have to "
+    "match "
+    "repo_name: pick a shorter import name."
+)
+
 
 def is_package_name(value: object) -> bool:
     """Accept a single ASCII Python import name, excluding reserved keywords."""
@@ -10,7 +24,47 @@ def is_package_name(value: object) -> bool:
         and value.isascii()
         and value.isidentifier()
         and not keyword.iskeyword(value)
+        and len(value) <= PACKAGE_NAME_MAX_LENGTH
     )
+
+
+def package_name_or_none(value: object) -> str | None:
+    """
+    Pass a value through only if it is a valid package name.
+
+    The package_name counterpart of `slug_or_none`: a repo_name longer than the
+    package name limit, or one that is a keyword, would otherwise suggest a
+    default the question's own validator rejects - and abort the run.
+
+    Returns:
+        str | None: The value if it is a valid package name, otherwise None.
+    """
+    return str(value) if is_package_name(value) else None
+
+
+# Free text, so rumdl can't let it overflow the way it lets a word without
+# spaces, and reflow_text can't wrap a heading: the name heads
+# `# <name> documentation`.
+PROJECT_NAME_MAX_LENGTH = LINE_LENGTH - len("#  documentation")
+PROJECT_DESCRIPTION_MAX_LENGTH = 350
+
+PROJECT_DESCRIPTION_HELP = (
+    f"must be at most {PROJECT_DESCRIPTION_MAX_LENGTH} characters - GitHub's "
+    "limit for a repository description, which scripts/setup_git sets."
+)
+
+
+def text_help(max_length: int) -> str:
+    """The error for a free-text answer over its limit - naming the limit's reason."""
+    return (
+        f"must be at most {max_length} characters - longer text pushes the "
+        f"generated Markdown past rumdl's {LINE_LENGTH}-column line length."
+    )
+
+
+def is_short_text(value: object, max_length: int) -> bool:
+    """Never raises, whatever it is handed."""
+    return isinstance(value, str) and len(value) <= max_length
 
 
 _SLUG = re.compile(r"^[a-z][a-z0-9\-]+$")
@@ -37,26 +91,34 @@ def slug_or_none(value: object) -> str | None:
     return str(value) if is_slug(value) else None
 
 
-# Deliberately loose: only catches answers that are clearly not an email.
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
 EMAIL_HELP = "must be an email address, like `name@example.com`."
 
 
 def is_email(value: object) -> bool:
-    """Whether a value looks like an email address. Never raises, whatever it is handed."""
-    return isinstance(value, str) and bool(_EMAIL.search(value))
+    """
+    Whether a value is an email address. Never raises, whatever it is handed.
+
+    No deliverability check: it makes DNS lookups, and answering the
+    questionnaire must work offline.
+    """
+    if not isinstance(value, str):
+        return False
+    try:
+        validate_email(value, check_deliverability=False)
+    except EmailNotValidError:
+        return False
+    return True
 
 
 def email_or_none(value: object) -> str | None:
     """
-    Pass a value through only if it looks like an email address.
+    Pass a value through only if it is an email address.
 
     The email counterpart of `slug_or_none`: a suggested default must pass the
     question's own validator.
 
     Returns:
-        str | None: The value if it looks like an email address, otherwise None.
+        str | None: The value if it is an email address, otherwise None.
     """
     return str(value) if is_email(value) else None
 

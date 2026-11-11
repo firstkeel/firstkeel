@@ -12,7 +12,11 @@ from collections.abc import Iterator
 import pytest
 from neo4j import Driver
 
-from {{ package_name }}.neo4j_db import connect, database_version, main
+from {{ package_name }}.neo4j_db import (
+    connect,
+    database_version,
+    main,
+)
 
 
 @pytest.fixture

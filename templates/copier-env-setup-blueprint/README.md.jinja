@@ -1,7 +1,7 @@
 {% set stack = component_stack(components) -%}
 # {{ project_name }}
 
-{{ project_description }}
+{{ project_description | reflow_text }}
 
 [Repository](https://github.com/{{ target_name }}/{{ repo_name }})  
 [Documentation](docs/README.md)  
@@ -44,12 +44,16 @@
 ## Development
 
 {% if 'distributable' in features -%}
+{% filter reflow_text %}
 The package lives in `src/{{ package_name }}/`.
+{% endfilter %}
 {%- else -%}
+{% filter reflow_text %}
 The code lives in `src/{{ package_name }}/`. This is not a distributable
 package: `pyproject.toml` has no build system, so uv installs only the
 dependencies and the code is imported from `src/` (the devcontainer and
 pytest both put it on the path).
+{% endfilter %}
 {%- endif %}
 {%- for paragraph in contributions("readme_development") %}
 {{ paragraph }}
@@ -126,12 +130,14 @@ Some parts come along because others need them:
 
 ## Databases
 
+{% filter reflow_text %}
 Each database comes with a small connection module in `src/{{ package_name }}/`
 and a test that connects for real. The connection settings reach the code
 through environment variables that `.devcontainer/docker-compose.yml` sets on
 the devcontainer, so no address or password appears in the code. Run a module -
 `uv run python -m {{ package_name }}.<database>_db` - to log the database
 version and see the connection work.
+{% endfilter %}
 
 <!-- prettier-ignore -->
 | Database | Runs | Connect with |
@@ -155,8 +161,10 @@ data volume is first created.
 {%- endfor %}
 {%- if use_examples and chosen_databases | select("in", stack.examples) | list %}
 
+{% filter reflow_text %}
 Basic database examples are in `src/{{ package_name }}/examples/<database>/`,
 tested in `tests/examples/`. Once you are done with them, delete both folders.
+{% endfilter %}
 {%- endif %}
 {%- endif %}
 {%- set chosen_tools = stack.in_category("web_automation") %}
@@ -164,9 +172,11 @@ tested in `tests/examples/`. Once you are done with them, delete both folders.
 
 ## Web crawling and browser automation
 
+{% filter reflow_text %}
 Each tool comes with a small module in `src/{{ package_name }}/` and tests that
 run it for real - against a site served on localhost, or pages the tests
 answer themselves - so they need no internet access.
+{% endfilter %}
 
 <!-- prettier-ignore -->
 | Tool | Runs | Use it with |
@@ -180,9 +190,11 @@ answer themselves - so they need no internet access.
 {%- endfor %}
 {%- if use_examples and chosen_tools | select("in", stack.examples) | list %}
 
+{% filter reflow_text %}
 Starter examples are in `src/{{ package_name }}/examples/<tool>/`, tested in
 `tests/examples/` - each runs against a sample site it ships with. Once you
 are done with them, delete both folders.
+{% endfilter %}
 {%- endif %}
 {%- endif %}
 {%- set chosen_dataframes = stack.in_category("dataframes") %}
@@ -191,12 +203,16 @@ are done with them, delete both folders.
 ## Dataframes
 
 {% if stack.in_category("databases") -%}
+{% filter reflow_text %}
 These are runtime dependencies, so the `{{ package_name }}` package can use them
 in production.
+{% endfilter %}
 {%- else -%}
+{% filter reflow_text %}
 These are dev dependencies, for the notebooks: a production install goes without
 them. Move one to `[project.dependencies]` before importing it from
 `src/{{ package_name }}/`.
+{% endfilter %}
 {%- endif %}
 
 <!-- prettier-ignore -->
@@ -217,6 +233,7 @@ them. Move one to `[project.dependencies]` before importing it from
 Versions come from Git tags, with `0.0.0` used before Git metadata exists.
 Create version tags such as `v0.1.0` on commits that have passed CI.
 
+{% filter reflow_text %}
 Before publishing a GitHub Release, configure a PyPI Trusted Publisher for
 `{{ target_name }}/{{ repo_name }}`, workflow `publish.yml`, environment
 {%- if use_paid_github_features %}
@@ -228,6 +245,7 @@ branches and tags using naming patterns (**Deployment branches and tags →
 Selected branches and tags**, e.g. `v*`). The publish workflow builds and
 uploads the release to PyPI.
 {%- endif %}
+{% endfilter %}
 {%- else -%}
 ## Repository setup
 

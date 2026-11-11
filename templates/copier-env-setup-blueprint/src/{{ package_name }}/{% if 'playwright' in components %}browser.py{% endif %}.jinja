@@ -39,7 +39,9 @@ from typing import Final, NotRequired, TypedDict
 from playwright.async_api import Browser, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
-from {{ package_name }}.environment import EnvironmentVariableError
+from {{ package_name }}.environment import (
+    EnvironmentVariableError,
+)
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
