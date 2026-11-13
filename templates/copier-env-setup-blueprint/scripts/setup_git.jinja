@@ -80,7 +80,8 @@ else
     printf '%s\n' "$executable_files" |
       git --literal-pathspecs add --chmod=+x --pathspec-from-file=-
     echo "$script_name: core.filemode is off here - recorded these as" \
-      "executable (100755):" $executable_files
+      "executable (100755):"
+    printf '%s\n' "$executable_files" | sed 's/^/  /'
   fi
   # --no-verify here and on the push: the hooks' tools may not be installed
   # yet, and the template's tests already check the render.

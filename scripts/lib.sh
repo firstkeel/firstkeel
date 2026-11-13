@@ -17,6 +17,7 @@ fi
 
 require_npm_tools() {
   missing=""
+  # shellcheck disable=SC2043
   for tool in prettier; do
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
   done
