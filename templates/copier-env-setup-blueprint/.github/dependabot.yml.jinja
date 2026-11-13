@@ -6,8 +6,12 @@
 {%- endfor %}
 version: 2
 updates:
+  # Every composite action under .github/actions/ by name: Dependabot's docs
+  # don't promise that `/` reaches them, and a pin it skips goes stale silently.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/setup-uv
     schedule:
       interval: weekly
     cooldown:

@@ -1,4 +1,4 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action, setup_uv with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 # Weekly, so a repo with no pushes still learns of new advisories. GitHub
 # disables scheduled workflows after 60 days of inactivity on public repos;
 # re-enable it in the Actions tab.
@@ -29,7 +29,7 @@ jobs:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
-      {{ setup_uv() | indent(6) }}
+      - uses: $/.github/actions/setup-uv
       - name: Install audit tools
         run: uv sync --locked --only-group lint
       # No `npm ci`: npm audit reads only the lockfiles.

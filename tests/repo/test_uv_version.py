@@ -7,7 +7,11 @@ the container - and a new uv release could break CI with no change here.
 
 from blueprint_kit.pins.catalog import Datasource, load_pins
 from tests.paths import ROOT
-from tests.workflows import setup_uv_versions
+from tests.workflows import (
+    dependabot_misses_actions,
+    setup_uv_callers,
+    setup_uv_version,
+)
 
 
 def test_ci_installs_the_containers_uv() -> None:
@@ -16,6 +20,9 @@ def test_ci_installs_the_containers_uv() -> None:
     pinned = load_pins()[Datasource.DOCKER]["uv"].version
     dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
     assert f"/uv:{pinned}@" in dockerfile
-    versions = setup_uv_versions(ROOT)
-    assert versions
-    assert set(versions.values()) == {pinned}, versions
+    assert setup_uv_callers(ROOT)
+    assert setup_uv_version(ROOT) == pinned
+
+
+def test_dependabot_bumps_every_composite_action() -> None:
+    assert not dependabot_misses_actions(ROOT)

@@ -1,4 +1,4 @@
-"""Run the workflows' uv-version step - shared by the template and repo tests."""
+"""Check how the workflows install uv - shared by the template and repo tests."""
 
 import os
 import subprocess
@@ -7,32 +7,67 @@ from pathlib import Path
 
 import yaml
 
+SETUP_UV_DIR = ".github/actions/setup-uv"
+# `$/`, not `./`: the action at the running commit, not whatever the workspace
+# holds by then.
+SETUP_UV = f"$/{SETUP_UV_DIR}"
 SETUP_UV_VERSION = "${{ steps.uv.outputs.version }}"
 
 
-def setup_uv_versions(project_dir: Path) -> dict[str, str]:
+def setup_uv_callers(project_dir: Path) -> set[str]:
     """
-    Run the step each setup-uv reads its version from, as the runner would.
+    Every job that installs uv, as `workflow:job`.
+
+    Only through the composite action: a job calling astral-sh/setup-uv itself
+    would skip the Dockerfile's version and install the newest uv.
+    """
+    callers = set()
+    for workflow in sorted((project_dir / ".github/workflows").glob("*.yml")):
+        for job_id, job in yaml.safe_load(workflow.read_text())["jobs"].items():
+            for step in job.get("steps", []):
+                uses = step.get("uses", "")
+                where = f"{workflow.name}:{job_id}"
+                assert "astral-sh/setup-uv" not in uses, where
+                if uses == SETUP_UV:
+                    callers.add(where)
+    return callers
+
+
+def setup_uv_version(project_dir: Path) -> str:
+    """
+    Run the composite action's version step, as the runner would.
 
     Executed, not matched against text: a regex that stops matching the
     Dockerfile's uv stage only shows when it runs.
 
     Returns:
-        Each setup-uv step, as `workflow:job`, mapped to the version it gets.
+        The version the action hands setup-uv.
     """
-    versions = {}
-    for workflow in sorted((project_dir / ".github/workflows").glob("*.yml")):
-        for job_id, job in yaml.safe_load(workflow.read_text())["jobs"].items():
-            steps = job.get("steps", [])
-            for index, step in enumerate(steps):
-                if "astral-sh/setup-uv" not in step.get("uses", ""):
-                    continue
-                where = f"{workflow.name}:{job_id}"
-                # Without `version`, setup-uv installs the newest uv.
-                assert step["with"]["version"] == SETUP_UV_VERSION, where
-                (read,) = (s for s in steps[:index] if s.get("id") == "uv")
-                versions[where] = run_step(read["run"], project_dir)
-    return versions
+    action = yaml.safe_load((project_dir / SETUP_UV_DIR / "action.yml").read_text())
+    steps = action["runs"]["steps"]
+    (setup_uv,) = (s for s in steps if "astral-sh/setup-uv" in s.get("uses", ""))
+    # Without `version`, setup-uv installs the newest uv.
+    assert setup_uv["with"]["version"] == SETUP_UV_VERSION
+    (read,) = (s for s in steps if s.get("id") == "uv")
+    return run_step(read["run"], project_dir)
+
+
+def dependabot_misses_actions(project_dir: Path) -> set[str]:
+    """
+    The composite actions Dependabot's github-actions entry doesn't list.
+
+    Its docs don't promise that `/` reaches .github/actions/, so each one is
+    listed by name - and a pin inside one it skips goes stale silently.
+    """
+    config = yaml.safe_load((project_dir / ".github/dependabot.yml").read_text())
+    (entry,) = (
+        u for u in config["updates"] if u["package-ecosystem"] == "github-actions"
+    )
+    actions = {
+        f"/{path.parent.relative_to(project_dir)}"
+        for path in project_dir.glob(".github/actions/*/action.yml")
+    }
+    return actions - set(entry["directories"])
 
 
 def run_step(script: str, project_dir: Path) -> str:

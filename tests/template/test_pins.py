@@ -15,7 +15,12 @@ from tests.rendering import (
     PYTHON_VERSIONS,
     Rendered,
 )
-from tests.workflows import setup_uv_versions
+from tests.workflows import (
+    SETUP_UV,
+    dependabot_misses_actions,
+    setup_uv_callers,
+    setup_uv_version,
+)
 
 # What a rendered `uses:` line looks like for each github_action_lock answer:
 # the repository, then an optional subdirectory, then the ref.
@@ -82,25 +87,31 @@ def test_ci_installs_the_containers_uv(rendered: Rendered, lock: str) -> None:
     uv = PINS[Datasource.DOCKER]["uv"]
     assert uv.version is not None
     tag = uv.floating_ref(uv.version) if lock == "latest" else uv.version
-    versions = setup_uv_versions(project_dir)
-    assert set(versions) == {
+    assert setup_uv_callers(project_dir) == {
         "audit.yml:audit",
         "ci.yml:lint",
         "ci.yml:test",
         "ci.yml:build",
         "publish.yml:publish",
     }
-    assert set(versions.values()) == {tag}, versions
+    assert setup_uv_version(project_dir) == tag
+    assert not dependabot_misses_actions(project_dir)
 
 
 def test_workflow_templates_pin_no_action_themselves() -> None:
     # Every `uses:` goes through the action() macro, so pins.toml is the one
-    # place the template's SHAs live.
-    for path in (TEMPLATE / ".github/workflows").iterdir():
+    # place the template's SHAs live - or names a local action, pinned by the
+    # checkout itself.
+    paths = [
+        *(TEMPLATE / ".github/workflows").iterdir(),
+        *(TEMPLATE / ".github/actions").glob("*/action.yml.jinja"),
+    ]
+    for path in paths:
         text = path.read_text()
         assert path.name.endswith(".jinja"), path.name
         assert not re.search(r"@[0-9a-f]{40}", text), path.name
-        assert "uses:" not in text.replace("uses: {{ action(", ""), path.name
+        text = text.replace("uses: {{ action(", "").replace(f"uses: {SETUP_UV}", "")
+        assert "uses:" not in text, path.name
 
 
 @pytest.mark.parametrize("lock", ACTION_LOCKS)
@@ -115,9 +126,13 @@ def test_pinned_actions_render_for_each_lock(
     )
     pins = {pin.package: pin for pin in PINS[Datasource.GITHUB_TAGS].values()}
     used = set()
-    for path in (project_dir / ".github/workflows").glob("*.yml"):
+    paths = [
+        *(project_dir / ".github/workflows").glob("*.yml"),
+        *(project_dir / ".github/actions").glob("*/action.yml"),
+    ]
+    for path in paths:
         for line in path.read_text().splitlines():
-            if "uses:" not in line:
+            if "uses:" not in line or line.endswith(f"uses: {SETUP_UV}"):
                 continue
             match = re.fullmatch(r"\s+(?:- )?uses: " + USES[lock], line)
             assert match is not None, f"{path.name}: {line}"
@@ -129,7 +144,7 @@ def test_pinned_actions_render_for_each_lock(
             floating = pin.floating_ref(pin.version)
             assert groups.get("ref", floating) == floating, line
             used.add(match["name"])
-    assert {"actions/checkout", "github/codeql-action"} <= used
+    assert {"actions/checkout", "astral-sh/setup-uv", "github/codeql-action"} <= used
     # zizmor accepts anything less than a SHA only with the config.
     assert (project_dir / ".github/zizmor.yml").is_file() is (lock != "sha")
 

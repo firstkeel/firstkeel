@@ -1,0 +1,39 @@
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+# The one place CI installs uv: at the tag of the Dockerfile's uv stage, so CI
+# runs the uv the container does - without `version`, setup-uv installs the
+# newest release. Call it after actions/checkout: it reads the checked-out
+# Dockerfile.
+name: Set up uv
+description: Install the uv the devcontainer's Dockerfile names.
+{%- if 'distributable' in features %}
+inputs:
+  enable-cache:
+    description: setup-uv's enable-cache - false where a poisoned cache could reach a privileged job.
+    default: "true"
+  python-version:
+    description: setup-uv's python-version; empty leaves uv on requires-python.
+    default: ""
+{%- endif %}
+runs:
+  using: composite
+  steps:
+    # The tag of the Dockerfile's uv stage: Dependabot can't bump a `version:`.
+    - name: Read uv's version from the Dockerfile
+      id: uv
+      shell: bash
+      run: |
+        version=$(sed -n 's/^FROM [^:]*:\([^@ ]*\).* AS uv$/\1/p' .devcontainer/Dockerfile)
+        if [ -z "$version" ]; then
+          echo "::error file=.devcontainer/Dockerfile::no 'FROM <image>:<tag> AS uv' stage - CI installs the uv that stage names"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+    - uses: {{ action("setup-uv") }}
+      with:
+        version: {% raw %}${{ steps.uv.outputs.version }}{% endraw %}
+{%- if 'distributable' in features %}
+        enable-cache: {% raw %}${{ inputs.enable-cache }}{% endraw %}
+        python-version: {% raw %}${{ inputs.python-version }}{% endraw %}
+{%- else %}
+        enable-cache: true
+{%- endif %}
