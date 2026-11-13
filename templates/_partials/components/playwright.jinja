@@ -23,39 +23,43 @@ page that exploits a browser bug stays inside the browser.
 {%- endmacro %}
 
 {%- macro readme_note() -%}
-Chromium is the build the locked `playwright` package names: the Dockerfile
-installs it into the devcontainer and CI onto its runner, so a Dependabot
-bump of `playwright` brings its browser along. Elsewhere, run
-`uv run {{ chromium_install }}`.
+{% filter reflow_text %}
+Chromium is the build the locked `playwright` package names: the Dockerfile installs it
+into the devcontainer and CI onto its runner, so a Dependabot bump of `playwright`
+brings its browser along. Elsewhere, run `uv run {{ chromium_install }}`.
+{% endfilter %}
 
-`open_browser()` launches the headless shell;
-`open_browser(full_chromium=True)` (or `--full-chromium` on the command line)
-launches the full Chromium build instead - still headless, in Chrome's own
-headless mode, for the pages that treat the shell differently.
-{%- if full_chromium %}
+{% filter reflow_text %}
+`open_browser()` launches the headless shell; `open_browser(full_chromium=True)` (or
+`--full-chromium` on the command line) launches the full Chromium build instead - still
+headless, in Chrome's own headless mode, for the pages that treat the shell differently.
+{% if full_chromium %}
 Both are installed.
-{%- else %}
+{% else %}
 Only the shell is installed: for the full build, drop `--only-shell` from every
 playwright install line (Dockerfile, CI) and rebuild (~400 MB more on disk).
-{%- endif %}
+{% endif %}
+{% endfilter %}
 {%- endmacro %}
 
 {%- macro readme_section() -%}
 ## Running Chromium sandboxed
 
-Chromium's sandbox keeps a page that exploits a browser bug away from the
-rest of the container. It is on wherever the code runs, so the host has to
-allow it. `docker-compose.yml` does that for the devcontainer; anywhere else:
+Chromium's sandbox keeps a page that exploits a browser bug away from the rest of the
+container. It is on wherever the code runs, so the host has to allow it.
+`docker-compose.yml` does that for the devcontainer; anywhere else:
 
-1. Run as a non-root user - Chromium refuses its sandbox to root.
-{%- if service_image %}
-   The production image's `USER` already is one.
-{%- endif %}
+{% filter reflow_text(prefix="   ", first_prefix="1. ") %}
+Run as a non-root user - Chromium refuses its sandbox to root.
+{% if service_image %}
+The production image's `USER` already is one.
+{% endif %}
+{% endfilter %}
 2. Start the container with the seccomp profile in
-   `.devcontainer/chromium-seccomp.json` - Docker's default profile plus one
-   rule that lets Chromium create the user namespaces its sandbox is built
-   from. On Kubernetes, install the file on the nodes and point the pod's
-   `securityContext.seccompProfile` (type `Localhost`) at it.
+   `.devcontainer/chromium-seccomp.json` - Docker's default profile plus one rule that
+   lets Chromium create the user namespaces its sandbox is built from. On Kubernetes,
+   install the file on the nodes and point the pod's `securityContext.seccompProfile`
+   (type `Localhost`) at it.
 
    ```sh
    docker run --rm --security-opt seccomp=.devcontainer/chromium-seccomp.json \
@@ -63,21 +67,21 @@ allow it. `docker-compose.yml` does that for the devcontainer; anywhere else:
      {%- for argument in service_image.example_arguments if service_image %} {{ argument }}{% endfor %}
    ```
 
-3. On Ubuntu 23.10 and later hosts - not WSL or Docker Desktop, whose Linux
-   is their own - AppArmor blocks those namespaces as well:
-   run `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, and
-   persist it in `/etc/sysctl.d/`.
+3. On Ubuntu 23.10 and later hosts - not WSL or Docker Desktop, whose Linux is their
+   own - AppArmor blocks those namespaces as well: run
+   `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`, and persist it in
+   `/etc/sysctl.d/`.
 
-If the sandbox can't start, the browser fails with an error naming these
-steps. `CHROMIUM_SANDBOX=0` runs Chromium without it, and every launch then
-logs a warning - never silently unsandboxed. Any other value fails.
+If the sandbox can't start, the browser fails with an error naming these steps.
+`CHROMIUM_SANDBOX=0` runs Chromium without it, and every launch then logs a warning -
+never silently unsandboxed. Any other value fails.
 
+{% filter reflow_text %}
 CI runs Chromium sandboxed on every push: in its `test` job
-{%- if service_image %},
-and in the production image in its `image` job
-{%- endif %}.
-Dependabot doesn't update the profile: `copier update` brings the newer
+{%- if service_image %}, and in the production image in its `image` job
+{%- endif %}. Dependabot doesn't update the profile: `copier update` brings the newer
 Docker default it is rebuilt from.
+{% endfilter %}
 {%- endmacro %}
 
 {%- macro runtime_steps() -%}

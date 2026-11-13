@@ -12,10 +12,10 @@ CRAWLEE_STORAGE_DIR: ${DATA_PATH_DOCKER}/crawlee
 {%- endmacro %}
 
 {%- macro readme_note() -%}
-The crawler is polite by default: it honours robots.txt - Crawl-delay
-included - and sends two requests a second at most. Each crawl keeps its
-queue in memory; Crawlee's file-system storage, for crawls that must survive
-a restart, lives under `$CRAWLEE_STORAGE_DIR` in the data folder.
+The crawler is polite by default: it honours robots.txt - Crawl-delay included - and
+sends two requests a second at most. Each crawl keeps its queue in memory; Crawlee's
+file-system storage, for crawls that must survive a restart, lives under
+`$CRAWLEE_STORAGE_DIR` in the data folder.
 {%- endmacro %}
 
 {%- macro service_steps() -%}

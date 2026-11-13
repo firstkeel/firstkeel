@@ -94,3 +94,31 @@ def test_double_backticks_hold_a_single_one() -> None:
 
 def test_unmatched_backtick_is_a_plain_character() -> None:
     assert reflow_text("a ` b c", 3) == "a `\nb c"
+
+
+def test_keeps_a_link_whole() -> None:
+    # rumdl never breaks inside a link, so its normalize mode would rejoin one.
+    assert reflow_text("see [the long link](#anchor) now", 12) == (
+        "see\n[the long link](#anchor)\nnow"
+    )
+
+
+@pytest.mark.parametrize("stars", ["*", "**"])
+def test_keeps_emphasis_whole(stars: str) -> None:
+    emphasis = f"{stars}two words{stars}"
+    assert reflow_text(f"a {emphasis} b", 8) == f"a\n{emphasis}\nb"
+
+
+def test_lone_asterisks_are_plain_characters() -> None:
+    # Each is a word of its own - and a marker, so no line starts with one.
+    assert reflow_text("a * b * c", 5) == "a *\nb * c"
+
+
+def test_first_prefix_hangs_over_the_continuation_lines() -> None:
+    assert reflow_text("aaaa bbbb cccc dddd", 12, "   ", "1. ") == (
+        "1. aaaa bbbb\n   cccc dddd"
+    )
+
+
+def test_first_prefix_counts_towards_the_first_line() -> None:
+    assert reflow_text("aaaa bbbb cccc", 12, "", "10. ") == "10. aaaa\nbbbb cccc"

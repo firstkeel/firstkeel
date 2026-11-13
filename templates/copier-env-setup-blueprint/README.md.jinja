@@ -32,39 +32,38 @@
    pushes it and switches to it - work on `dev`, merge into `main`. Then delete the
    script.
 3. Grant your development agents the necessary GitHub access
-   [by following these steps](#github-pat-for-agents) - the repository
-   exists now, so the token can select it.
-   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable in
-     `.devcontainer/.env` with your
-     [GitHub Personal Access Token (PAT)](#github-pat-for-agents), then
-     rebuild the devcontainer.
-4. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
-   to verify the code's accuracy.
+   [by following these steps](#github-pat-for-agents) - the repository exists now, so
+   the token can select it.
+{% filter reflow_text(prefix="     ", first_prefix="   - ") %}
+Set the **GH_TOKEN_{{ repo_name | acronym }}** variable in `.devcontainer/.env` with your
+[GitHub Personal Access Token (PAT)](#github-pat-for-agents), then rebuild the
+devcontainer.
+{% endfilter %}
+{% filter reflow_text(prefix="   ", first_prefix="4. ") %}
+Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
+to verify the code's accuracy.
+{% endfilter %}
 
 ## Development
 
+{% filter reflow_text %}
 {% if 'distributable' in features -%}
-{% filter reflow_text %}
 The package lives in `src/{{ package_name }}/`.
-{% endfilter %}
 {%- else -%}
-{% filter reflow_text %}
 The code lives in `src/{{ package_name }}/`. This is not a distributable package:
 `pyproject.toml` has no build system, so uv installs only the dependencies and the code
 is imported from `src/` (the devcontainer and pytest both put it on the path).
-{% endfilter %}
 {%- endif %}
-{%- for paragraph in contributions("readme_development") %}
+{% for paragraph in contributions("readme_development") %}
 {{ paragraph }}
-{%- endfor %}
-{% filter reflow_text %}
+{% endfor %}
 Replace the starter greeting and validation examples and their tests as your
-{{ 'package' if 'distributable' in features else 'project' }} grows.
-The logging configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`.
+{{ 'package' if 'distributable' in features else 'project' }} grows. The logging
+configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`. `scratchpad/` is for
+quick, dirty experiments: no linter, formatter, type checker or test applies to it -
+locally, in the git hooks or in CI. Nothing outside it may import from it, which ruff
+enforces; see [scratchpad/README.md](scratchpad/README.md).
 {% endfilter %}
-`scratchpad/` is for quick, dirty experiments: no linter, formatter, type checker or
-test applies to it - locally, in the git hooks or in CI. Nothing outside it may import
-from it, which ruff enforces; see [scratchpad/README.md](scratchpad/README.md).
 
 <!-- prettier-ignore -->
 | Command | Purpose |
@@ -86,14 +85,16 @@ from it, which ruff enforces; see [scratchpad/README.md](scratchpad/README.md).
 | `scripts/check_build` | Build and test an installed wheel |
 {%- endif %}
 
+{% filter reflow_text %}
 Don't forget to run `uv lock` and/or `npm install --package-lock-only` after modifying
 dependency configuration files to keep the lockfiles up to date.
-{%- if harnesses %} The coding-agent
-CLIs have a manifest of their own, which only the devcontainer image installs:
+{%- if harnesses %} The coding-agent CLIs have a manifest of their own, which only the
+devcontainer image installs:
 `npm install --prefix .devcontainer/agents --package-lock-only` locks it.
 {%- endif %}
+{% endfilter %}
 
-{%- set user = dev_user.name %}
+{% set user = dev_user.name -%}
 {% filter reflow_text %}
 The devcontainer runs as `{{ user }}`, a user with UID {{ dev_user.uid }} - the first
 user's on WSL and most Linux desktops - never as root. Only the UID crosses the bind
@@ -112,13 +113,13 @@ capability - but `{{ user }}` can read and write everything mounted into it: the
 repository{{ ',' if stack.named_volumes else ' and' }} the data folder{{ ' and the named volumes' if stack.named_volumes }}. Mount nothing else
 into it, and run nothing in it you wouldn't run against the repository on the
 host.
-{% endfilter %}
-{%- for note in contributions("readme_security_note") %}
+{% for note in contributions("readme_security_note") %}
 {{ note }}
-{%- endfor %}
-{%- if stack.service_image %}
+{% endfor %}
+{% if stack.service_image %}
 The production image is different: its code runs as an unprivileged user.
-{%- endif %}
+{% endif %}
+{% endfilter %}
 {%- if stack.required_by %}
 
 Some parts come along because others need them:
@@ -148,17 +149,25 @@ see the connection work.
 {%- endfor %}
 {%- if chosen_databases | select("in", stack.services | map(attribute="name") | list) | list %}
 
+{% filter reflow_text %}
 The database services publish no ports: only the devcontainer reaches them, by service
 name, and it starts once they pass their healthchecks. CI's test job runs the same
 images as service containers, read from `.devcontainer/docker-compose.yml`.
-{%- if contributions("env_example", only=chosen_databases) %}
+{% if contributions("env_example", only=chosen_databases) %}
 Their credentials live in `.devcontainer/.env` and only take effect when the data volume
 is first created.
+{% endif %}
+{% endfilter %}
 {%- endif %}
-{%- endif %}
-{%- for note in contributions("readme_note", only=chosen_databases) %}
+{%- set notes = contributions("readme_note", only=chosen_databases) %}
+{%- if notes %}
+
+{% filter reflow_text %}
+{% for note in notes %}
 {{ note }}
-{%- endfor %}
+{% endfor %}
+{% endfilter %}
+{%- endif %}
 {%- if use_examples and chosen_databases | select("in", stack.examples) | list %}
 
 {% filter reflow_text %}
@@ -284,12 +293,16 @@ appropriate GitHub security plan; see its workflow comments.
 
 Create a GitHub Personal Access Token (PAT) for the `gh` command used by AI agents.
 
-1. CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
+{% filter reflow_text(prefix="   ", first_prefix="1. ") %}
+CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
+{% endfilter %}
    - The **only** value that **can't be controlled** by the above URL is the
      **PAT's access level**.
 2. On your **browser**:
    1. Inside the **Repository access** section, SELECT **Only selected repositories**
-   2. On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
+{% filter reflow_text(prefix="      ", first_prefix="   2. ") %}
+On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
+{% endfilter %}
    3. DELETE these instructions from the **description** field
    4. CLICK the **Generate token** button
 
