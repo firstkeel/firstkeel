@@ -37,8 +37,6 @@ python.dev = [
   "pytest",
   "pytest-cov",
   "pytest-xdist",
-  "pyyaml",
-  "types-pyyaml",
 ]
 npm.dev = ["prettier"]
 
