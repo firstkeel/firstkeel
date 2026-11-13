@@ -133,6 +133,7 @@ extend-select = [
   "PERF",  # Perflint
   "FURB",  # Refurb
   "DTZ",  # flake8-datetimez
+  "RET",  # flake8-return: needless else after return, implicit returns, ...
   # Not "ANN": mypy covers types, and it would force annotations everywhere.
 ]
 ignore = [
