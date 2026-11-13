@@ -197,10 +197,10 @@ def test_minimum_renders_floors() -> None:
         Requirement("pydantic", f">={python['pydantic']}"),
     )
     lint = {requirement.name: requirement for requirement in deps["python"]["lint"]}
-    assert lint["pip-audit"] == Requirement(
-        "pip-audit",
-        f">={python['pip-audit']}",
-        "pip-audit checks the locked python packages against known-CVE databases",
+    assert lint["rumdl"] == Requirement(
+        "rumdl",
+        f">={python['rumdl']}",
+        "rumdl lints the Markdown files",
     )
     assert deps["npm"]["dev"] == (Requirement("prettier", f"^{npm['prettier']}"),)
 

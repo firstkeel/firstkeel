@@ -18,12 +18,12 @@
 3. Update `.devcontainer/.env` with your preferred values.
    - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your
      [GitHub Personal Access Token (PAT)](#github-pat-for-agents).
-   - Update the data paths & database credentials (Optional).
+   - Update the data paths & credentials (Optional).
 4. Open the project in its devcontainer.
 5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
 -->
 
-1. Update the data paths & database credentials in `.devcontainer/.env`
+1. Update the data paths & credentials in `.devcontainer/.env`
    (Optional), then open the project in its devcontainer.
 2. Run `scripts/setup_git` there: it initializes the git repository on
    `main` (your copier answers as the commit identity unless git already has
