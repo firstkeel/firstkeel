@@ -163,6 +163,10 @@ line-length = 88
 [tool.rumdl.MD013]
 code_blocks = false
 tables = false
+# Join short lines as well as split long ones, so a paragraph edited by hand
+# fills back up to the line length on the next scripts/fix.
+reflow = true
+reflow-mode = "normalize"
 
 [tool.rumdl.per-file-ignores]
 # The PR title is GitHub's.

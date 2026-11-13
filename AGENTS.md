@@ -2,77 +2,74 @@
 
 ## Safety check - read this first
 
-Before doing anything else, verify that you are inside the project's dev
-container: the repo is mounted at `/workspace`, `/.dockerenv` exists, and
-`whoami` prints `dev` (the container's main user).
-If any check fails, you are running directly on the host machine - stop
-immediately, do not read or modify anything, and tell the user to reopen
+Before doing anything else, verify that you are inside the project's dev container: the
+repo is mounted at `/workspace`, `/.dockerenv` exists, and `whoami` prints `dev` (the
+container's main user). If any check fails, you are running directly on the host
+machine - stop immediately, do not read or modify anything, and tell the user to reopen
 the project in the dev container.
 
 ## Background
 
-You are in a dev container - do as you please. Just make sure that anything
-you change without permission stays inside the container. The container is
-ephemeral, so any changes outside `/workspace` may be lost on a rebuild!
+You are in a dev container - do as you please. Just make sure that anything you change
+without permission stays inside the container. The container is ephemeral, so any
+changes outside `/workspace` may be lost on a rebuild!
 
-If you run `scripts/hands_on_test_create_project`, always answer `1`
-(internal) to the first question. The external option writes into
-`$DATA_PATH`, a folder mounted from the host, so the result escapes the
-container. Pick a preset project type, not manual: copier's interactive
-prompts need a terminal. For example:
+If you run `scripts/hands_on_test_create_project`, always answer `1` (internal) to the
+first question. The external option writes into `$DATA_PATH`, a folder mounted from the
+host, so the result escapes the container. Pick a preset project type, not manual:
+copier's interactive prompts need a terminal. For example:
 `printf '1\nmy-test\n2\n' | scripts/hands_on_test_create_project`.
 
 ## Executable files (WSL)
 
-The repo may live on a WSL/Windows checkout where git has
-`core.filemode = false`, so git ignores `chmod +x`: the file is committed as
-non-executable and loses the bit on the next checkout or branch switch. When a
-file must be executable, record the mode in git explicitly with
-`git update-index --chmod=+x <file>`, and confirm `git ls-files -s <file>`
-shows `100755`. This includes template files: Copier copies each file's mode
-into the rendered project, so a `scripts/*.jinja` committed as `100644`
+The repo may live on a WSL/Windows checkout where git has `core.filemode = false`, so
+git ignores `chmod +x`: the file is committed as non-executable and loses the bit on the
+next checkout or branch switch. When a file must be executable, record the mode in git
+explicitly with `git update-index --chmod=+x <file>`, and confirm
+`git ls-files -s <file>` shows `100755`. This includes template files: Copier copies
+each file's mode into the rendered project, so a `scripts/*.jinja` committed as `100644`
 renders a script that can't be run. On such checkouts the generated `scripts/setup_git`
 restores the bit on the template's executables, listed in
-`blueprint_kit/executables.toml`: after staging a template executable's mode,
-run `scripts/update_executables`.
+`blueprint_kit/executables.toml`: after staging a template executable's mode, run
+`scripts/update_executables`.
 
 ## Missing commands
 
-Every command bash can't find, and every `sudo` or `apt-get install` tried
-without root, is logged to `/workspace/.cache/missing-commands.jsonl`
-(`.devcontainer/missing-commands.bash`). Work around a missing tool as usual -
-the log is what shows which ones are worth baking into the image.
-`scripts/missing_commands` ranks them by the days they were missed on. When
-asked to review it, propose the Dockerfile packages for the top entries, and
-`scripts/missing_commands --dismiss NAME` the ones the user turns down.
+Every command bash can't find, and every `sudo` or `apt-get install` tried without root,
+is logged to `/workspace/.cache/missing-commands.jsonl`
+(`.devcontainer/missing-commands.bash`). Work around a missing tool as usual - the log
+is what shows which ones are worth baking into the image. `scripts/missing_commands`
+ranks them by the days they were missed on. When asked to review it, propose the
+Dockerfile packages for the top entries, and `scripts/missing_commands --dismiss NAME`
+the ones the user turns down.
 
 ## What this is
 
-A Copier Playground.
-See [README.md](README.md) for the full feature description.
+A Copier Playground. See [README.md](README.md) for the full feature description.
 
 ## Where code goes
 
 - `copier.yml` - the template's questions and settings
 - `templates/copier-env-setup-blueprint/` - the Copier template: what a generated
   project contains.
-- `templates/_partials/` - Jinja the templates include or import, never rendered on
-  its own. Include it by its path from the root (`templates/_partials/...`).
-- `packages/blueprint_kit/` - the template's Python, a uv workspace member, with
-  the data it renders from (pins, package sets, project types, Python lines).
+- `templates/_partials/` - Jinja the templates include or import, never rendered on its
+  own. Include it by its path from the root (`templates/_partials/...`).
+- `packages/blueprint_kit/` - the template's Python, a uv workspace member, with the
+  data it renders from (pins, package sets, project types, Python lines).
 - `tests/` - one suite for both.
 
-Render from the root with `--vcs-ref HEAD` (`uv run copier copy --trust --vcs-ref
-HEAD . <dest>`). Without it copier renders the newest git tag, not your changes.
+Render from the root with `--vcs-ref HEAD`
+(`uv run copier copy --trust --vcs-ref HEAD . <dest>`). Without it copier renders the
+newest git tag, not your changes.
 
-Jinja holds no complex logic. It may choose between two texts on one condition,
-loop over data the package prepared, look up a literal, join answers, and call a
-package function. Anything more - nested decisions, `elif`, sorting, filtering,
-state across a loop, arithmetic, parsing, anything worth a unit test - goes in a
-`blueprint_kit` function, registered in `copier_extension.py`, with a unit test.
+Jinja holds no complex logic. It may choose between two texts on one condition, loop
+over data the package prepared, look up a literal, join answers, and call a package
+function. Anything more - nested decisions, `elif`, sorting, filtering, state across a
+loop, arithmetic, parsing, anything worth a unit test - goes in a `blueprint_kit`
+function, registered in `copier_extension.py`, with a unit test.
 `tests/template/test_jinja_logic.py` enforces it, if you disagree with the baseline,
-propose the change to your human.
-See [docs/architecture/layout.md](docs/architecture/layout.md).
+propose the change to your human. See
+[docs/architecture/layout.md](docs/architecture/layout.md).
 
 ## Architecture decisions
 

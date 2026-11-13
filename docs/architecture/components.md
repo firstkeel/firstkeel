@@ -18,8 +18,8 @@ its name in their paths instead.
 
 ## Extension points are added only when a component needs one
 
-**Decision:** `model.MACROS` grows on demand. `ruff_per_file_ignores` arrived with marimo
-and `mypy_overrides` with PyArrow.
+**Decision:** `model.MACROS` grows on demand. `ruff_per_file_ignores` arrived with
+marimo and `mypy_overrides` with PyArrow.
 
 **Why:** An extension point nobody fills is untested surface.
 
@@ -38,7 +38,8 @@ project's obvious purpose.
 
 ## Ports are forwarded, never published
 
-**Decision:** Ports go in `devcontainer.json`'s `forwardPorts`, never in compose `ports:`.
+**Decision:** Ports go in `devcontainer.json`'s `forwardPorts`, never in compose
+`ports:`.
 
 **Why:** VS Code forwards to the host's localhost. Compose would publish the port on the
 host's network interfaces by default.
@@ -53,8 +54,8 @@ together. `check_selection()` makes the render fail if the rule is broken.
 
 **Why:** `when:` only stops Copier asking. A value passed with `--data` still reaches
 `resolve_components()`, so without the check the packages would install with nothing to
-use them on. On `copier update`, Copier does drop the stale answer of a skipped question,
-so removing the last notebook removes the libraries cleanly.
+use them on. On `copier update`, Copier does drop the stale answer of a skipped
+question, so removing the last notebook removes the libraries cleanly.
 
 **Revisit when:** Copier applies `when:` to `--data` answers itself. Until then, any new
 conditional category needs its own `ASKED_WITH` entry.
@@ -63,8 +64,8 @@ conditional category needs its own `ASKED_WITH` entry.
 
 **Decision:** A question about one component alone, such as Playwright's
 `full_chromium`, is listed in that component's `questions`. Its `when:` in `copier.yml`
-is `'<question>' in component_stack(components).questions`, and a unit test checks
-that the two match. Only the component's own files and partial read the answer.
+is `'<question>' in component_stack(components).questions`, and a unit test checks that
+the two match. Only the component's own files and partial read the answer.
 
 **Why:** `copier.yml` is a shared template, so it can't say
 `'playwright' in components`. A stray `--data full_chromium=true` without Playwright is
@@ -104,9 +105,9 @@ replace the three `-runtime` specs.
 ## SQLite and PostgreSQL ship a native and a SQLAlchemy connection module
 
 **Decision:** Each gets `<name>_db.py` on its native driver and `<name>_sqlalchemy.py`
-returning a SQLAlchemy engine, side by side and of equal standing. The developer
-deletes the one they don't want. Both only connect and read the server version. They
-define no tables and write nothing.
+returning a SQLAlchemy engine, side by side and of equal standing. The developer deletes
+the one they don't want. Both only connect and read the server version. They define no
+tables and write nothing.
 
 **Why:** They are files the project builds on, not starter examples.
 
@@ -114,8 +115,8 @@ define no tables and write nothing.
 
 ## Notebooks are linted, but not type-checked
 
-**Decision:** Notebooks stay under ruff, with `B018` and `PLR1711` ignored. mypy
-leaves them out. The marimo editor is a dev dependency.
+**Decision:** Notebooks stay under ruff, with `B018` and `PLR1711` ignored. mypy leaves
+them out. The marimo editor is a dev dependency.
 
 **Why:** Those rules clash with marimo's own format, and its cells are untyped
 functions. Everything else in a notebook is ordinary Python worth linting. Notebooks
@@ -126,16 +127,16 @@ import the package and never the reverse, so production needs no editor.
 ## Modules read the environment through `environment.py`, not pydantic-settings
 
 **Decision:** A component's module reads its variables with `required_env()` or
-`required_env_int()` from the generated `environment.py`. These fail with the
-variable's name and where it is set, and treat an empty value as unset. We turned down
+`required_env_int()` from the generated `environment.py`. These fail with the variable's
+name and where it is set, and treat an empty value as unset. We turned down
 pydantic-settings and one `Settings` object for the whole project.
 
 **Why:** A bare `os.environ["X"]` fails with `KeyError: 'X'`, and `int()` of a typo
 fails without naming the variable. The one object would need a new extension point that
 every component fills. It would also couple the components: a missing `NEO4J_PASSWORD`
 would break `duckdb_db.connect()`. PostgreSQL's driver reads its `PG*` variables itself,
-so the object could never hold them all. `LOG_*` fall back to a default on a bad value by
-design, which a validating object would turn into a crash. pydantic-settings' own
+so the object could never hold them all. `LOG_*` fall back to a default on a bad value
+by design, which a validating object would turn into a crash. pydantic-settings' own
 missing-field error names the variable, but not the fix. An empty value counts as unset
 because `duckdb.connect("")` silently opens an in-memory database.
 

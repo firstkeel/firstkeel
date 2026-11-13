@@ -5,9 +5,8 @@
 {% if repository_visibility == 'public' -%}
 Please do not open a public issue for security problems.
 
-Use GitHub's private vulnerability reporting instead: on the repository page,
-go to **Security → Report a vulnerability**. You should get a response within
-a month.
+Use GitHub's private vulnerability reporting instead: on the repository page, go to
+**Security → Report a vulnerability**. You should get a response within a month.
 {%- else -%}
 Please do not open an issue for security problems.
 
@@ -33,6 +32,6 @@ In scope: the code in `src/{{ package_name }}/`,
 workflows, and the dev container configuration.
 {% endfilter %}
 
-Out of scope: vulnerabilities in third-party dependencies that are already
-fixed upstream (Dependabot and the CI audits handle those - but a report is
-welcome if this project pins a vulnerable version and the audits miss it).
+Out of scope: vulnerabilities in third-party dependencies that are already fixed
+upstream (Dependabot and the CI audits handle those - but a report is welcome if this
+project pins a vulnerable version and the audits miss it).

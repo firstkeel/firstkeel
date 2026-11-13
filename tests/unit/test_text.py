@@ -17,7 +17,12 @@ PROSE = (
 @pytest.mark.parametrize("width", range(30, LINE_LENGTH + 1, 7))
 def test_lines_fit_and_keep_every_word(width: int, prefix: str) -> None:
     lines = reflow_text(PROSE, width, prefix).splitlines()
-    assert all(len(line) <= width for line in lines)
+    # Only a lone code span, which can't be broken, may overflow - with the
+    # marker after it.
+    assert all(
+        len(line) <= width or line.removeprefix(prefix).count("`") == 2
+        for line in lines
+    )
     assert all(line.startswith(prefix) for line in lines)
     assert " ".join(line.removeprefix(prefix) for line in lines).split() == (
         PROSE.split()
@@ -37,9 +42,13 @@ def test_takes_runs_of_markers_along() -> None:
     assert reflow_text("aaaa bbbb - - cccc", 11) == "aaaa\nbbbb - -\ncccc"
 
 
-def test_marker_after_a_lone_word_stays() -> None:
-    # Nothing to take along: the only other way out would be a longer line.
-    assert reflow_text("aaaaaaaaaa - b", 10) == "aaaaaaaaaa\n- b"
+def test_marker_after_a_lone_word_overflows_its_line() -> None:
+    # Nothing to take along: a long line fails lint, a list item renders quietly.
+    assert reflow_text("aaaaaaaaaa - b", 10) == "aaaaaaaaaa -\nb"
+
+
+def test_marker_after_a_lone_code_span_overflows_its_line() -> None:
+    assert reflow_text("run `a b c d` - now", 8) == "run\n`a b c d` -\nnow"
 
 
 def test_keeps_a_word_longer_than_the_width_whole() -> None:
@@ -59,3 +68,29 @@ def test_empty_text_renders_nothing() -> None:
 def test_defaults_to_the_generated_line_length() -> None:
     line = reflow_text("word " * 100).splitlines()[0]
     assert len(line) <= LINE_LENGTH < len(line) + len(" word")
+
+
+@pytest.mark.parametrize("width", range(30, LINE_LENGTH + 1))
+def test_never_breaks_inside_a_code_span(width: int) -> None:
+    lines = reflow_text(PROSE, width).splitlines()
+    assert all(line.count("`") % 2 == 0 for line in lines)
+
+
+def test_code_span_too_long_for_the_room_gets_its_own_line() -> None:
+    assert reflow_text("run `a b c d` now", 8) == "run\n`a b c d`\nnow"
+
+
+def test_keeps_punctuation_on_a_code_span() -> None:
+    assert reflow_text("see (`a b`), then", 6) == "see\n(`a b`),\nthen"
+
+
+def test_collapses_template_line_breaks_inside_a_code_span() -> None:
+    assert reflow_text("run `uv run\n    pytest` now") == "run `uv run pytest` now"
+
+
+def test_double_backticks_hold_a_single_one() -> None:
+    assert reflow_text("x ``a ` b`` y", 4) == "x\n``a ` b``\ny"
+
+
+def test_unmatched_backtick_is_a_plain_character() -> None:
+    assert reflow_text("a ` b c", 3) == "a `\nb c"

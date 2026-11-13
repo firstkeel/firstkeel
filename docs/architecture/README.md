@@ -8,10 +8,9 @@ Read the page for the area you are about to change:
 
 - [Components](components.md) - how optional features of the template are modelled.
 - [Dependencies](dependencies.md) - packages, pins, and how they meet strict mypy.
-- [Devcontainer](devcontainer.md) - the non-root `dev` user, its volumes and installs, and
-  the missing-commands log.
-- [Layout](layout.md) - the template, the package behind it, and which logic goes
-  where.
+- [Devcontainer](devcontainer.md) - the non-root `dev` user, its volumes and installs,
+  and the missing-commands log.
+- [Layout](layout.md) - the template, the package behind it, and which logic goes where.
 - [Testing](testing.md) - what the gates catch, and what a passing run does not prove.
 
 ## Principles
@@ -28,8 +27,8 @@ These settle most questions the pages leave open.
 
 ## Adding a decision
 
-Add one when a change would look wrong, or be tempting to "fix", without its reason. Skip
-anything the code or a comment already explains.
+Add one when a change would look wrong, or be tempting to "fix", without its reason.
+Skip anything the code or a comment already explains.
 
 ```markdown
 ## The decision, as a statement
@@ -41,5 +40,5 @@ anything the code or a comment already explains.
 **Revisit when:** What would make this obsolete, if anything.
 ```
 
-Keep entries short. Delete one when its reason stops holding, and date any fact that will
-go stale, such as a version number.
+Keep entries short. Delete one when its reason stops holding, and date any fact that
+will go stale, such as a version number.

@@ -2,27 +2,25 @@
 
 ## Safety check - read this first
 
-Before doing anything else, verify that you are inside the project's dev
-container: the repo is mounted at `/workspace`, `/.dockerenv` exists, and
-`whoami` prints `dev` (the container's main user).
-If any check fails, you are running directly on the host machine - stop
-immediately, do not read or modify anything, and tell the user to reopen
+Before doing anything else, verify that you are inside the project's dev container: the
+repo is mounted at `/workspace`, `/.dockerenv` exists, and `whoami` prints `dev` (the
+container's main user). If any check fails, you are running directly on the host
+machine - stop immediately, do not read or modify anything, and tell the user to reopen
 the project in the dev container.
 
 ## Background
 
-You are in a dev container - do as you please. Just make sure that anything
-you change without permission stays inside the container. The container is
-ephemeral, so any changes outside `/workspace` may be lost on a rebuild!
+You are in a dev container - do as you please. Just make sure that anything you change
+without permission stays inside the container. The container is ephemeral, so any
+changes outside `/workspace` may be lost on a rebuild!
 
 ## Executable files (WSL)
 
-The repo may live on a WSL/Windows checkout where git has
-`core.filemode = false`, so git ignores `chmod +x`: the file is committed as
-non-executable and loses the bit on the next checkout or branch switch. When a
-file must be executable, record the mode in git explicitly with
-`git update-index --chmod=+x <file>`, and confirm `git ls-files -s <file>`
-shows `100755`.
+The repo may live on a WSL/Windows checkout where git has `core.filemode = false`, so
+git ignores `chmod +x`: the file is committed as non-executable and loses the bit on the
+next checkout or branch switch. When a file must be executable, record the mode in git
+explicitly with `git update-index --chmod=+x <file>`, and confirm
+`git ls-files -s <file>` shows `100755`.
 
 ## What this is
 
@@ -39,26 +37,26 @@ decision that would look wrong without its reason, add it there.
 ## Installing packages
 
 You run as `{{ dev_user.name }}`, not root, and can't become root: no `sudo`, no
-`apt-get`. `uv add`, `pip install` and `npm install -g` work. A system package
-belongs in `.devcontainer/Dockerfile` - propose the change rather than look for
-a way around the missing root. The README's Development section says why.
+`apt-get`. `uv add`, `pip install` and `npm install -g` work. A system package belongs
+in `.devcontainer/Dockerfile` - propose the change rather than look for a way around the
+missing root. The README's Development section says why.
 
 ## Missing commands
 
-Every command bash can't find, and every `sudo` or `apt-get install` tried
-without root, is logged to `/workspace/.cache/missing-commands.jsonl`
-(`.devcontainer/missing-commands.bash`). Work around a missing tool as usual -
-the log is what shows which ones are worth baking into the image.
-`scripts/missing_commands` ranks them by the days they were missed on. When
-asked to review it, propose the Dockerfile packages for the top entries, and
-`scripts/missing_commands --dismiss NAME` the ones the user turns down.
+Every command bash can't find, and every `sudo` or `apt-get install` tried without root,
+is logged to `/workspace/.cache/missing-commands.jsonl`
+(`.devcontainer/missing-commands.bash`). Work around a missing tool as usual - the log
+is what shows which ones are worth baking into the image. `scripts/missing_commands`
+ranks them by the days they were missed on. When asked to review it, propose the
+Dockerfile packages for the top entries, and `scripts/missing_commands --dismiss NAME`
+the ones the user turns down.
 
 ## Scratchpad
 
-`scratchpad/` is the developers' space for quick, dirty experiments - no
-linter, formatter, type checker or test applies to it. Write there when asked
-to experiment or prototype; never make code outside it import from it, and
-don't tidy it up unasked. See [scratchpad/README.md](scratchpad/README.md).
+`scratchpad/` is the developers' space for quick, dirty experiments - no linter,
+formatter, type checker or test applies to it. Write there when asked to experiment or
+prototype; never make code outside it import from it, and don't tidy it up unasked. See
+[scratchpad/README.md](scratchpad/README.md).
 {%- if use_examples %}
 
 ## Starter examples
