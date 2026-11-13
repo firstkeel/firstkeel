@@ -122,18 +122,13 @@ npm = ["@anthropic-ai/claude-code", "@opencode/cli"]
 # Python notes render as a comment above the entry in pyproject.toml; npm
 # notes stay here, since JSON has no comments.
 [notes.python]
-pip-audit = "pip-audit checks the locked python packages against known-CVE databases"
 rumdl = "rumdl lints the Markdown files"
-tombi = "tombi formats and lints the TOML files"
-typos = "typos spell-checks the files git doesn't ignore"
-validate-pyproject = "validate-pyproject checks pyproject.toml against the packaging standards; [all] locks the classifier list, so it runs offline"
+validate-pyproject = "[all] locks the classifier list, so it runs offline"
 zizmor = "zizmor lints the GitHub Actions, Dependabot and pre-commit configs for security footguns"
 uvicorn = "uvicorn is the ASGI server that runs the FastAPI app"
 psycopg = "psycopg[binary] bundles libpq, so no system PostgreSQL libraries are needed"
-sqlalchemy = "sqlalchemy is the SQL toolkit and ORM over the sqlite3 and psycopg drivers"
 crawlee = "crawlee crawls sites: request queue, retries, robots.txt and autoscaled concurrency"
 marimo = "marimo edits and runs the notebooks in notebooks/ - reactive, saved as plain Python"
-pandas-stubs = "pandas-stubs is pandas' own type information, which pandas doesn't ship"
 playwright = "playwright pins its Chromium too - the Dockerfile and CI install the build it names"
 
 [notes.npm]
