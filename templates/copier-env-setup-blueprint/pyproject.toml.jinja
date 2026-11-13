@@ -167,8 +167,12 @@ extend-select = [
   "FURB",  # Refurb
   "DTZ",  # flake8-datetimez
   "RET",  # flake8-return: needless else after return, implicit returns, ...
+  "PGH",  # pygrep-hooks: blanket noqa / type: ignore, misused mock asserts
   "TID251",  # banned-api: nothing imports from scratchpad/
   # Not "ANN": mypy covers types, and it would force annotations everywhere.
+  # Not "TC": Python 3.14+ defers annotations, so TYPE_CHECKING blocks only save
+  # import time, and they break runtime annotation readers (pydantic, FastAPI).
+  # For slow imports, `lazy import` (PEP 810, Python 3.15) is the replacement.
 ]
 ignore = [
   "E501",  # line-too-long - `ruff format` handles line length where it can
