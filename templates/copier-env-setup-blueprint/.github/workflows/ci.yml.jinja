@@ -46,16 +46,7 @@ jobs:
           node-version-file: package.json
       - name: Install npm tools
         run: npm ci
-      # From the image the Dockerfile names: Dependabot can't bump a run step.
-      - name: Install hadolint
-        run: |
-          image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
-          test -n "$image"
-          container=$(docker create "$image")
-          mkdir -p "$RUNNER_TEMP/bin"
-          docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
-          docker rm "$container"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: $/.github/actions/hadolint
       - name: scripts/lint
         run: scripts/lint
 {%- if services %}

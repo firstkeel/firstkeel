@@ -16,9 +16,10 @@ from tests.rendering import (
     Rendered,
 )
 from tests.workflows import (
+    SELF,
     SETUP_UV,
+    action_callers,
     dependabot_misses_actions,
-    setup_uv_callers,
     setup_uv_version,
 )
 
@@ -87,7 +88,7 @@ def test_ci_installs_the_containers_uv(rendered: Rendered, lock: str) -> None:
     uv = PINS[Datasource.DOCKER]["uv"]
     assert uv.version is not None
     tag = uv.floating_ref(uv.version) if lock == "latest" else uv.version
-    assert setup_uv_callers(project_dir) == {
+    assert action_callers(project_dir, SETUP_UV) == {
         "audit.yml:audit",
         "ci.yml:lint",
         "ci.yml:test",
@@ -100,17 +101,18 @@ def test_ci_installs_the_containers_uv(rendered: Rendered, lock: str) -> None:
 
 def test_workflow_templates_pin_no_action_themselves() -> None:
     # Every `uses:` goes through the action() macro, so pins.toml is the one
-    # place the template's SHAs live - or names a local action, pinned by the
-    # checkout itself.
+    # place the template's SHAs live - or names a local action, which runs at
+    # the workflow's own commit.
+    for path in (TEMPLATE / ".github/workflows").iterdir():
+        assert path.name.endswith(".jinja"), path.name
     paths = [
         *(TEMPLATE / ".github/workflows").iterdir(),
-        *(TEMPLATE / ".github/actions").glob("*/action.yml.jinja"),
+        *(TEMPLATE / ".github/actions").glob("*/action.yml*"),
     ]
     for path in paths:
         text = path.read_text()
-        assert path.name.endswith(".jinja"), path.name
         assert not re.search(r"@[0-9a-f]{40}", text), path.name
-        text = text.replace("uses: {{ action(", "").replace(f"uses: {SETUP_UV}", "")
+        text = text.replace("uses: {{ action(", "").replace(f"uses: {SELF}", "")
         assert "uses:" not in text, path.name
 
 
@@ -132,7 +134,7 @@ def test_pinned_actions_render_for_each_lock(
     ]
     for path in paths:
         for line in path.read_text().splitlines():
-            if "uses:" not in line or line.endswith(f"uses: {SETUP_UV}"):
+            if "uses:" not in line or f"uses: {SELF}" in line:
                 continue
             match = re.fullmatch(r"\s+(?:- )?uses: " + USES[lock], line)
             assert match is not None, f"{path.name}: {line}"

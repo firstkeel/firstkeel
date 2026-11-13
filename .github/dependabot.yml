@@ -2,12 +2,12 @@
 # 7 days to be caught; security updates skip it.
 version: 2
 updates:
-  # Every composite action under .github/actions/ by name: Dependabot's docs
-  # don't promise that `/` reaches them, and a pin it skips goes stale silently.
+  # The composite actions too: Dependabot's docs don't promise that `/` reaches
+  # them, and a pin it skips goes stale silently.
   - package-ecosystem: github-actions
     directories:
       - /
-      - /.github/actions/setup-uv
+      - /.github/actions/*
     schedule:
       interval: weekly
     cooldown:

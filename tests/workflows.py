@@ -1,63 +1,68 @@
-"""Check how the workflows install uv - shared by the template and repo tests."""
+"""Check how the workflows install uv and hadolint - shared by the template and repo tests."""
 
+import fnmatch
 import os
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 
 import yaml
 
-SETUP_UV_DIR = ".github/actions/setup-uv"
+ACTIONS = ".github/actions"
 # `$/`, not `./`: the action at the running commit, not whatever the workspace
 # holds by then.
-SETUP_UV = f"$/{SETUP_UV_DIR}"
+SELF = "$/"
+SETUP_UV = f"{SELF}{ACTIONS}/setup-uv"
+HADOLINT = f"{SELF}{ACTIONS}/hadolint"
 SETUP_UV_VERSION = "${{ steps.uv.outputs.version }}"
+# What a job doing an action's work itself would contain - it would skip the
+# Dockerfile's pin.
+BYPASSES = {SETUP_UV: "astral-sh/setup-uv", HADOLINT: "AS hadolint"}
 
 
-def setup_uv_callers(project_dir: Path) -> set[str]:
+def action_callers(project_dir: Path, action: str) -> set[str]:
     """
-    Every job that installs uv, as `workflow:job`.
+    Every job that calls the local action, as `workflow:job`.
 
-    Only through the composite action: a job calling astral-sh/setup-uv itself
-    would skip the Dockerfile's version and install the newest uv.
+    Fails on a job that does the action's work itself instead.
     """
     callers = set()
     for workflow in sorted((project_dir / ".github/workflows").glob("*.yml")):
         for job_id, job in yaml.safe_load(workflow.read_text())["jobs"].items():
             for step in job.get("steps", []):
-                uses = step.get("uses", "")
                 where = f"{workflow.name}:{job_id}"
-                assert "astral-sh/setup-uv" not in uses, where
-                if uses == SETUP_UV:
+                assert BYPASSES[action] not in yaml.safe_dump(step), where
+                if step.get("uses") == action:
                     callers.add(where)
     return callers
 
 
 def setup_uv_version(project_dir: Path) -> str:
     """
-    Run the composite action's version step, as the runner would.
+    The version the setup-uv action hands setup-uv.
 
-    Executed, not matched against text: a regex that stops matching the
-    Dockerfile's uv stage only shows when it runs.
-
-    Returns:
-        The version the action hands setup-uv.
+    Without `version`, setup-uv installs the newest uv.
     """
-    action = yaml.safe_load((project_dir / SETUP_UV_DIR / "action.yml").read_text())
-    steps = action["runs"]["steps"]
+    steps = action_steps(project_dir, SETUP_UV)
     (setup_uv,) = (s for s in steps if "astral-sh/setup-uv" in s.get("uses", ""))
-    # Without `version`, setup-uv installs the newest uv.
     assert setup_uv["with"]["version"] == SETUP_UV_VERSION
-    (read,) = (s for s in steps if s.get("id") == "uv")
-    return run_step(read["run"], project_dir)
+    return run_step(steps, "uv", project_dir)["version"]
+
+
+def hadolint_image(project_dir: Path) -> str:
+    """The image the hadolint action copies hadolint out of."""
+    return run_step(action_steps(project_dir, HADOLINT), "hadolint", project_dir)[
+        "image"
+    ]
 
 
 def dependabot_misses_actions(project_dir: Path) -> set[str]:
     """
-    The composite actions Dependabot's github-actions entry doesn't list.
+    The composite actions Dependabot's github-actions entry doesn't reach.
 
-    Its docs don't promise that `/` reaches .github/actions/, so each one is
-    listed by name - and a pin inside one it skips goes stale silently.
+    Its docs don't promise that `/` reaches .github/actions/, so `directories`
+    names them - and a pin inside one it skips goes stale silently.
     """
     config = yaml.safe_load((project_dir / ".github/dependabot.yml").read_text())
     (entry,) = (
@@ -65,24 +70,44 @@ def dependabot_misses_actions(project_dir: Path) -> set[str]:
     )
     actions = {
         f"/{path.parent.relative_to(project_dir)}"
-        for path in project_dir.glob(".github/actions/*/action.yml")
+        for path in project_dir.glob(f"{ACTIONS}/*/action.yml")
     }
-    return actions - set(entry["directories"])
+    return {
+        action
+        for action in actions
+        if not any(fnmatch.fnmatch(action, pattern) for pattern in entry["directories"])
+    }
 
 
-def run_step(script: str, project_dir: Path) -> str:
+def action_steps(project_dir: Path, action: str) -> list[dict[str, Any]]:
+    path = project_dir / action.removeprefix(SELF) / "action.yml"
+    steps: list[dict[str, Any]] = yaml.safe_load(path.read_text())["runs"]["steps"]
+    return steps
+
+
+def run_step(
+    steps: list[dict[str, Any]], step_id: str, project_dir: Path
+) -> dict[str, str]:
+    """
+    Run the step, as the runner would.
+
+    Executed, not matched against text: a regex that stops matching the
+    Dockerfile's stage only shows when it runs.
+
+    Returns:
+        What the step wrote to GITHUB_OUTPUT.
+    """
+    (step,) = (s for s in steps if s.get("id") == step_id)
     with tempfile.TemporaryDirectory() as scratch:
         output = Path(scratch) / "github_output"
         output.write_text("")
         subprocess.run(
-            ["bash", "-eo", "pipefail", "-c", script],
+            ["bash", "-eo", "pipefail", "-c", step["run"]],
             cwd=project_dir,
             env={**os.environ, "GITHUB_OUTPUT": str(output)},
             check=True,
             capture_output=True,
             text=True,
         )
-        (line,) = output.read_text().splitlines()
-    key, _, value = line.partition("=")
-    assert key == "version", line
-    return value
+        lines = output.read_text().splitlines()
+    return dict(line.partition("=")[::2] for line in lines)
