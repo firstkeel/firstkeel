@@ -8,30 +8,47 @@ LINE_LENGTH = 88
 # table row or setext underline - so a break must not land before it.
 _BLOCK_MARKER = re.compile(r"[-+*>#|]|\d+[.)]|=+|-+")
 
-# A word, with any code span in it taken whole - spaces included - so a
-# command quoted in prose stays on one line and can be copied from the source.
-# A span closes on a backtick run as long as the one that opened it, as in
-# CommonMark. An unmatched backtick is a plain character.
-_WORD = re.compile(r"(?:[^\s`]|(`+)[^`].*?(?<!`)\1(?!`))+|\S+", re.DOTALL)
+# A word, with any code span, link or emphasis in it taken whole - spaces
+# included. A command quoted in prose stays on one line and can be copied from
+# the source, and the breaks match rumdl's, which never splits a link or an
+# emphasis either. A code span closes on a backtick run as long as the one that
+# opened it, as in CommonMark. An unmatched backtick or asterisk is a plain
+# character.
+_WORD = re.compile(
+    r"(?:(?P<ticks>`+)[^`].*?(?<!`)(?P=ticks)(?!`)"
+    r"|\[[^\]]*\]\([^)\s]*\)"
+    r"|(?P<stars>\*\*?)(?=[^\s*])[^*]+?(?<=[^\s*])(?P=stars)"
+    r"|[^\s`])+"
+    r"|\S+",
+    re.DOTALL,
+)
 
 
-def reflow_text(text: str, width: int = LINE_LENGTH, prefix: str = "") -> str:
+def reflow_text(
+    text: str,
+    width: int = LINE_LENGTH,
+    prefix: str = "",
+    first_prefix: str | None = None,
+) -> str:
     """
     Rewrap prose holding answers so no line outgrows the width.
 
     A template can't wrap a sentence by hand once an answer of unknown length
     sits inside it: the right breaks change with the answer. The prefix - an
     indent, or `# ` for a comment - starts every line and counts towards the
-    width. Whitespace collapses, so the text must be a single paragraph. A word
-    longer than the room left stays whole on its own line, which the linters
-    allow. A code span counts as one word, so the same holds for it - but a
-    linter flags an overlong span with spaces in it, so keep quoted commands
+    width. The first_prefix replaces it on the first line, so a list item's
+    marker can hang over its indented continuation lines. Whitespace
+    collapses, so the text must be a single paragraph. A word longer than the
+    room left stays whole on its own line, which the linters allow. A code
+    span, link or emphasis counts as one word, so the same holds for it - but
+    a linter flags an overlong span with spaces in it, so keep quoted commands
     short.
     """
-    room = width - len(prefix)
+    first = prefix if first_prefix is None else first_prefix
     lines: list[list[str]] = []
     for match in _WORD.finditer(text):
         word = " ".join(match[0].split())
+        room = width - len(first if len(lines) == 1 else prefix)
         if lines and len(" ".join([*lines[-1], word])) <= room:
             lines[-1].append(word)
         else:
@@ -45,4 +62,7 @@ def reflow_text(text: str, width: int = LINE_LENGTH, prefix: str = "") -> str:
                 else:
                     line.insert(0, lines[-1].pop())
             lines.append(line)
-    return "\n".join(prefix + " ".join(line) for line in lines)
+    return "\n".join(
+        (first if index == 0 else prefix) + " ".join(line)
+        for index, line in enumerate(lines)
+    )

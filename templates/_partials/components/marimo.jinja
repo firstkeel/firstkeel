@@ -20,21 +20,20 @@ again, so what you see always matches the code. A notebook imports the
 the package, where the tests and mypy check it.
 {% endfilter %}
 
-Run `uv run marimo edit notebooks` and open the URL it prints - VS Code forwards
-port 2718 - or open a notebook in VS Code with the marimo extension.
-`tests/test_notebooks.py` runs every notebook top to bottom, so one that
-breaks fails the suite. mypy leaves the notebooks out: marimo's cells are
-untyped functions.
+Run `uv run marimo edit notebooks` and open the URL it prints - VS Code forwards port
+2718 - or open a notebook in VS Code with the marimo extension.
+`tests/test_notebooks.py` runs every notebook top to bottom, so one that breaks fails
+the suite. mypy leaves the notebooks out: marimo's cells are untyped functions.
 {%- endmacro %}
 
 {%- macro agents_section() -%}
 ## Notebooks (marimo)
 
-`notebooks/*.py` are marimo notebooks: edit them as Python, but keep marimo's
-format. Each cell is an `@app.cell` function that takes the variables it reads
-and returns the ones it defines; a global may be defined in one cell only.
-Imports every cell uses go in the `with app.setup:` block. After editing one,
-run `uv run marimo check --strict notebooks` and
+`notebooks/*.py` are marimo notebooks: edit them as Python, but keep marimo's format.
+Each cell is an `@app.cell` function that takes the variables it reads and returns the
+ones it defines; a global may be defined in one cell only. Imports every cell uses go in
+the `with app.setup:` block. After editing one, run
+`uv run marimo check --strict notebooks` and
 `uv run pytest -p no:cacheprovider tests/test_notebooks.py`.
 {%- endmacro %}
 

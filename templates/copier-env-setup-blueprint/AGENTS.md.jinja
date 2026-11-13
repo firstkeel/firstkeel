@@ -24,8 +24,9 @@ explicitly with `git update-index --chmod=+x <file>`, and confirm
 
 ## What this is
 
-{{ project_description | reflow_text }}
-See [README.md](README.md) for the full feature description.
+{% filter reflow_text %}
+{{ project_description }} See [README.md](README.md) for the full feature description.
+{% endfilter %}
 
 ## Documentation
 
@@ -36,10 +37,12 @@ decision that would look wrong without its reason, add it there.
 
 ## Installing packages
 
+{% filter reflow_text %}
 You run as `{{ dev_user.name }}`, not root, and can't become root: no `sudo`, no
 `apt-get`. `uv add`, `pip install` and `npm install -g` work. A system package belongs
 in `.devcontainer/Dockerfile` - propose the change rather than look for a way around the
 missing root. The README's Development section says why.
+{% endfilter %}
 
 ## Missing commands
 

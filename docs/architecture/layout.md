@@ -131,15 +131,21 @@ fits on one line. We turned down a copier task that runs `scripts/fix` after ren
 Prose that holds an answer - a Markdown paragraph, or a comment - goes through a
 `{% filter reflow_text %}` block instead of being wrapped by hand. `reflow_text` in
 `text.py` rewraps it to `LINE_LENGTH` once the answers are in, with a `prefix` - an
-indent, or a comment marker - and never breaks before a word that would start a Markdown
-list, quote or heading, or inside a code span, so a quoted command can be copied from
-the rendered source. Where the only way to honor both is a line past the width, it takes
-the long line: the linters report that, while a stray list item renders wrong silently.
-Headings can't be rewrapped, so `project_name` is capped where `# <name> documentation`
-still fits (72). `project_description` is capped at GitHub's 350 characters for a
-repository description, and goes through the `reflow_text` filter wherever Markdown
-shows it. Commands quoted in comments, like the `docker build` example in the
-Dockerfile, stay as written: a rewrapped command can't be pasted.
+indent, or a comment marker - and a `first_prefix` that hangs a list item's marker over
+its indented lines. It never breaks before a word that would start a Markdown list,
+quote or heading, or inside a code span, link or emphasis, so a quoted command can be
+copied from the rendered source. Where the only way to honor both is a line past the
+width, it takes the long line: the linters report that, while a stray list item renders
+wrong silently. The generated project's rumdl runs MD013 in `normalize` mode, which
+joins short lines as well as splitting long ones, so a filter block holds the whole
+paragraph or list item - its conditionals and `contributions()` included. Two blocks
+rendered into one paragraph leave a short line at the seam. Prose a component
+contributes on its own is filled to `LINE_LENGTH` in its partial. Headings can't be
+rewrapped, so `project_name` is capped where `# <name> documentation` still fits (72).
+`project_description` is capped at GitHub's 350 characters for a repository description,
+and goes through the `reflow_text` filter wherever Markdown shows it. Commands quoted in
+comments, like the `docker build` example in the Dockerfile, stay as written: a
+rewrapped command can't be pasted.
 
 **Why:** Ruff's import sorter and formatter put a statement on one line when it fits, so
 a fixed layout is right for one name length and fails `scripts/lint` for another. Both
