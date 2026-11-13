@@ -135,7 +135,10 @@ Prose that holds an answer - a Markdown paragraph, or a comment - goes through a
 `{% filter reflow_text %}` block instead of being wrapped by hand. `reflow_text` in
 `text.py` rewraps it to `LINE_LENGTH` once the answers are in, with a `prefix` - an
 indent, or a comment marker - and never breaks before a word that would start a
-Markdown list, quote or heading. Headings can't be rewrapped, so `project_name` is
+Markdown list, quote or heading, or inside a code span, so a quoted command can be
+copied from the rendered source. Where the only way to honor both is a line past the
+width, it takes the long line: the linters report that, while a stray list item
+renders wrong silently. Headings can't be rewrapped, so `project_name` is
 capped where `# <name> documentation` still fits (72). `project_description` is capped
 at GitHub's 350 characters for a repository description, and goes through the
 `reflow_text` filter wherever Markdown shows it. Commands quoted in comments, like the

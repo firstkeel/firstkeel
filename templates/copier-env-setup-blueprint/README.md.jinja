@@ -132,12 +132,12 @@ Some parts come along because others need them:
 ## Databases
 
 {% filter reflow_text %}
-Each database comes with a small connection module in `src/{{ package_name }}/`
-and a test that connects for real. The connection settings reach the code
-through environment variables that `.devcontainer/docker-compose.yml` sets on
-the devcontainer, so no address or password appears in the code. Run a module -
-`uv run python -m {{ package_name }}.<database>_db` - to log the database
-version and see the connection work.
+Each database comes with a small connection module in `src/{{ package_name }}/` and a
+test that connects for real. The connection settings are passed to the code through
+environment variables defined in `.devcontainer/docker-compose.yml`, keeping connection
+details out of the source code. Run a module -
+`uv run python -m {{ package_name }}.<database>_db` - to log the database version and
+see the connection work.
 {% endfilter %}
 
 <!-- prettier-ignore -->
