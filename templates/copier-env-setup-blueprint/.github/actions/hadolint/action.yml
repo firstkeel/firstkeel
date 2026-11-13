@@ -1,0 +1,33 @@
+# The one place CI installs hadolint: copied out of the image the Dockerfile's
+# hadolint stage names, so CI lints with the container's hadolint and
+# Dependabot's bump of that FROM line reaches CI too. Call it after
+# actions/checkout: it reads the checked-out Dockerfile.
+name: Install hadolint
+description: Put the hadolint the devcontainer's Dockerfile names on PATH.
+runs:
+  using: composite
+  steps:
+    # From the image the Dockerfile names: Dependabot can't bump a run step.
+    - name: Read hadolint's image from the Dockerfile
+      id: hadolint
+      shell: bash
+      run: |
+        image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
+        if [ -z "$image" ]; then
+          echo "::error file=.devcontainer/Dockerfile::no 'FROM <image> AS hadolint' stage - CI copies hadolint out of the image that stage names"
+          exit 1
+        fi
+        echo "image=$image" >> "$GITHUB_OUTPUT"
+    # zizmor can't see the caller's triggers from here, so it flags any
+    # GITHUB_PATH write. This one adds the runner's own temp dir - no input
+    # an attacker controls reaches it.
+    - name: Copy hadolint out of the image
+      shell: bash
+      env:
+        IMAGE: ${{ steps.hadolint.outputs.image }}
+      run: | # zizmor: ignore[github-env]
+        container=$(docker create "$IMAGE")
+        mkdir -p "$RUNNER_TEMP/bin"
+        docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
+        docker rm "$container"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

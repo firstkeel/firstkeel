@@ -1,4 +1,4 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action, setup_uv with context -%}
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 {#- Jobs append themselves where they are defined, for ci-success's `needs`. -#}
 {%- set gated_jobs = [] -%}
 {%- set stack = component_stack(components) -%}
@@ -38,7 +38,7 @@ jobs:
           # hatch-vcs reads the version from the tags.
           fetch-depth: 0
 {%- endif %}
-      {{ setup_uv() | indent(6) }}
+      - uses: $/.github/actions/setup-uv
       - name: Install Python dev tools
         run: uv sync --locked
       - uses: {{ action("setup-node") }}
@@ -46,16 +46,7 @@ jobs:
           node-version-file: package.json
       - name: Install npm tools
         run: npm ci
-      # From the image the Dockerfile names: Dependabot can't bump a run step.
-      - name: Install hadolint
-        run: |
-          image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
-          test -n "$image"
-          container=$(docker create "$image")
-          mkdir -p "$RUNNER_TEMP/bin"
-          docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
-          docker rm "$container"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: $/.github/actions/hadolint
       - name: scripts/lint
         run: scripts/lint
 {%- if services %}
@@ -131,7 +122,11 @@ jobs:
 {%- if 'distributable' in features %}
           fetch-depth: 0  # tags, for hatch-vcs - see the lint job
 {%- endif %}
-      {{ setup_uv(python_version="${{ matrix.python-version }}" if 'distributable' in features else "") | indent(6) }}
+      - uses: $/.github/actions/setup-uv
+{%- if 'distributable' in features %}
+        with:
+          python-version: {% raw %}${{ matrix.python-version }}{% endraw %}
+{%- endif %}
       - name: Install dependencies
         run: uv sync --locked
 {%- for steps in contributions("ci_test_setup") %}
@@ -155,7 +150,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      {{ setup_uv() | indent(6) }}
+      - uses: $/.github/actions/setup-uv
       - name: Build the sdist and wheel, then verify the installed wheel
         run: scripts/check_build
 {%- endif %}

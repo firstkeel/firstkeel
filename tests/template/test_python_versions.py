@@ -12,6 +12,7 @@ from blueprint_kit.project_types.catalog import Feature, project_types
 from blueprint_kit.python.catalog import python_version_spec, supported_python_lines
 from tests.paths import COPIER_YML
 from tests.rendering import PINS, PROJECT_TYPES, PYTHON_VERSIONS, Rendered
+from tests.workflows import SETUP_UV
 
 
 @pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
@@ -47,7 +48,9 @@ def test_python_version_reaches_every_file(
     ci = (workflows / "ci.yml").read_text()
     test_job = yaml.safe_load(ci)["jobs"]["test"]
     setup_uv = next(
-        step["with"] for step in test_job["steps"] if "setup-uv" in step.get("uses", "")
+        step.get("with", {})
+        for step in test_job["steps"]
+        if step.get("uses") == SETUP_UV
     )
     if distributable:
         assert test_job["strategy"]["matrix"]["python-version"] == lines

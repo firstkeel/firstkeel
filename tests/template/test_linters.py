@@ -22,6 +22,7 @@ from tests.rendering import (
     render,
     write_dirty_files,
 )
+from tests.workflows import HADOLINT, action_callers, hadolint_image
 
 # Nothing optional, and everything: every database and web tool - the CI
 # service containers, the image job and every Dockerfile stage they add.
@@ -177,10 +178,12 @@ def test_rendered_dockerfile_passes_hadolint(
     # Floating tags are waived only where the answer asked for them.
     config = (project_dir / ".hadolint.yaml").read_text()
     assert ("DL3007" in config) is (lock == "latest")
-    # CI copies hadolint out of the image this stage names (ci.yml).
+    # CI copies hadolint out of the image this stage names, in the lint job.
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     stage = f"\nFROM {docker_image('hadolint', lock)} AS hadolint\n"
     assert stage in dockerfile
+    assert hadolint_image(project_dir) == docker_image("hadolint", lock)
+    assert action_callers(project_dir, HADOLINT) == {"ci.yml:lint"}
     assert (
         "\nCOPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint\n" in dockerfile
     )

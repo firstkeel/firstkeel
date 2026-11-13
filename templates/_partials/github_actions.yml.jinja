@@ -5,25 +5,3 @@
 {%- macro pinned_to() -%}
 {{ {"major": "floating majors", "version": "release tags", "sha": "commit SHAs"}[github_action_lock] }}
 {%- endmacro -%}
-{#- setup-uv takes the tag of the Dockerfile's uv stage, so CI runs the uv the
-    container does: without `version` it installs the newest release. Indent the
-    call to the job's steps: `{{ setup_uv() | indent(6) }}`. -#}
-{%- macro setup_uv(cache=true, python_version="") -%}
-# The tag of the Dockerfile's uv stage: Dependabot can't bump a `version:`.
-- name: Read uv's version from the Dockerfile
-  id: uv
-  run: |
-    version=$(sed -n 's/^FROM [^:]*:\([^@ ]*\).* AS uv$/\1/p' .devcontainer/Dockerfile)
-    if [ -z "$version" ]; then
-      echo "::error file=.devcontainer/Dockerfile::no 'FROM <image>:<tag> AS uv' stage - CI installs the uv that stage names"
-      exit 1
-    fi
-    echo "version=$version" >> "$GITHUB_OUTPUT"
-- uses: {{ action("setup-uv") }}
-  with:
-    version: {% raw %}${{ steps.uv.outputs.version }}{% endraw %}
-    enable-cache: {{ "true" if cache else "false" }}
-{%- if python_version %}
-    python-version: {{ python_version }}
-{%- endif %}
-{%- endmacro -%}

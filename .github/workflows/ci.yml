@@ -25,20 +25,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The tag of the Dockerfile's uv stage: Dependabot can't bump a `version:`.
-      - name: Read uv's version from the Dockerfile
-        id: uv
-        run: |
-          version=$(sed -n 's/^FROM [^:]*:\([^@ ]*\).* AS uv$/\1/p' .devcontainer/Dockerfile)
-          if [ -z "$version" ]; then
-            echo "::error file=.devcontainer/Dockerfile::no 'FROM <image>:<tag> AS uv' stage - CI installs the uv that stage names"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: ${{ steps.uv.outputs.version }}
-          enable-cache: true
+      - uses: $/.github/actions/setup-uv
       - name: Install Python dev tools
         run: uv sync --locked
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -46,16 +33,7 @@ jobs:
           node-version-file: package.json
       - name: Install npm tools
         run: npm ci
-      # From the image the Dockerfile names: Dependabot can't bump a run step.
-      - name: Install hadolint
-        run: |
-          image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
-          test -n "$image"
-          container=$(docker create "$image")
-          mkdir -p "$RUNNER_TEMP/bin"
-          docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
-          docker rm "$container"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: $/.github/actions/hadolint
       - name: scripts/lint
         run: scripts/lint
 
@@ -67,20 +45,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The tag of the Dockerfile's uv stage: Dependabot can't bump a `version:`.
-      - name: Read uv's version from the Dockerfile
-        id: uv
-        run: |
-          version=$(sed -n 's/^FROM [^:]*:\([^@ ]*\).* AS uv$/\1/p' .devcontainer/Dockerfile)
-          if [ -z "$version" ]; then
-            echo "::error file=.devcontainer/Dockerfile::no 'FROM <image>:<tag> AS uv' stage - CI installs the uv that stage names"
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
-        with:
-          version: ${{ steps.uv.outputs.version }}
-          enable-cache: true
+      - uses: $/.github/actions/setup-uv
       - name: Install dependencies
         run: uv sync --locked
       # The generated projects' prettier gates use this repository's prettier.
@@ -89,15 +54,7 @@ jobs:
           node-version-file: package.json
       - name: Install npm tools
         run: npm ci
-      - name: Install hadolint
-        run: |
-          image=$(sed -n 's/^FROM \(.*\) AS hadolint$/\1/p' .devcontainer/Dockerfile)
-          test -n "$image"
-          container=$(docker create "$image")
-          mkdir -p "$RUNNER_TEMP/bin"
-          docker cp "$container:/bin/hadolint" "$RUNNER_TEMP/bin/hadolint"
-          docker rm "$container"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: $/.github/actions/hadolint
       - name: Install Chromium's system libraries
         run: uv run playwright install-deps chromium-headless-shell
       - name: pytest

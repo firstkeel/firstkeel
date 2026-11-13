@@ -90,15 +90,24 @@ before changing it.
 
 **Decision:** Every `setup-uv` step - the template's and this repository's - takes its
 `version` from the tag of the Dockerfile's `FROM ... AS uv` stage, read by the step
-before it (`setup_uv` in `templates/_partials/github_actions.yml.jinja`). Not
-`[tool.uv] required-version` in `pyproject.toml`, and not a `version:` written into
-the workflow.
+before it. Both live in one local composite action, `.github/actions/setup-uv/action.yml`
+(the template renders its own), and every workflow job calls that as
+`uses: $/.github/actions/setup-uv`, never `astral-sh/setup-uv` itself. `$/` (GitHub's
+self-repository syntax, zizmor's `self-repository` audit) loads the action from the
+commit that is running; `./` would load whatever the workspace holds by then. Not
+`[tool.uv] required-version` in `pyproject.toml`, and not a `version:` written into the
+workflow.
 
 **Why:** Without a `version`, setup-uv installs the newest uv, so CI drifts from the
 container and a uv release can break CI with no change in the project. Dependabot bumps
 the `FROM` line but neither a workflow input nor `required-version`, so either would be
-a second pin left behind on every bump. hadolint is read from its stage the same way. With
+a second pin left behind on every bump. hadolint is read from its stage the same way, by
+`.github/actions/hadolint/action.yml` - one text in both, which a test holds equal. With
 `docker_image_lock = latest` the tag is `latest`, which setup-uv also floats on.
 `tests/workflows.py` runs the step against the rendered Dockerfile.
+
+A composite action. Dependabot's `directories` adds `/.github/actions/*`, because its
+docs don't promise that `/` reaches `.github/actions/`. The tests fail if an action falls
+outside those directories.
 
 **Revisit when:** The owner decides to.
