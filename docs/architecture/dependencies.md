@@ -3,9 +3,9 @@
 ## Package sets hold names, pins hold versions
 
 **Decision:** `dependencies/package_sets.toml` names packages only. Versions live in
-`pins/pins.toml`, updated by `scripts/update_cached_versions`. Never hand-patch that file,
-even to touch only a new entry. Lockfiles are never templates: `copier.yml`'s tasks
-generate them after rendering.
+`pins/pins.toml`, updated by `scripts/update_cached_versions`. Never hand-patch that
+file, even to touch only a new entry. Lockfiles are never templates: `copier.yml`'s
+tasks generate them after rendering.
 
 **Why:** Any number of sets can share a package without repeating or disagreeing on its
 version. The script bumping unrelated pins along the way is expected and fine.
@@ -44,16 +44,16 @@ do not depend on `pyarrow-stubs`.
 PyArrow 26 as of 2026-11. Stubs that far behind would report errors about an API that
 has moved on. The override is silent in projects that never import PyArrow.
 
-**The cost:** Every PyArrow value is `Any`, so mypy checks nothing about them, and strict
-mypy rejects returning one from a typed function (`no-any-return`). Narrow at the
+**The cost:** Every PyArrow value is `Any`, so mypy checks nothing about them, and
+strict mypy rejects returning one from a typed function (`no-any-return`). Narrow at the
 boundary:
 
 ```python
 rows = int(table.num_rows)  # not: return table.num_rows
 ```
 
-**Revisit when:** PyArrow ships `py.typed`, or `pyarrow-stubs` catches up. Then delete the
-macro from `templates/_partials/components/pyarrow.jinja`.
+**Revisit when:** PyArrow ships `py.typed`, or `pyarrow-stubs` catches up. Then delete
+the macro from `templates/_partials/components/pyarrow.jinja`.
 
 ## Compiled packages need wheels for every Python line
 
@@ -78,8 +78,8 @@ risk.
 
 ## Renovate is for this repository only
 
-**Decision:** Renovate stays out of the templates under `templates/`.
-Generated projects use Dependabot.
+**Decision:** Renovate stays out of the templates under `templates/`. Generated projects
+use Dependabot.
 
 **Why:** The owner's explicit call on 2026-10-23. The reason was not recorded, so ask
 before changing it.
@@ -90,13 +90,13 @@ before changing it.
 
 **Decision:** Every `setup-uv` step - the template's and this repository's - takes its
 `version` from the tag of the Dockerfile's `FROM ... AS uv` stage, read by the step
-before it. Both live in one local composite action, `.github/actions/setup-uv/action.yml`
-(the template renders its own), and every workflow job calls that as
-`uses: $/.github/actions/setup-uv`, never `astral-sh/setup-uv` itself. `$/` (GitHub's
-self-repository syntax, zizmor's `self-repository` audit) loads the action from the
-commit that is running; `./` would load whatever the workspace holds by then. Not
-`[tool.uv] required-version` in `pyproject.toml`, and not a `version:` written into the
-workflow.
+before it. Both live in one local composite action,
+`.github/actions/setup-uv/action.yml` (the template renders its own), and every workflow
+job calls that as `uses: $/.github/actions/setup-uv`, never `astral-sh/setup-uv` itself.
+`$/` (GitHub's self-repository syntax, zizmor's `self-repository` audit) loads the
+action from the commit that is running; `./` would load whatever the workspace holds by
+then. Not `[tool.uv] required-version` in `pyproject.toml`, and not a `version:` written
+into the workflow.
 
 **Why:** Without a `version`, setup-uv installs the newest uv, so CI drifts from the
 container and a uv release can break CI with no change in the project. Dependabot bumps
@@ -107,7 +107,7 @@ a second pin left behind on every bump. hadolint is read from its stage the same
 `tests/workflows.py` runs the step against the rendered Dockerfile.
 
 A composite action. Dependabot's `directories` adds `/.github/actions/*`, because its
-docs don't promise that `/` reaches `.github/actions/`. The tests fail if an action falls
-outside those directories.
+docs don't promise that `/` reaches `.github/actions/`. The tests fail if an action
+falls outside those directories.
 
 **Revisit when:** The owner decides to.

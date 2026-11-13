@@ -33,8 +33,8 @@ scripts/test --online > run.log 2>&1
 rc=$?
 ```
 
-**Why:** `scripts/test; tail run.log` reports the exit code of `tail`. A failed suite has
-already been reported as exit 0 this way.
+**Why:** `scripts/test; tail run.log` reports the exit code of `tail`. A failed suite
+has already been reported as exit 0 this way.
 
 **Revisit when:** Not expected to change.
 
@@ -49,9 +49,9 @@ repository's own: its copies match the template's, and its `scripts/lib.sh` ends
 the nudge.
 
 **Why:** The hook and the script are shipped as they are, not rendered, and the
-playground runs byte-identical copies. A review of a generated project found the
-script untested there and outside its coverage gate. One test file serves both, so
-neither copy of it can drift.
+playground runs byte-identical copies. A review of a generated project found the script
+untested there and outside its coverage gate. One test file serves both, so neither copy
+of it can drift.
 
-**Revisit when:** A second template test needs no render. Then collect a folder
-rather than naming files.
+**Revisit when:** A second template test needs no render. Then collect a folder rather
+than naming files.

@@ -23,14 +23,14 @@
 5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
 -->
 
-1. Update the data paths & credentials in `.devcontainer/.env`
-   (Optional), then open the project in its devcontainer.
-2. Run `scripts/setup_git` there: it initializes the git repository on
-   `main` (your copier answers as the commit identity unless git already has
-   one), turns on the git hooks, commits the project, creates the **private**
-   GitHub repository with your VS Code GitHub sign-in and pushes to it,
-   then creates the `dev` branch from `main`, pushes it and switches to it -
-   work on `dev`, merge into `main`. Then delete the script.
+1. Update the data paths & credentials in `.devcontainer/.env` (Optional), then open the
+   project in its devcontainer.
+2. Run `scripts/setup_git` there: it initializes the git repository on `main` (your
+   copier answers as the commit identity unless git already has one), turns on the git
+   hooks, commits the project, creates the **private** GitHub repository with your VS
+   Code GitHub sign-in and pushes to it, then creates the `dev` branch from `main`,
+   pushes it and switches to it - work on `dev`, merge into `main`. Then delete the
+   script.
 3. Grant your development agents the necessary GitHub access
    [by following these steps](#github-pat-for-agents) - the repository
    exists now, so the token can select it.
@@ -49,23 +49,22 @@ The package lives in `src/{{ package_name }}/`.
 {% endfilter %}
 {%- else -%}
 {% filter reflow_text %}
-The code lives in `src/{{ package_name }}/`. This is not a distributable
-package: `pyproject.toml` has no build system, so uv installs only the
-dependencies and the code is imported from `src/` (the devcontainer and
-pytest both put it on the path).
+The code lives in `src/{{ package_name }}/`. This is not a distributable package:
+`pyproject.toml` has no build system, so uv installs only the dependencies and the code
+is imported from `src/` (the devcontainer and pytest both put it on the path).
 {% endfilter %}
 {%- endif %}
 {%- for paragraph in contributions("readme_development") %}
 {{ paragraph }}
 {%- endfor %}
+{% filter reflow_text %}
 Replace the starter greeting and validation examples and their tests as your
-{{ 'package' if 'distributable' in features else 'project' }} grows. The logging configuration supports `LOG_LEVEL` and
-`LOG_FORMAT=text` or `json`.
-
-`scratchpad/` is for quick, dirty experiments: no linter, formatter, type
-checker or test applies to it - locally, in the git hooks or in CI. Nothing
-outside it may import from it, which ruff enforces; see
-[scratchpad/README.md](scratchpad/README.md).
+{{ 'package' if 'distributable' in features else 'project' }} grows.
+The logging configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`.
+{% endfilter %}
+`scratchpad/` is for quick, dirty experiments: no linter, formatter, type checker or
+test applies to it - locally, in the git hooks or in CI. Nothing outside it may import
+from it, which ruff enforces; see [scratchpad/README.md](scratchpad/README.md).
 
 <!-- prettier-ignore -->
 | Command | Purpose |
@@ -95,9 +94,9 @@ CLIs have a manifest of their own, which only the devcontainer image installs:
 {%- endif %}
 
 {%- set user = dev_user.name %}
-
-The devcontainer runs as `{{ user }}`, a user with UID {{ dev_user.uid }} - the first user's on
-WSL and most Linux desktops - never as root. Only the UID crosses the bind
+{% filter reflow_text %}
+The devcontainer runs as `{{ user }}`, a user with UID {{ dev_user.uid }} - the first
+user's on WSL and most Linux desktops - never as root. Only the UID crosses the bind
 mount, so what `{{ user }}` creates in the repository belongs to you on the host,
 and git trusts the repository. On a Linux host whose user has another UID,
 VS Code renumbers `{{ user }}` to it as it creates the container.
@@ -113,6 +112,7 @@ capability - but `{{ user }}` can read and write everything mounted into it: the
 repository{{ ',' if stack.named_volumes else ' and' }} the data folder{{ ' and the named volumes' if stack.named_volumes }}. Mount nothing else
 into it, and run nothing in it you wouldn't run against the repository on the
 host.
+{% endfilter %}
 {%- for note in contributions("readme_security_note") %}
 {{ note }}
 {%- endfor %}
@@ -148,13 +148,12 @@ see the connection work.
 {%- endfor %}
 {%- if chosen_databases | select("in", stack.services | map(attribute="name") | list) | list %}
 
-The database services publish no ports: only the devcontainer reaches them, by
-service name, and it starts once they pass their healthchecks. CI's test job
-runs the same images as service containers, read from
-`.devcontainer/docker-compose.yml`.
+The database services publish no ports: only the devcontainer reaches them, by service
+name, and it starts once they pass their healthchecks. CI's test job runs the same
+images as service containers, read from `.devcontainer/docker-compose.yml`.
 {%- if contributions("env_example", only=chosen_databases) %}
-Their credentials live in `.devcontainer/.env` and only take effect when the
-data volume is first created.
+Their credentials live in `.devcontainer/.env` and only take effect when the data volume
+is first created.
 {%- endif %}
 {%- endif %}
 {%- for note in contributions("readme_note", only=chosen_databases) %}
@@ -193,8 +192,8 @@ answer themselves - so they need no internet access.
 
 {% filter reflow_text %}
 Starter examples are in `src/{{ package_name }}/examples/<tool>/`, tested in
-`tests/examples/` - each runs against a sample site it ships with. Once you
-are done with them, delete both folders.
+`tests/examples/` - each runs against a sample site it ships with. Once you are done
+with them, delete both folders.
 {% endfilter %}
 {%- endif %}
 {%- endif %}
@@ -231,15 +230,15 @@ them. Move one to `[project.dependencies]` before importing it from
 {% if 'distributable' in features -%}
 ## Releases and repository setup
 
-Versions come from Git tags, with `0.0.0` used before Git metadata exists.
-Create version tags such as `v0.1.0` on commits that have passed CI.
+Versions come from Git tags, with `0.0.0` used before Git metadata exists. Create
+version tags such as `v0.1.0` on commits that have passed CI.
 
 {% filter reflow_text %}
 Before publishing a GitHub Release, configure a PyPI Trusted Publisher for
 `{{ target_name }}/{{ repo_name }}`, workflow `publish.yml`, environment
 {%- if use_paid_github_features %}
-`production`. Create that GitHub environment and its protection rules. The
-publish workflow builds and uploads the release to PyPI.
+`production`. Create that GitHub environment and its protection rules. The publish
+workflow builds and uploads the release to PyPI.
 {%- else %}
 `production`. Create that GitHub environment and protect it with a list of
 branches and tags using naming patterns (**Deployment branches and tags →
@@ -250,36 +249,35 @@ uploads the release to PyPI.
 {%- else -%}
 ## Repository setup
 
-The `version` in `pyproject.toml` is a placeholder, only there so tools and linters
-stop flagging the missing key, but nothing is built or published from it. Track
-releases with Git tags such as `v0.1.0` on projects with a publishing CI. Static
-because a dynamic version makes uv run setuptools to read the metadata, which
-leaves `src/*.egg-info` behind.
+The `version` in `pyproject.toml` is a placeholder, only there so tools and linters stop
+flagging the missing key, but nothing is built or published from it. Track releases with
+Git tags such as `v0.1.0` on projects with a publishing CI. Static because a dynamic
+version makes uv run setuptools to read the metadata, which leaves `src/*.egg-info`
+behind.
 {%- endif %}
 {%- if stack.service_image %}
 
-The production image is the `service` stage of `.devcontainer/Dockerfile`:
-the runtime dependencies and `src/`, running this as an unprivileged user:
+The production image is the `service` stage of `.devcontainer/Dockerfile`: the runtime
+dependencies and `src/`, running this as an unprivileged user:
 
 ```sh
 {{ stack.service_image.argv(package_name) | join(" ") }}
 ```
 
-CI's `image` job builds it on every push; push it to your registry of choice
-from there.
+CI's `image` job builds it on every push; push it to your registry of choice from there.
 {%- endif %}
 
 {%- if repository_visibility == 'public' %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
-committing them does not activate branch or tag protection. Enable private
-vulnerability reporting in repository settings. CodeQL requires a public
-repository or the appropriate GitHub security plan; see its workflow comments.
+committing them does not activate branch or tag protection. Enable private vulnerability
+reporting in repository settings. CodeQL requires a public repository or the appropriate
+GitHub security plan; see its workflow comments.
 {%- elif use_paid_github_features %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
-committing them does not activate branch or tag protection. CodeQL requires
-the appropriate GitHub security plan; see its workflow comments.
+committing them does not activate branch or tag protection. CodeQL requires the
+appropriate GitHub security plan; see its workflow comments.
 {%- endif %}
 
 ## GitHub PAT for Agents

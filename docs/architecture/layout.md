@@ -7,20 +7,19 @@ developed together.
 
 **Decision:** `blueprint-kit` lives in `packages/blueprint_kit/`, a member of the uv
 workspace whose root is this repository's `pyproject.toml`. One `uv.lock` locks both,
-and the root depends on the member, so `uv sync` installs it editable. We turned down
-a separate repository, publishing it, and the former namespace package found through
+and the root depends on the member, so `uv sync` installs it editable. We turned down a
+separate repository, publishing it, and the former namespace package found through
 `PYTHONPATH`.
 
 **Why:** Python here runs under strict mypy and 100% branch coverage, and Jinja runs
-under neither, so logic belongs in the package. That only works if changing Python is
-as cheap as editing a partial: one commit, one test run. A second repository would
-need a release, a version bump and a second CI run for every template change. The
-`PYTHONPATH` namespace package worked, but every tool needed its own workaround to
-find it (`mypy_path`, `explicit_package_bases`, pytest's `pythonpath`, the scripts'
-and compose's environment), and none of them proved it would install.
+under neither, so logic belongs in the package. That only works if changing Python is as
+cheap as editing a partial: one commit, one test run. A second repository would need a
+release, a version bump and a second CI run for every template change. The `PYTHONPATH`
+namespace package worked, but every tool needed its own workaround to find it
+(`mypy_path`, `explicit_package_bases`, pytest's `pythonpath`, the scripts' and
+compose's environment), and none of them proved it would install.
 
-**Revisit when:** A second repository consumes the package, or it is published
-publicly.
+**Revisit when:** A second repository consumes the package, or it is published publicly.
 
 ## `packages/` and `templates/` are siblings, with no root `src/`
 
@@ -29,18 +28,18 @@ template at `templates/copier-env-setup-blueprint/`, and the root has no `src/`.
 `copier.yml` sits at the root and `tests/` at the root as one suite for both.
 
 **Why:** A root `src/` holding a template reads as the root project's source, which it
-isn't. The root is never built. Siblings say what each is, and leave room for a
-second package or template without moving the first. One suite keeps one coverage
-gate and one `scripts/test` run. The root's static placeholder version follows from
-this: a dynamic one makes uv run setuptools for the metadata, and setuptools'
-package discovery refuses a root holding `packages/` and `templates/`.
+isn't. The root is never built. Siblings say what each is, and leave room for a second
+package or template without moving the first. One suite keeps one coverage gate and one
+`scripts/test` run. The root's static placeholder version follows from this: a dynamic
+one makes uv run setuptools for the metadata, and setuptools' package discovery refuses
+a root holding `packages/` and `templates/`.
 
 **Revisit when:** Not expected to change.
 
 ## `copier.yml` is at the root, the template's files in `_subdirectory`
 
-**Decision:** `copier.yml` sits at the repository root, with `_subdirectory:
-templates/copier-env-setup-blueprint`. The shared partials are in
+**Decision:** `copier.yml` sits at the repository root, with
+`_subdirectory: templates/copier-env-setup-blueprint`. The shared partials are in
 `templates/_partials/`, outside the subdirectory, and are included by their path from
 the root. Everything that renders the template, tests included, renders the root with
 `--vcs-ref HEAD`.
@@ -48,15 +47,15 @@ the root. Everything that renders the template, tests included, renders the root
 **Why:** `copier copy gh:owner/repo` only reads `copier.yml` from the root. Copier's
 Jinja loader starts at the root, not at `_subdirectory`, so an include names its path
 from the root. Copier never renders anything outside `_subdirectory`. Partials in
-`templates/_partials/` lets a later template share them. Rendering a git
-repository without `--vcs-ref` uses its newest tag, so once a release is tagged, tests
-and scripts would silently render that tag instead of the working tree. `HEAD`
-includes uncommitted changes. It also renders what git tracks, with the file modes git
-records, just as a consumer gets it.
+`templates/_partials/` lets a later template share them. Rendering a git repository
+without `--vcs-ref` uses its newest tag, so once a release is tagged, tests and scripts
+would silently render that tag instead of the working tree. `HEAD` includes uncommitted
+changes. It also renders what git tracks, with the file modes git records, just as a
+consumer gets it.
 
-**Revisit when:** A second template is added. One root `copier.yml` serves one
-template, or several behind a templated `_subdirectory` that share one questionnaire
-and one tag history.
+**Revisit when:** A second template is added. One root `copier.yml` serves one template,
+or several behind a templated `_subdirectory` that share one questionnaire and one tag
+history.
 
 ## Copier imports `blueprint_kit` from its own environment
 
@@ -65,12 +64,12 @@ imports it from whatever environment copier runs in. Here, `uv run copier` uses 
 workspace's editable install. Anyone else will install the published package next to
 copier once it is on PyPI.
 
-**Why:** Copier has no way to install an extension, or to load one from the
-template's own clone. A plain `copier` without the package fails with `Copier could
-not load some Jinja extensions: No module named 'blueprint_kit'`. A `copier` installed
-outside `uv run` (`uv tool install copier`, say) never sees the editable install. It
-either fails like that or, with an older release installed beside it, renders this
-checkout's template with that release's code.
+**Why:** Copier has no way to install an extension, or to load one from the template's
+own clone. A plain `copier` without the package fails with
+`Copier could not load some Jinja extensions: No module named 'blueprint_kit'`. A
+`copier` installed outside `uv run` (`uv tool install copier`, say) never sees the
+editable install. It either fails like that or, with an older release installed beside
+it, renders this checkout's template with that release's code.
 
 **Revisit when:** The package is published. Then decide how a template version states
 the package versions it works with.
@@ -78,11 +77,11 @@ the package versions it works with.
 ## Jinja holds no complex logic
 
 **Decision:** Jinja may choose between two texts on one condition, loop over data the
-package prepared, look up a literal, join answers and call a package function.
-Nested decisions, `elif`, sorting, filtering, state across a loop, arithmetic and
-parsing go in a `blueprint_kit` function that `copier_extension.py` registers.
-`tests/template/test_jinja_logic.py` parses every Jinja source with Jinja's own
-parser and fails on code over its limits:
+package prepared, look up a literal, join answers and call a package function. Nested
+decisions, `elif`, sorting, filtering, state across a loop, arithmetic and parsing go in
+a `blueprint_kit` function that `copier_extension.py` registers.
+`tests/template/test_jinja_logic.py` parses every Jinja source with Jinja's own parser
+and fails on code over its limits:
 
 | Rule           | Limit | Measures, per macro or per top level                          |
 | -------------- | ----- | ------------------------------------------------------------- |
@@ -93,17 +92,16 @@ parser and fails on code over its limits:
 | `arithmetic`   | 0     | `+ - * / // % **` on values, `int`, `float`, `split` and such |
 | `state`        | 0     | `namespace()`, `.append()` and other mutating calls           |
 
-The limits sit between the simplest cases (`cli_command` and
-`use_paid_github_features` in `copier.yml`, 2 operators each) and
-`dependency_groups()` in `templates/_partials/requirements.toml.jinja` (nesting 3, 4
-operators, 4 sorts and filters). Code that predates the rule is listed in the test's
-`BASELINE` with its measure and reason. Those entries may only shrink. The test fails
-when one grows, improves without lowering its number, or stops tripping without
-being deleted.
+The limits sit between the simplest cases (`cli_command` and `use_paid_github_features`
+in `copier.yml`, 2 operators each) and `dependency_groups()` in
+`templates/_partials/requirements.toml.jinja` (nesting 3, 4 operators, 4 sorts and
+filters). Code that predates the rule is listed in the test's `BASELINE` with its
+measure and reason. Those entries may only shrink. The test fails when one grows,
+improves without lowering its number, or stops tripping without being deleted.
 
 **Why:** Template logic has no type checker and no coverage gate. A branch only runs
-when some test renders the answers that reach it, and a mistake shows up as a wrong
-file in a generated project, not as an error. The same logic in the package is typed,
+when some test renders the answers that reach it, and a mistake shows up as a wrong file
+in a generated project, not as an error. The same logic in the package is typed,
 unit-tested and covered.
 
 **Revisit when:** Jinja gets a type checker and branch coverage.
@@ -114,9 +112,9 @@ unit-tested and covered.
 and the component specs stay inside `blueprint_kit` and ship in its wheel. We turned
 down splitting generic code from template data.
 
-**Why:** One template uses them, and the code that reads each file sits next to it, so
-a split would only add a path between them. Renovate and
-`scripts/update_cached_versions` find `pins.toml` in the package.
+**Why:** One template uses them, and the code that reads each file sits next to it, so a
+split would only add a path between them. Renovate and `scripts/update_cached_versions`
+find `pins.toml` in the package.
 
 **Revisit when:** A second template exists. Then its data needs a home that is not the
 first template's package.
@@ -128,33 +126,31 @@ first template's package.
 wrapped and ends its brackets with a trailing comma, if it holds more than one name or
 could outgrow 88 columns. `package_name` is capped at 40 characters
 (`PACKAGE_NAME_MAX_LENGTH` in `validation.py`), where every single-name import still
-fits on one line. We turned down a copier task that runs `scripts/fix` after
-rendering.
+fits on one line. We turned down a copier task that runs `scripts/fix` after rendering.
 
 Prose that holds an answer - a Markdown paragraph, or a comment - goes through a
 `{% filter reflow_text %}` block instead of being wrapped by hand. `reflow_text` in
 `text.py` rewraps it to `LINE_LENGTH` once the answers are in, with a `prefix` - an
-indent, or a comment marker - and never breaks before a word that would start a
-Markdown list, quote or heading, or inside a code span, so a quoted command can be
-copied from the rendered source. Where the only way to honor both is a line past the
-width, it takes the long line: the linters report that, while a stray list item
-renders wrong silently. Headings can't be rewrapped, so `project_name` is
-capped where `# <name> documentation` still fits (72). `project_description` is capped
-at GitHub's 350 characters for a repository description, and goes through the
-`reflow_text` filter wherever Markdown shows it. Commands quoted in comments, like the
-`docker build` example in the Dockerfile, stay as written: a rewrapped command can't be
-pasted.
+indent, or a comment marker - and never breaks before a word that would start a Markdown
+list, quote or heading, or inside a code span, so a quoted command can be copied from
+the rendered source. Where the only way to honor both is a line past the width, it takes
+the long line: the linters report that, while a stray list item renders wrong silently.
+Headings can't be rewrapped, so `project_name` is capped where `# <name> documentation`
+still fits (72). `project_description` is capped at GitHub's 350 characters for a
+repository description, and goes through the `reflow_text` filter wherever Markdown
+shows it. Commands quoted in comments, like the `docker build` example in the
+Dockerfile, stay as written: a rewrapped command can't be pasted.
 
-**Why:** Ruff's import sorter and formatter put a statement on one line when it fits,
-so a fixed layout is right for one name length and fails `scripts/lint` for another.
-Both leave a bracket with a magic trailing comma wrapped, at any length. A fix-up task
-would also run again on every `copier update` and rewrite the user's code. It would
-hide the bug from the tests, which render with `--skip-tasks`. Prose wrapped by hand
-around an answer is right for one length only too, and keeping each answer at the end
-of its line - which rumdl lets overflow by one word - made the sentences read oddly.
+**Why:** Ruff's import sorter and formatter put a statement on one line when it fits, so
+a fixed layout is right for one name length and fails `scripts/lint` for another. Both
+leave a bracket with a magic trailing comma wrapped, at any length. A fix-up task would
+also run again on every `copier update` and rewrite the user's code. It would hide the
+bug from the tests, which render with `--skip-tasks`. Prose wrapped by hand around an
+answer is right for one length only too, and keeping each answer at the end of its
+line - which rumdl lets overflow by one word - made the sentences read oddly.
 `test_rendered_project_fits_line_length_at_any_name_length` in
-`tests/template/test_linters.py` renders the sample names and the longest accepted
-ones, with every component, and runs ruff and rumdl over both.
+`tests/template/test_linters.py` renders the sample names and the longest accepted ones,
+with every component, and runs ruff and rumdl over both.
 
 **Revisit when:** Ruff can be told to keep a template's layout, or the line length
 changes. The caps and the test follow `LINE_LENGTH` and `PACKAGE_NAME_MAX_LENGTH`.
@@ -167,9 +163,9 @@ project's executables as `100755`, and nothing else. They come from
 template path. `scripts/update_executables` rewrites it; a test fails while it is stale.
 At render time `executable_paths()` names each path as copier does (`.jinja` off, a part
 rendered empty skips the file), so the script lists only files this project has. Turned
-down: `scripts/*`, which catches the sourced `scripts/lib.sh`; every file with a shebang,
-which reaches beyond the template's own files; a hand-written list, which drifts; and
-`find -executable`, which reads the disk.
+down: `scripts/*`, which catches the sourced `scripts/lib.sh`; every file with a
+shebang, which reaches beyond the template's own files; a hand-written list, which
+drifts; and `find -executable`, which reads the disk.
 
 **Why:** On a Windows filesystem `git init` sets `core.filemode=false`, and git then
 adds every new file as `100644` whatever the disk says. The first commit would ship
