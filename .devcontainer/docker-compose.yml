@@ -29,8 +29,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       LOG_FORMAT: ${LOG_FORMAT:-text}
       DATA_PATH: ${DATA_PATH_DOCKER}
-      # gh's own login would not survive a rebuild. Empty falls back to
-      # `gh auth login`; git uses the Dev Containers credential helper.
+      # gh's own login would not survive a rebuild.
       GH_TOKEN: ${GH_TOKEN_CP:-}
       # Outside /workspace, so it doesn't sync back to the host.
       COVERAGE_FILE: /tmp/.coverage
