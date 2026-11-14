@@ -23,8 +23,9 @@
 5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
 -->
 
-1. Update the data paths & credentials in `.devcontainer/.env` (Optional), then open the
-   project in its devcontainer.
+1. Copy `.devcontainer/.env.example` to `.devcontainer/.env` if it doesn't exist, update
+   its data paths & credentials there (Optional), then open the project in its
+   devcontainer.
 2. Run `scripts/setup_git` there: it initializes the git repository on `main` (your
    copier answers as the commit identity unless git already has one), turns on the git
    hooks, commits the project, creates the **private** GitHub repository with your VS
@@ -82,7 +83,7 @@ enforces; see [scratchpad/README.md](scratchpad/README.md).
 | `scripts/missing_commands` | Rank the commands the devcontainer lacked, to bake the frequent ones into the image |
 {%- if 'distributable' in features %}
 | `uv build` | Build the sdist and wheel |
-| `scripts/check_build` | Build and test an installed wheel |
+| `scripts/check_build` | Build the wheel and smoke-test it installed |
 {%- endif %}
 
 {% filter reflow_text %}
@@ -94,31 +95,12 @@ devcontainer image installs:
 {%- endif %}
 {% endfilter %}
 
-{% set user = dev_user.name -%}
 {% filter reflow_text %}
-The devcontainer runs as `{{ user }}`, a user with UID {{ dev_user.uid }} - the first
-user's on WSL and most Linux desktops - never as root. Only the UID crosses the bind
-mount, so what `{{ user }}` creates in the repository belongs to you on the host,
-and git trusts the repository. On a Linux host whose user has another UID,
-VS Code renumbers `{{ user }}` to it as it creates the container.
-`{{ user }}` installs packages without root: `uv add`, `pip install` and
-`npm install -g` write to `/usr/local` through its `devtools` group, and
-`uv tool install`, `uvx` and `pip install --user` to its home. It can't
-become root - `no-new-privileges` in `.devcontainer/docker-compose.yml`
-disables `sudo` and `su` - so neither can a coding agent running as it: a
-system package goes in `.devcontainer/Dockerfile`, or for a one-off, from the
-host: `docker exec --user root <container> sh -c 'apt-get update && apt-get install -y <package>'`.
-The container is the boundary - `no-new-privileges` and a dropped `NET_RAW`
-capability - but `{{ user }}` can read and write everything mounted into it: the
-repository{{ ',' if stack.named_volumes else ' and' }} the data folder{{ ' and the named volumes' if stack.named_volumes }}. Mount nothing else
-into it, and run nothing in it you wouldn't run against the repository on the
-host.
-{% for note in contributions("readme_security_note") %}
-{{ note }}
-{% endfor %}
-{% if stack.service_image %}
-The production image is different: its code runs as an unprivileged user.
-{% endif %}
+The devcontainer runs as `{{ dev_user.name }}`, never as root, and can't become root, so
+a system package goes in `.devcontainer/Dockerfile`.
+[docs/architecture/development.md](docs/architecture/development.md) says why, how
+`{{ dev_user.name }}` installs packages without root, and what the container does and
+doesn't protect.
 {% endfilter %}
 {%- if stack.required_by %}
 

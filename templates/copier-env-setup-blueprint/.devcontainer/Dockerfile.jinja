@@ -166,7 +166,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # every file into a new layer) so installs work without root; setgid, so what
 # gets installed later inherits the group. Its own group because VS Code's UID
 # renumbering changes {{ user }}'s. Last in the stage, so it covers everything
-# installed above - see the README's Development section.
+# installed above - see docs/architecture/development.md.
 RUN groupadd --gid {{ dev_user.uid }} {{ user }} \
     && useradd --uid {{ dev_user.uid }} --gid {{ user }} --create-home --shell /bin/bash {{ user }} \
     && groupadd --system devtools \

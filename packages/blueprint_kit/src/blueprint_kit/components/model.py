@@ -187,10 +187,13 @@ MACROS: Mapping[str, str] = {
     # README.md
     "readme_development": "A paragraph under Development.",
     "readme_commands": "Rows of the command table.",
-    "readme_security_note": "Sentences after the one on what the devcontainer can reach.",
     "readme_row": "Its row in its category's table.",
     "readme_note": "Text under its category's table - no headings.",
     "readme_section": "A section of its own, after the categories' sections.",
+    # docs/architecture/development.md
+    "development_security_note": (
+        "Sentences after the one on what the devcontainer can reach."
+    ),
     # AGENTS.md
     "agents_section": "A section of its own.",
     # src/<package>/starter_sample.py

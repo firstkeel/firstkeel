@@ -142,8 +142,8 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     assert ("# persistent virtual drive mappings" in compose_text) is bool(
         harness_volumes
     )
-    readme = (project_dir / "README.md").read_text()
-    assert ("and the named volumes" in readme) is bool(harness_volumes)
+    development = (project_dir / "docs/architecture/development.md").read_text()
+    assert ("and the named volumes" in development) is bool(harness_volumes)
     devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
     for harness in HARNESSES:
         for extension in component(harness).vscode_extensions:
