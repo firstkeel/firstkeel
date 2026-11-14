@@ -38,11 +38,11 @@ project_name:
 
 target_name:
   type: str
-  help: GitHub user or organization slug (ex. `my-user-1` or `my-org-1`)
-  default: "{{ unset_if_none(slug_or_none(default_git_user())) }}"
+  help: GitHub user or organization name (ex. `my-user-1` or `my-org-1`)
+  default: "{{ unset_if_none(owner_or_none(default_git_user())) }}"
   validator: >-
-    {% if not is_slug(target_name) %}
-    target_name {{ SLUG_HELP }}
+    {% if not is_owner(target_name) %}
+    target_name {{ OWNER_HELP }}
     {% endif %}
 
 target_email:
@@ -57,10 +57,10 @@ target_email:
 repo_name:
   type: str
   help: GitHub repository name (ex. `my-repo-1`)
-  default: "{{ unset_if_none(slug_or_none(project_name | slugify)) }}"
+  default: "{{ unset_if_none(repo_name_or_none(project_name | slugify)) }}"
   validator: >-
-    {% if not is_slug(repo_name) %}
-    repo_name {{ SLUG_HELP }}
+    {% if not is_repo_name(repo_name) %}
+    repo_name {{ REPO_NAME_HELP }}
     {% endif %}
 
 repository_visibility:

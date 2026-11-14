@@ -58,7 +58,7 @@ RULES: Final = {
     "operators": Rule(
         3,
         "and/or/not, comparisons, `is` tests and inline if-else in one expression",
-        f"{MOVE_IT} as a predicate, such as is_slug()",
+        f"{MOVE_IT} as a predicate, such as is_repo_name()",
     ),
     "data-shaping": Rule(
         0,
