@@ -20,6 +20,12 @@ permissions: {}
 
 jobs:
   analyze:
+{%- if repository_visibility == 'public' %}
+    # scripts/setup_git creates the repository private, and the upload fails
+    # there, so skip until it goes public. `visibility == 'public'` rather than
+    # `!private`: if a payload lacks the field, this skips instead of failing.
+    if: {% raw %}github.event.repository.visibility == 'public'{% endraw %}
+{%- endif %}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

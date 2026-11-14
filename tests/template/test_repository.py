@@ -131,7 +131,17 @@ def test_paid_github_features_follow_the_visibility(
     assert answers.get("include_paid_github_features") is recorded
     assert "use_paid_github_features" not in answers
     included = visibility == "public" or paid == "true"
-    assert (project_dir / ".github/workflows/codeql.yml").exists() is included
+    codeql = project_dir / ".github/workflows/codeql.yml"
+    assert codeql.exists() is included
+    if included:
+        # setup_git creates every repository private: a public answer skips
+        # CodeQL until the repository goes public, a paid private one runs it.
+        analyze = yaml.safe_load(codeql.read_text())["jobs"]["analyze"]
+        assert analyze.get("if") == (
+            "github.event.repository.visibility == 'public'"
+            if visibility == "public"
+            else None
+        )
     assert (project_dir / ".github/rulesets").exists() is included
     assert (project_dir / ".github/CODEOWNERS").exists() is included
     publish = (project_dir / ".github/workflows/publish.yml").read_text()
