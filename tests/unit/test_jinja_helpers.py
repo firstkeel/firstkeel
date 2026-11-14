@@ -1,10 +1,14 @@
 """Unit tests for the filters and globals the template's Jinja extension adds."""
 
 import shlex
+import string
 from datetime import UTC, datetime
+from itertools import pairwise
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from jinja2 import Environment
 
 from blueprint_kit import copier_extension, dates, slug, text, validation
@@ -34,8 +38,12 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert callable(default_git_email)
     assert default_git_email() == "octocat@example.com"
     assert env.globals["current_year"] is dates.current_year
-    assert env.globals["is_slug"] is validation.is_slug
-    assert env.globals["SLUG_HELP"] == validation.SLUG_HELP
+    assert env.globals["is_owner"] is validation.is_owner
+    assert env.globals["owner_or_none"] is validation.owner_or_none
+    assert env.globals["OWNER_HELP"] == validation.OWNER_HELP
+    assert env.globals["is_repo_name"] is validation.is_repo_name
+    assert env.globals["repo_name_or_none"] is validation.repo_name_or_none
+    assert env.globals["REPO_NAME_HELP"] == validation.REPO_NAME_HELP
     assert env.globals["is_package_name"] is validation.is_package_name
     assert env.globals["package_name_or_none"] is validation.package_name_or_none
     assert env.globals["PACKAGE_NAME_HELP"] == validation.PACKAGE_NAME_HELP
@@ -149,16 +157,79 @@ def test_project_type_descriptions_fit_their_limit() -> None:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        ("my-project2", "my-project2"),
-        ("a", None),
-        ("My-Project", None),
-        ("2project", None),
-        (42, None),
+        ("my-user-1", True),
+        ("x", True),
+        ("1password", True),
+        ("PyCQA", True),
+        ("a" * 39, True),
+        ("a" * 40, False),
+        ("abc\n", False),
+        ("a-", False),
+        ("-a", False),
+        ("a--b", False),
+        ("my_user", False),
+        ("", False),
+        (42, False),
     ],
 )
-def test_slug_or_none(value: object, expected: str | None) -> None:
-    assert validation.is_slug(value) is (expected is not None)
-    assert validation.slug_or_none(value) == expected
+def test_is_owner(value: object, expected: bool) -> None:
+    assert validation.is_owner(value) is expected
+    assert validation.owner_or_none(value) == (value if expected else None)
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("my-repo-1", True),
+        ("x", True),
+        ("1password", True),
+        ("my_repo", True),
+        ("foo.js", True),
+        ("a" * 100, True),
+        ("a" * 101, False),
+        ("abc\n", False),
+        ("a-", False),
+        ("a--b", False),
+        (".", False),
+        ("..", False),
+        (".github", False),
+        # GitHub allows these; Docker image and npm package names don't.
+        ("MyRepo", False),
+        ("_private", False),
+        ("", False),
+        (42, False),
+    ],
+)
+def test_is_repo_name(value: object, expected: bool) -> None:
+    assert validation.is_repo_name(value) is expected
+    assert validation.repo_name_or_none(value) == (value if expected else None)
+
+
+# Few characters, so separators land next to each other and at the ends often.
+_NAME_TEXT = st.text(alphabet="aZ0-._\n ", max_size=8)
+
+
+def _separated(value: str, chars: str, separators: str) -> bool:
+    """The regex-free reading: alphanumeric runs joined by single separators."""
+    return (
+        value != ""
+        and all(char in chars or char in separators for char in value)
+        and value[0] not in separators
+        and value[-1] not in separators
+        and not any(a in separators and b in separators for a, b in pairwise(value))
+    )
+
+
+@given(_NAME_TEXT)
+def test_is_owner_matches_githubs_rule(value: str) -> None:
+    alphanumeric = string.ascii_letters + string.digits
+    assert validation.is_owner(value) is _separated(value, alphanumeric, "-")
+
+
+@given(_NAME_TEXT)
+def test_is_repo_name_matches_its_rule(value: str) -> None:
+    lowercase = string.ascii_lowercase + string.digits
+    assert validation.is_repo_name(value) is _separated(value, lowercase, "._-")
 
 
 @pytest.mark.parametrize(

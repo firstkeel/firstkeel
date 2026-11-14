@@ -32,7 +32,7 @@ def package_name_or_none(value: object) -> str | None:
     """
     Pass a value through only if it is a valid package name.
 
-    The package_name counterpart of `slug_or_none`: a repo_name longer than the
+    The package_name counterpart of `repo_name_or_none`: a repo_name longer than the
     package name limit, or one that is a keyword, would otherwise suggest a
     default the question's own validator rejects - and abort the run.
 
@@ -67,28 +67,73 @@ def is_short_text(value: object, max_length: int) -> bool:
     return isinstance(value, str) and len(value) <= max_length
 
 
-_SLUG = re.compile(r"^[a-z][a-z0-9\-]+$")
+# GitHub's rule for user and organization names.
+OWNER_MAX_LENGTH = 39
+_OWNER = re.compile(r"[A-Za-z0-9](?:-?[A-Za-z0-9])*")
 
-SLUG_HELP = "must start with a letter, followed one or more letters, digits or dashes all lowercase."
+OWNER_HELP = (
+    "must be a GitHub user or organization name: letters, digits and single "
+    "hyphens, not starting or ending with a hyphen, at most "
+    f"{OWNER_MAX_LENGTH} characters."
+)
+
+# Narrower than GitHub's rule ([A-Za-z0-9._-], not `.` or `..`): the name is
+# also the Docker image name, which must be lowercase with separators only
+# between alphanumerics, and part of the npm package name, which must be
+# lowercase and can't start with `.` or `_`.
+REPO_NAME_MAX_LENGTH = 100
+_REPO_NAME = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*")
+
+REPO_NAME_HELP = (
+    "must be lowercase letters and digits, joined by single `.`, `_` or `-`, "
+    f"at most {REPO_NAME_MAX_LENGTH} characters - it is also the Docker image "
+    "and npm package name, which must be lowercase."
+)
 
 
-def is_slug(value: object) -> bool:
-    """Whether a value is a valid slug. Never raises, whatever it is handed."""
-    return isinstance(value, str) and bool(_SLUG.search(value))
+def _full_match(pattern: re.Pattern[str], value: object, max_length: int) -> bool:
+    # fullmatch, not search with `$`: `$` also matches before a trailing newline.
+    return (
+        isinstance(value, str)
+        and len(value) <= max_length
+        and pattern.fullmatch(value) is not None
+    )
 
 
-def slug_or_none(value: object) -> str | None:
+def is_owner(value: object) -> bool:
+    """Whether a value is a GitHub user or organization name. Never raises."""
+    return _full_match(_OWNER, value, OWNER_MAX_LENGTH)
+
+
+def is_repo_name(value: object) -> bool:
+    """Whether a value is a repository name every consumer accepts. Never raises."""
+    return _full_match(_REPO_NAME, value, REPO_NAME_MAX_LENGTH)
+
+
+def owner_or_none(value: object) -> str | None:
     """
-    Pass a value through only if it is a valid slug.
+    Pass a value through only if it is a GitHub user or organization name.
 
     Copier validates the rendered `default` of a question and aborts the whole
     run when it fails, so a helper must never suggest a value it would reject.
     Returning None lets `copier.yml` render `UNSET` and prompt instead.
 
     Returns:
-        str | None: The value if it is a valid slug, otherwise None.
+        str | None: The value if it is an owner name, otherwise None.
     """
-    return str(value) if is_slug(value) else None
+    return str(value) if is_owner(value) else None
+
+
+def repo_name_or_none(value: object) -> str | None:
+    """
+    Pass a value through only if it is a valid repository name.
+
+    The repo_name counterpart of `owner_or_none`.
+
+    Returns:
+        str | None: The value if it is a repository name, otherwise None.
+    """
+    return str(value) if is_repo_name(value) else None
 
 
 EMAIL_HELP = "must be an email address, like `name@example.com`."
@@ -114,7 +159,7 @@ def email_or_none(value: object) -> str | None:
     """
     Pass a value through only if it is an email address.
 
-    The email counterpart of `slug_or_none`: a suggested default must pass the
+    The email counterpart of `owner_or_none`: a suggested default must pass the
     question's own validator.
 
     Returns:

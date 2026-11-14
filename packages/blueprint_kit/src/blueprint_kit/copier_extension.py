@@ -59,7 +59,8 @@ class CopierExtension(Extension):
         environment.globals["default_git_email"] = get_default_email
         environment.globals["current_year"] = dates.current_year
         environment.globals["unset_if_none"] = cqd.unset_if_none
-        environment.globals["is_slug"] = validation.is_slug
+        environment.globals["is_owner"] = validation.is_owner
+        environment.globals["is_repo_name"] = validation.is_repo_name
         environment.globals["is_package_name"] = validation.is_package_name
         environment.globals["package_name_or_none"] = validation.package_name_or_none
         environment.globals["PACKAGE_NAME_HELP"] = validation.PACKAGE_NAME_HELP
@@ -77,8 +78,10 @@ class CopierExtension(Extension):
         environment.globals["PROJECT_DESCRIPTION_MAX_LENGTH"] = (
             validation.PROJECT_DESCRIPTION_MAX_LENGTH
         )
-        environment.globals["slug_or_none"] = validation.slug_or_none
-        environment.globals["SLUG_HELP"] = validation.SLUG_HELP
+        environment.globals["owner_or_none"] = validation.owner_or_none
+        environment.globals["repo_name_or_none"] = validation.repo_name_or_none
+        environment.globals["OWNER_HELP"] = validation.OWNER_HELP
+        environment.globals["REPO_NAME_HELP"] = validation.REPO_NAME_HELP
         environment.globals["is_email"] = validation.is_email
         environment.globals["email_or_none"] = validation.email_or_none
         environment.globals["EMAIL_HELP"] = validation.EMAIL_HELP
