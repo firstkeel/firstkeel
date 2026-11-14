@@ -5,15 +5,12 @@
 # Checks the working tree, not the pushed commits: stash-and-restore would be
 # fragile, and CI checks the commits anyway.
 
-zero_sha="0000000000000000000000000000000000000000"
-
 pushing_commits=""
 while read -r _local_ref local_sha remote_ref _remote_sha; do
   case "$remote_ref" in
     refs/heads/*)
-      if [ "$local_sha" != "$zero_sha" ]; then
-        pushing_commits=1
-      fi
+      # A deletion sends an all-zero SHA: 40 digits, or 64 in a SHA-256 repository.
+      case "$local_sha" in *[!0]*) pushing_commits=1 ;; esac
       ;;
   esac
 done
