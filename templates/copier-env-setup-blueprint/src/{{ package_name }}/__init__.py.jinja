@@ -1,7 +1,7 @@
 """
 The package's public API.
 
-`Person` and `greet` are the disposable starter code from `starter_sample`. When you 
+`Person` and `greet` are the disposable starter code from `starter_sample`. When you
 delete that module, replace them here with your own API.
 """
 {%- if 'distributable' in features %}
@@ -22,7 +22,7 @@ try:
 except PackageNotFoundError:  # pragma: no cover - only if the package isn't installed
     __version__ = "0.0.0"
 
-__all__ = ["__version__", "Person", "greet"]
+__all__ = ["Person", "__version__", "greet"]
 {%- else %}
 
 __all__ = ["Person", "greet"]
