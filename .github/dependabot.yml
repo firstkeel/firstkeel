@@ -55,3 +55,6 @@ updates:
       # The line must move with requires-python, so by hand; digests still update.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
+      # The major must move with engines.node, so by hand.
+      - dependency-name: node
+        update-types: [version-update:semver-major]
