@@ -233,13 +233,16 @@ EVERY_COMPONENT = (
         ["ruff", "check", "--no-cache", "."],
         ["ruff", "format", "--check", "--no-cache", "."],
         ["rumdl", "check", "--no-cache", "."],
+        # prettier only caches with --cache. It reads the render's own
+        # .prettierignore, so it runs from the render.
+        ["prettier", "--check", "."],
     ],
     ids=" ".join,
 )
 @pytest.mark.parametrize("components", [(), EVERY_COMPONENT], ids=["none", "every"])
 @pytest.mark.parametrize("names", [(), LONGEST_NAMES], ids=["sample", "longest"])
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
-def test_rendered_project_fits_line_length_at_any_name_length(
+def test_rendered_project_passes_formatters_at_any_name_length(
     rendered: Rendered,
     project_type: str,
     names: tuple[str, ...],
@@ -252,7 +255,13 @@ def test_rendered_project_fits_line_length_at_any_name_length(
     # at every length - this proves every such line has one. The same goes
     # for repo_name, which reaches the code as a string. In Markdown, rumdl
     # lets a line overflow only by one word, so an answer without spaces ends
-    # its line, and free text is capped where its line still fits.
+    # its line, and free text is capped where its line still fits. prettier
+    # wraps YAML and JSON at its own width, and a project type's features
+    # add lines of their own - hence every type.
+    assert shutil.which(gate[0]), (
+        f"{gate[0]} not on PATH - rebuild the devcontainer, or run 'npm ci' and"
+        " 'uv sync' at the root."
+    )
     project_dir = rendered(f"project_type={project_type}", *names, *components)
     run = subprocess.run(
         gate, cwd=project_dir, capture_output=True, text=True, check=False

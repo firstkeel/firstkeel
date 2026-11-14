@@ -13,29 +13,29 @@ from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render, write_dirty_
 
 pytestmark = pytest.mark.online
 
-# prettier is left to the generated project's CI; typos and zizmor run in
-# tests/template/test_linters.py.
+# What the project's CI lint job runs: its own lockfiles, then scripts/lint -
+# every check, not a list kept here that drifts from it. npm ci puts the
+# project's pinned prettier in node_modules/.bin, which scripts/lint puts
+# first on PATH - so the gate is the project's prettier, not this container's.
 STATIC_GATES = (
     ["uv", "sync", "--locked"],
-    ["uv", "run", "ruff", "check", "."],
-    ["uv", "run", "ruff", "format", "--check", "."],
-    ["uv", "run", "rumdl", "check", "."],
-    ["uv", "run", "tombi", "format", "--check", "."],
-    ["uv", "run", "tombi", "lint", "--error-on-warnings", "."],
-    ["uv", "run", "validate-pyproject", "pyproject.toml"],
-    ["uv", "run", "mypy"],
+    ["npm", "ci", "--no-audit", "--no-fund"],
+    ["scripts/lint"],
 )
 # What the project's CI runs - in parallel, its default number of workers.
 PYTEST_GATE = ["scripts/test", "--online"]
 
 
-def init_git(project_dir: Path) -> None:
+def generate(project_dir: Path, *answers: str) -> None:
     """
-    Make the project a git repository - the README's first step.
+    Render with the tasks on, then make the project a git repository.
 
-    The linters skip what .gitignore skips only in a git repository - here,
-    the .venv, where crawlee ships a template pyproject.toml of its own.
+    git init is the README's first step, and scripts/lint refuses to run
+    without it: typos skips what .gitignore skips only in a git repository -
+    here, the .venv, where crawlee ships a template pyproject.toml of its own.
     """
+    result = render(project_dir, *answers, tasks=True)
+    assert result.returncode == 0, result.stderr
     subprocess.run(["git", "init", "--quiet"], cwd=project_dir, check=True)
 
 
@@ -49,7 +49,14 @@ def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
         key: value
         for key, value in os.environ.items()
         if key
-        not in {"UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV", "PYTHONPATH", "COVERAGE_FILE"}
+        not in {
+            "UV_PROJECT_ENVIRONMENT",
+            "VIRTUAL_ENV",
+            "PYTHONPATH",
+            "COVERAGE_FILE",
+            # This container's npm tools: the project resolves its own.
+            "NODE_PATH",
+        }
     }
     # A generated project runs Chromium sandboxed by default, which needs user
     # namespaces: its devcontainer's seccomp profile allows them, this one's
@@ -74,14 +81,11 @@ def test_generated_project_passes_its_own_gates(
     tmp_path: Path, project_type: str, python_version: str
 ) -> None:
     # On the Python line each answer picks, which uv downloads if needed.
-    result = render(
+    generate(
         tmp_path,
         f"project_type={project_type}",
         f"python_version={python_version}",
-        tasks=True,
     )
-    assert result.returncode == 0, result.stderr
-    init_git(tmp_path)
     assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
     # uv reads the metadata without leaving build debris in the working tree.
     assert not list(tmp_path.glob("src/*.egg-info"))
@@ -90,13 +94,11 @@ def test_generated_project_passes_its_own_gates(
 def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
     # Only the embedded databases' tests run: the servers' need services this
     # devcontainer doesn't run.
-    result = render(
+    generate(
         tmp_path,
         f"databases={json.dumps(list(component_choices('databases').values()))}",
         "include_examples=true",
-        tasks=True,
     )
-    assert result.returncode == 0, result.stderr
     assert_gates_pass(
         tmp_path,
         *STATIC_GATES,
@@ -119,13 +121,11 @@ def test_examples_pass_every_gate(tmp_path: Path) -> None:
     databases = component_choices("databases").values()
     with_example = [d for d in databases if component(d).example]
     assert all(component(d).service is None for d in with_example)
-    result = render(
+    generate(
         tmp_path,
         f"databases={json.dumps(with_example)}",
         "include_examples=true",
-        tasks=True,
     )
-    assert result.returncode == 0, result.stderr
     assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
     delete_examples(tmp_path)
     assert_gates_pass(tmp_path, ["uv", "run", "mypy"], PYTEST_GATE)
@@ -133,14 +133,11 @@ def test_examples_pass_every_gate(tmp_path: Path) -> None:
 
 def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
     # Chromium included. Deleting the examples must leave every gate passing too.
-    result = render(
+    generate(
         tmp_path,
         f"web_automation={json.dumps(list(component_choices('web_automation').values()))}",
         "include_examples=true",
-        tasks=True,
     )
-    assert result.returncode == 0, result.stderr
-    init_git(tmp_path)
     chromium = ["uv", "run", "playwright", "install", "--only-shell", "chromium"]
     assert_gates_pass(tmp_path, *STATIC_GATES, chromium, PYTEST_GATE)
     delete_examples(tmp_path)
@@ -150,13 +147,10 @@ def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
 def test_notebook_project_passes_every_gate(tmp_path: Path) -> None:
     # The starter notebook passes lint - marimo's own format included - and
     # marimo's check, and the suite runs it.
-    result = render(
+    generate(
         tmp_path,
         f"notebooks={json.dumps(list(component_choices('notebooks').values()))}",
-        tasks=True,
     )
-    assert result.returncode == 0, result.stderr
-    init_git(tmp_path)
     marimo_check = ["uv", "run", "marimo", "check", "--strict", "notebooks"]
     assert_gates_pass(tmp_path, *STATIC_GATES, marimo_check, PYTEST_GATE)
 
@@ -164,14 +158,11 @@ def test_notebook_project_passes_every_gate(tmp_path: Path) -> None:
 def test_dataframe_project_passes_every_gate(tmp_path: Path) -> None:
     # Strict mypy must accept each library: pandas through its stubs, PyArrow
     # through its override.
-    result = render(
+    generate(
         tmp_path,
         'databases=["sqlite"]',
         f"dataframes={json.dumps(list(component_choices('dataframes').values()))}",
-        tasks=True,
     )
-    assert result.returncode == 0, result.stderr
-    init_git(tmp_path)
     (tmp_path / "src/sample_project/frames.py").write_text(
         '''"""Use every dataframe library."""
 
@@ -203,9 +194,7 @@ def test_rows() -> None:
 
 def test_scratchpad_is_exempt_from_every_gate(tmp_path: Path) -> None:
     # scratchpad/ full of dirty files must pass every real entry point.
-    result = render(tmp_path, tasks=True)
-    assert result.returncode == 0, result.stderr
-    init_git(tmp_path)
+    generate(tmp_path)
     write_dirty_files(tmp_path / "scratchpad")
     subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
     assert_gates_pass(

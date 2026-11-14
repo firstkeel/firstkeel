@@ -1,0 +1,20 @@
+databases:
+  - redis
+dataframes: []
+docker_image_lock: digest
+github_action_lock: sha
+harnesses:
+  - claude_code
+license_type: apache_2_0
+notebooks: []
+package_name: test_python_package
+project_description: A Python package.
+project_name: Test Python Package
+project_type: python-package
+python_version: previous
+repo_name: test-python-package
+repository_visibility: public
+target_email: 116513903+ka-rb0@users.noreply.github.com
+target_name: ka-rb0
+version_constraint: minimum
+web_automation: []
