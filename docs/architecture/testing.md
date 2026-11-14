@@ -55,3 +55,22 @@ of it can drift.
 
 **Revisit when:** A second template test needs no render. Then collect a folder rather
 than naming files.
+
+## Two layers lint a render: the container's tools offline, `scripts/lint` online
+
+**Decision:** `tests/template/test_linters.py` runs each offline linter straight from
+this container over a matrix of renders: every project type, the longest names, and
+every component. The online `tests/e2e/test_generated_gates.py` runs the generated
+project's own `scripts/lint` after `git init`, `uv sync --locked` and `npm ci`, so every
+check runs with the project's own pinned tools.
+
+**Why:** `scripts/lint` can't run offline. `uv run` needs the project's synced venv,
+tombi's lint fetches schemas, and mypy needs the dependencies. The offline layer keeps
+the broad matrix fast. The online layer has no gate list of its own to drift: an earlier
+hand-kept list left prettier out, and a `python-package` render shipped a `ci.yml`
+prettier rejected. The container's prettier and the template's pin are moved by
+different bots, Dependabot and Renovate, and a patch release can change formatting.
+`npm ci` makes sure the online layer proves the pinned version.
+
+**Revisit when:** `scripts/lint` gets an offline mode. Then the offline layer can call
+it.

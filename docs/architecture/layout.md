@@ -154,9 +154,9 @@ also run again on every `copier update` and rewrite the user's code. It would hi
 bug from the tests, which render with `--skip-tasks`. Prose wrapped by hand around an
 answer is right for one length only too, and keeping each answer at the end of its
 line - which rumdl lets overflow by one word - made the sentences read oddly.
-`test_rendered_project_fits_line_length_at_any_name_length` in
+`test_rendered_project_passes_formatters_at_any_name_length` in
 `tests/template/test_linters.py` renders the sample names and the longest accepted ones,
-with every component, and runs ruff and rumdl over both.
+with every component, and runs ruff, rumdl and prettier over both.
 
 **Revisit when:** Ruff can be told to keep a template's layout, or the line length
 changes. The caps and the test follow `LINE_LENGTH` and `PACKAGE_NAME_MAX_LENGTH`.
