@@ -60,16 +60,18 @@ the ones the user turns down.
 formatter, type checker or test applies to it. Write there when asked to experiment or
 prototype; never make code outside it import from it, and don't tidy it up unasked. See
 [scratchpad/README.md](scratchpad/README.md).
-{%- if use_examples %}
 
-## Starter examples
+## Starter code
 
 {% filter reflow_text %}
-`src/{{ package_name }}/examples/` and `tests/examples/` are disposable
-starter code. Don't build on them; when asked to remove them, delete both
-folders - nothing else depends on them.
-{% endfilter %}
+`src/{{ package_name }}/starter_sample.py` is disposable starter code. Don't
+build on it; when asked to remove it, follow its docstring - it lists the
+files that use it.
+{%- if use_examples %} `src/{{ package_name }}/examples/` and
+`tests/examples/` are disposable too: to remove them, delete both folders -
+nothing else depends on them.
 {%- endif %}
+{% endfilter %}
 {%- for section in contributions("agents_section") %}
 
 {{ section }}

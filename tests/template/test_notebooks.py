@@ -34,7 +34,7 @@ def test_notebooks_decide_the_setup(
     if marimo:
         notebook = (project_dir / "notebooks/explore.py").read_text()
         compile(notebook, "explore.py", "exec")
-        assert "from sample_project.core import greet\n" in notebook
+        assert "from sample_project.starter_sample import greet\n" in notebook
         # Written with the pinned marimo - `marimo check` wants the line.
         version = PINS[Datasource.PYPI]["marimo"].version
         assert f'__generated_with = "{version}"\n' in notebook

@@ -57,8 +57,8 @@ is imported from `src/` (the devcontainer and pytest both put it on the path).
 {% for paragraph in contributions("readme_development") %}
 {{ paragraph }}
 {% endfor %}
-Replace the starter greeting and validation examples and their tests as your
-{{ 'package' if 'distributable' in features else 'project' }} grows. The logging
+`src/{{ package_name }}/starter_sample.py` is a disposable greeting and validation
+example; once your own code replaces it, delete it as its docstring describes. The logging
 configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`. `scratchpad/` is for
 quick, dirty experiments: no linter, formatter, type checker or test applies to it -
 locally, in the git hooks or in CI. Nothing outside it may import from it, which ruff

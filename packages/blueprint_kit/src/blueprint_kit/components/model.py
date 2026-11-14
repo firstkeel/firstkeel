@@ -193,6 +193,11 @@ MACROS: Mapping[str, str] = {
     "readme_section": "A section of its own, after the categories' sections.",
     # AGENTS.md
     "agents_section": "A section of its own.",
+    # src/<package>/starter_sample.py
+    "starter_sample_users": (
+        "Markdown list items: its files that use the starter code, and what to "
+        "do with them when the starter code is deleted."
+    ),
     # pyproject.toml
     "mypy_overrides": "[[tool.mypy.overrides]] tables: what strict mypy can't check.",
     "ruff_per_file_ignores": (

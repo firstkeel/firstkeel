@@ -122,9 +122,9 @@ first template's package.
 ## Python lines that hold an answer keep a magic trailing comma
 
 **Decision:** A line in a template's Python that holds an answer, like
-`from {{ package_name }}.core import ...` or `version("{{ repo_name }}")`, is written
-wrapped and ends its brackets with a trailing comma, if it holds more than one name or
-could outgrow 88 columns. `package_name` is capped at 40 characters
+`from {{ package_name }}.starter_sample import ...` or `version("{{ repo_name }}")`, is
+written wrapped and ends its brackets with a trailing comma, if it holds more than one
+name or could outgrow 88 columns. `package_name` is capped at 40 characters
 (`PACKAGE_NAME_MAX_LENGTH` in `validation.py`), where every single-name import still
 fits on one line. We turned down a copier task that runs `scripts/fix` after rendering.
 

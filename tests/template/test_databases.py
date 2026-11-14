@@ -241,7 +241,7 @@ def test_include_examples_follows_the_databases(
     readme = (project_dir / "README.md").read_text()
     agents = (project_dir / "AGENTS.md").read_text()
     assert ("src/sample_project/examples/" in readme) is bool(recorded)
-    assert ("## Starter examples" in agents) is bool(recorded)
+    assert ("src/sample_project/examples/" in agents) is bool(recorded)
     if not recorded:
         return
     # Starter code inside the package, one subpackage per database with an

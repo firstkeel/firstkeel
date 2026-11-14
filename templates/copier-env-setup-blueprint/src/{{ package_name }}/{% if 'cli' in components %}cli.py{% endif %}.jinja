@@ -14,8 +14,8 @@ import argparse
 import logging
 import sys
 
-from {{ package_name }}.core import greet
 from {{ package_name }}.logging_config import configure_logging
+from {{ package_name }}.starter_sample import greet
 
 logger = logging.getLogger(__name__)
 

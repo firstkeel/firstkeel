@@ -1,20 +1,17 @@
 """
-Example package: the sample code this blueprint ships with.
+The package's public API.
 
-Delete this package (and its tests/) once you have real code to replace it
-with - it exists to prove the toolchain works end to end and to show the
-project layout a project built from this blueprint is expected to follow.
+`Person` and `greet` are the disposable starter code from `starter_sample`. When you 
+delete that module, replace them here with your own API.
 """
 {%- if 'distributable' in features %}
 
 from importlib.metadata import PackageNotFoundError, version
 {%- endif %}
 
-from {{ package_name }}.core import (
+from {{ package_name }}.starter_sample import (
     Person,
     greet,
-    is_person,
-    parse_person,
 )
 {%- if 'distributable' in features %}
 
@@ -25,8 +22,8 @@ try:
 except PackageNotFoundError:  # pragma: no cover - only if the package isn't installed
     __version__ = "0.0.0"
 
-__all__ = ["Person", "__version__", "greet", "is_person", "parse_person"]
+__all__ = ["__version__", "Person", "greet"]
 {%- else %}
 
-__all__ = ["Person", "greet", "is_person", "parse_person"]
+__all__ = ["Person", "greet"]
 {%- endif %}
