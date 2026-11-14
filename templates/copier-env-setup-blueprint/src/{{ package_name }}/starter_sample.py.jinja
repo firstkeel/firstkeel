@@ -1,0 +1,85 @@
+"""
+Disposable starter code: a greeting and a validated JSON record.
+
+It gives ruff, mypy, pytest and Hypothesis real code to check from the first
+commit, and shows the docstring style the project expects. Once your own code
+replaces it, delete this module and `tests/test_starter_sample.py`, and drop
+its names from `__init__.py`.
+{%- set users = contributions("starter_sample_users") %}
+{%- if users %} These files use it too:
+
+{{ users | join("\n") }}
+{%- endif %}
+"""
+
+from pydantic import BaseModel, PositiveInt, ValidationError
+
+
+class Person(BaseModel):
+    """
+    A person, as `parse_person` reads one from JSON.
+
+    Attributes:
+        name: What to call them.
+        age: Their age in whole years - zero and negatives are rejected.
+    """
+
+    name: str
+    age: PositiveInt
+
+
+def parse_person(data: str | bytes | bytearray) -> Person:
+    """
+    Validate a JSON document against `Person` and return the model.
+
+    Args:
+        data: A JSON document, as text or raw bytes, expected to be an object
+            with `name` and `age` keys.
+
+    Returns:
+        Person: The parsed person, with `age` coerced to an `int`.
+
+    Raises:
+        ValidationError: If `data` is not valid JSON, or does not match the
+            `Person` shape. The error lists every offending field, so prefer
+            this over `is_person` when the caller needs to know what was
+            wrong.
+    """
+    return Person.model_validate_json(data)
+
+
+def is_person(data: str | bytes | bytearray) -> bool:
+    """
+    Report whether a JSON document matches the `Person` shape.
+
+    Args:
+        data: A JSON document, as text or raw bytes.
+
+    Returns:
+        bool: `True` if `data` parses as a `Person`, `False` otherwise.
+    """
+    try:
+        parse_person(data)
+    except ValidationError:
+        return False
+    return True
+
+
+def greet(name: str) -> str:
+    """
+    Return a friendly greeting for `name`.
+
+    Args:
+        name: Who to greet. Surrounding whitespace is stripped; a name that is
+            empty after stripping is rejected.
+
+    Returns:
+        str: The greeting, such as `"Hello, Ada!"`.
+
+    Raises:
+        ValueError: If `name` is empty or only whitespace.
+    """
+    name = name.strip()
+    if not name:
+        raise ValueError("name must not be empty")
+    return f"Hello, {name}!"

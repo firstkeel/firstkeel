@@ -1,7 +1,6 @@
 {%- macro readme_development() -%}
-`app.py` is the FastAPI application - thin routes over the plain functions in
-`core.py`. While the dev server runs, the interactive API docs are at
-<http://localhost:8000/docs>.
+`app.py` is the FastAPI application - thin routes over plain functions.
+While the dev server runs, the interactive API docs are at <http://localhost:8000/docs>.
 {%- endmacro %}
 
 {%- macro readme_commands() -%}
@@ -11,4 +10,9 @@
 {%- macro ci_image_checks() -%}
 - name: Verify the app imports in the image
   run: docker run --rm {{ repo_name }}:ci python -c "import {{ package_name }}.app"
+{%- endmacro %}
+
+{%- macro starter_sample_users() -%}
+- `app.py` and `tests/test_app.py`: the `/greetings` routes. Delete them; `/health`
+  stays.
 {%- endmacro %}

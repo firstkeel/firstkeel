@@ -3,8 +3,9 @@
 import re
 
 import pytest
+import yaml
 
-from blueprint_kit.pins.catalog import Datasource
+from blueprint_kit.pins.catalog import Datasource, docker_image_name
 from blueprint_kit.python.catalog import python_version_spec
 from tests.paths import TEMPLATE
 from tests.rendering import (
@@ -85,6 +86,23 @@ def test_pinned_images_render_for_each_lock(
     }[lock]
     # base and dev build on earlier stages.
     assert sorted(pulled[: len(keys)]) == sorted(expected)
+
+
+@pytest.mark.parametrize("lock", IMAGE_LOCKS)
+def test_dependabot_leaves_the_node_major_alone(rendered: Rendered, lock: str) -> None:
+    # engines.node renders from the image's major, so a Dependabot major bump
+    # of the image alone would always fail the version-consistency test.
+    project_dir = rendered(f"docker_image_lock={lock}")
+    dependabot = yaml.safe_load((project_dir / ".github/dependabot.yml").read_text())
+    [docker] = [
+        update
+        for update in dependabot["updates"]
+        if update["package-ecosystem"] == "docker"
+    ]
+    assert {
+        "dependency-name": docker_image_name("node"),
+        "update-types": ["version-update:semver-major"],
+    } in docker["ignore"]
 
 
 @pytest.mark.parametrize("lock", IMAGE_LOCKS)

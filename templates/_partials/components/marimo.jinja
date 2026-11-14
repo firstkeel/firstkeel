@@ -2,9 +2,9 @@
 | `uv run marimo edit notebooks` | Edit the notebooks in the browser, on port 2718 |
 {%- endmacro %}
 
-{%- macro readme_security_note() -%}
-That includes the notebooks: `marimo edit` runs their code as `{{ dev_user.name }}`. It serves
-the editor on the container's localhost only, behind an access token in the
+{%- macro development_security_note() -%}
+The notebooks are no exception: `marimo edit` runs their code as
+`{{ dev_user.name }}`. It serves the editor on the container's localhost only, behind an access token in the
 URL it prints - keep that URL to yourself.
 {%- endmacro %}
 
@@ -41,4 +41,8 @@ the `with app.setup:` block. After editing one, run
 # A cell shows its last expression, and marimo writes a bare `return` at the
 # end of a cell that defines nothing.
 "notebooks/*" = ["B018", "PLR1711"]
+{%- endmacro %}
+
+{%- macro starter_sample_users() -%}
+- `notebooks/explore.py`: the starter notebook. Replace it with one of your own.
 {%- endmacro %}

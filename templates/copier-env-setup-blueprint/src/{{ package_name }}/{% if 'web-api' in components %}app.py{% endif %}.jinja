@@ -1,11 +1,11 @@
 """
-The HTTP API - a FastAPI application over the plain functions in core.
+The HTTP API - a FastAPI application.
 
 Serve it with `uvicorn --app-dir src {{ package_name }}.app:app` (the README
 lists the dev-server and container-image commands). The routes stay thin on
-purpose: validation belongs to the pydantic models and logic to core, both
-testable without HTTP. Split the routes into more APIRouter modules as the
-API grows and include each one in create_app.
+purpose: validation belongs to the pydantic models and logic to plain
+functions, both testable without HTTP. Split the routes into more APIRouter
+modules as the API grows and include each one in create_app.
 """
 
 from collections.abc import AsyncIterator
@@ -15,11 +15,11 @@ from typing import Literal
 from fastapi import APIRouter, FastAPI, HTTPException, status
 from pydantic import BaseModel
 
-from {{ package_name }}.core import (
+from {{ package_name }}.logging_config import configure_logging
+from {{ package_name }}.starter_sample import (
     Person,
     greet,
 )
-from {{ package_name }}.logging_config import configure_logging
 
 router = APIRouter()
 
@@ -40,7 +40,7 @@ def read_health() -> Health:
 
 @router.get("/greetings/{name}")
 def read_greeting(name: str) -> Greeting:
-    """Greet *name* - core.greet's rules, its ValueError as a 422."""
+    """Greet `name` - `greet`'s rules, its ValueError as a 422."""
     try:
         return Greeting(message=greet(name))
     except ValueError as exc:
@@ -51,7 +51,7 @@ def read_greeting(name: str) -> Greeting:
 
 @router.post("/greetings")
 def create_greeting(person: Person) -> Greeting:
-    """Greet a person - FastAPI validates the body against core.Person first."""
+    """Greet a person - FastAPI validates the body as a `Person` first."""
     return Greeting(message=greet(person.name))
 
 

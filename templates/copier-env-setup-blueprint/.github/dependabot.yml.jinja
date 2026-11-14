@@ -62,6 +62,9 @@ updates:
 {%- if docker_image_lock == "digest" %}; digests still update{% endif %}.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
+      # The major must move with engines.node, so by hand.
+      - dependency-name: {{ docker_image_name("node") }}
+        update-types: [version-update:semver-major]
 {%- if stack.services %}
   # CI's service containers read their images from compose, so these reach CI too.
   - package-ecosystem: docker-compose

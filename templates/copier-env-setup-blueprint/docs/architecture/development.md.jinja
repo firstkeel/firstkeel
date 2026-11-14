@@ -1,17 +1,38 @@
+{% set stack = component_stack(components) -%}
+{% set user = dev_user.name -%}
 # Development
 
-## The devcontainer runs as `{{ dev_user.name }}`, never as root
+## The devcontainer runs as `{{ user }}`, never as root
 
 {% filter reflow_text %}
-**Decision:** Development happens in the devcontainer as `{{ dev_user.name }}`, with
+**Decision:** Development happens in the devcontainer as `{{ user }}`, with
 UID {{ dev_user.uid }}. `no-new-privileges` in `.devcontainer/docker-compose.yml` stops
 it from becoming root, so `sudo` and `su` don't work. A system package goes in
-`.devcontainer/Dockerfile`.
+`.devcontainer/Dockerfile`. For a one-off, install it from the host instead:
+`docker exec --user root <container> sh -c 'apt-get update && apt-get install -y <package>'`.
+`{{ user }}` installs everything else without root: `uv add`, `pip install` and
+`npm install -g` write to `/usr/local` through its `devtools` group, while
+`uv tool install`, `uvx` and `pip install --user` write to its home.
 {% endfilter %}
 
+{% filter reflow_text %}
 **Why:** Only the UID crosses the bind mount. Files that root creates in the repository
 would belong to root on the host too, and git refuses a repository its user doesn't own.
+UID {{ dev_user.uid }} is the first user's on WSL and most Linux desktops, so what
+`{{ user }}` creates belongs to you on the host. On a Linux host whose user has another
+UID, VS Code renumbers `{{ user }}` to that UID as it creates the container.
+{% endfilter %}
+
+{% filter reflow_text %}
 A non-root user also limits what a coding agent, or a prompt injected into one, can do.
+The container is the boundary, with `no-new-privileges` and a dropped `NET_RAW`
+capability. But `{{ user }}` can read and write everything mounted into it: the
+repository{{ ',' if stack.named_volumes else ' and' }} the data folder{{ ' and the named volumes' if stack.named_volumes }}. Mount nothing else
+into it, and run nothing in it you wouldn't run against the repository on the host.
+{% for note in contributions("development_security_note") %}
+{{ note }}
+{% endfor %}
+{% endfilter %}
 
 **Revisit when:** Not expected to change.
 

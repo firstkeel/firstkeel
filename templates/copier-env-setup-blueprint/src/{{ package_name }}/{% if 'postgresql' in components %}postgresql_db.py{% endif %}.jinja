@@ -26,6 +26,8 @@ def connect() -> psycopg.Connection[TupleRow]:
     """
     Connect to the server the PG* environment variables name.
 
+    To override psycopg's default timeout of 130 seconds set PGCONNECT_TIMEOUT.
+
     Returns:
         psycopg.Connection[TupleRow]: The connection - use it in a `with`
             block, which commits (or rolls back) and closes it.

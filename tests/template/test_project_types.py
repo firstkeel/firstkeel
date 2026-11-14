@@ -142,8 +142,8 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     assert ("# persistent virtual drive mappings" in compose_text) is bool(
         harness_volumes
     )
-    readme = (project_dir / "README.md").read_text()
-    assert ("and the named volumes" in readme) is bool(harness_volumes)
+    development = (project_dir / "docs/architecture/development.md").read_text()
+    assert ("and the named volumes" in development) is bool(harness_volumes)
     devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
     for harness in HARNESSES:
         for extension in component(harness).vscode_extensions:
@@ -374,6 +374,22 @@ def test_tests_run_in_parallel(rendered: Rendered, project_type: str) -> None:
     assert environment["MAX_TEST_WORKERS"] == "${MAX_TEST_WORKERS:-}"
     env_example = (project_dir / ".devcontainer/.env.example").read_text()
     assert '\n# MAX_TEST_WORKERS="8"\n' in env_example
+
+
+def test_gh_token_starts_empty(rendered: Rendered) -> None:
+    # The copier task copies .env.example to .env, so a placeholder there would
+    # reach gh as a bogus token and fail with 401 - empty keeps compose's
+    # fallback to `gh auth login` until the PAT is set.
+    project_dir = rendered()
+    env_example = (project_dir / ".devcontainer/.env.example").read_text()
+    assert '\nGH_TOKEN_SP=""\n' in env_example
+    assert '"GitHub PAT for Agents" in README.md' in env_example
+    readme = (project_dir / "README.md").read_text()
+    assert "\n## GitHub PAT for Agents\n" in readme
+    compose = (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    environment = yaml.safe_load(compose)["services"]["workspace"]["environment"]
+    assert environment["GH_TOKEN"] == "${GH_TOKEN_SP:-}"
+    assert "# gh's own login would not survive a rebuild." in compose
 
 
 @pytest.mark.parametrize("workers", ["abc", "0", "04", "-1", "2.5"])

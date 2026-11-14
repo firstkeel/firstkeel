@@ -1,3 +1,8 @@
 {%- macro readme_commands() -%}
 | `uv run {{ cli_command }} greet Ada` | Run the starter CLI |
 {%- endmacro %}
+
+{%- macro starter_sample_users() -%}
+- `cli.py` and `tests/test_cli.py`: the `greet` command. Replace it with a command
+  of your own, and its row in the README's command table.
+{%- endmacro %}

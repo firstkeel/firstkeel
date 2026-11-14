@@ -41,7 +41,8 @@ decision that would look wrong without its reason, add it there.
 You run as `{{ dev_user.name }}`, not root, and can't become root: no `sudo`, no
 `apt-get`. `uv add`, `pip install` and `npm install -g` work. A system package belongs
 in `.devcontainer/Dockerfile` - propose the change rather than look for a way around the
-missing root. The README's Development section says why.
+missing root. [docs/architecture/development.md](docs/architecture/development.md) says
+why.
 {% endfilter %}
 
 ## Missing commands
@@ -60,16 +61,18 @@ the ones the user turns down.
 formatter, type checker or test applies to it. Write there when asked to experiment or
 prototype; never make code outside it import from it, and don't tidy it up unasked. See
 [scratchpad/README.md](scratchpad/README.md).
-{%- if use_examples %}
 
-## Starter examples
+## Starter code
 
 {% filter reflow_text %}
-`src/{{ package_name }}/examples/` and `tests/examples/` are disposable
-starter code. Don't build on them; when asked to remove them, delete both
-folders - nothing else depends on them.
-{% endfilter %}
+`src/{{ package_name }}/starter_sample.py` is disposable starter code. Don't
+build on it; when asked to remove it, follow its docstring - it lists the
+files that use it.
+{%- if use_examples %} `src/{{ package_name }}/examples/` and
+`tests/examples/` are disposable too: to remove them, delete both folders -
+nothing else depends on them.
 {%- endif %}
+{% endfilter %}
 {%- for section in contributions("agents_section") %}
 
 {{ section }}

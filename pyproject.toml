@@ -67,14 +67,9 @@ indent = 2
 max_line_length = 88
 
 [tool.mypy]
-files = ["packages", "templates", "tests", "scripts/missing_commands"]
+files = ["packages", "tests", "scripts/missing_commands"]
 plugins = ["pydantic.mypy"]
-# The template's tests are checked in each generated project; here they'd clash
-# with tests/ of the same name.
-exclude = [
-  "^templates/copier-env-setup-blueprint/tests/",
-  "_template_output/",
-]
+exclude = ["_template_output/"]
 strict = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 warn_unreachable = true
