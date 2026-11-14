@@ -75,7 +75,7 @@ def python_requirements(project: dict[str, Any]) -> list[str]:
 # fail this repository's own typos gate.
 TYPO = "te" + "h"
 # Files that break every check the generated project runs - lint, format,
-# spelling, Markdown, TOML, Dockerfile and the test suite. scratchpad/ is
+# spelling, Markdown, TOML, Dockerfile, shell and the test suite. scratchpad/ is
 # exempt from all of them, so a project holding these there still passes.
 DIRTY_FILES = {
     "hack.py": f'import os,sys\ndef f( x ):\n  print( "{TYPO}",x )\n  return eval(x)\n',
@@ -84,6 +84,7 @@ DIRTY_FILES = {
     "data.toml": f'a=1\n[b]\nc   =   "{TYPO}"\n',
     "data.json": '{"a":1,\n "b":  2}\n',
     "Dockerfile": "FROM python\nRUN apt-get install curl\n",
+    "hack.sh": "#!/bin/sh\necho $1\n",
 }
 
 

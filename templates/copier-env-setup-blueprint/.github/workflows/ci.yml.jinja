@@ -46,7 +46,7 @@ jobs:
           node-version-file: package.json
       - name: Install npm tools
         run: npm ci
-      - uses: $/.github/actions/hadolint
+      - uses: $/.github/actions/lint-tools
       - name: scripts/lint
         run: scripts/lint
 {%- if services %}

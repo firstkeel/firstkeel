@@ -1,14 +1,15 @@
 # syntax=docker/dockerfile:1
 
 # Named stages rather than COPY --from=<image>: Dependabot only bumps FROM lines.
-FROM ghcr.io/astral-sh/uv:0.13.7@sha256:96f40d3904aad8d0bd010539001d36c8e2188b981e1334471a90c4a1d93bb490 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 AS uv
 
 # Same Debian release as the Python image, so the copied binary finds its
 # shared libraries. Major must match engines.node in package.json.
 FROM node:26-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072 AS node
 
-# CI copies hadolint out of the image this line names, so the two never drift.
+# To prevent drift CI copies hadolint and shellcheck out of the images these lines name.
 FROM hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d AS hadolint
+FROM koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d AS shellcheck
 
 # Must match requires-python in pyproject.toml. Moves by hand: Dependabot only
 # bumps the digest.
@@ -71,6 +72,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
+COPY --from=shellcheck /bin/shellcheck /usr/local/bin/shellcheck
 
 # Not under /workspace, which the bind mount hides. .npmrc for its
 # strict-allow-scripts.

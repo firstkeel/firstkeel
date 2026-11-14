@@ -74,7 +74,7 @@ enforces; see [scratchpad/README.md](scratchpad/README.md).
 {% if stack.service_image -%}
 | `docker build -f .devcontainer/Dockerfile --target service -t {{ repo_name }} .` | Build the production image |
 {% endif -%}
-| `scripts/lint` | Check Python, typing, spelling, formatting, workflows and the Dockerfile |
+| `scripts/lint` | Check Python, typing, spelling, formatting, workflows, shell scripts and the Dockerfile |
 | `scripts/fix` | Apply automatic fixes |
 | `scripts/test` | Run tests except those marked `online`, in parallel (at most `MAX_TEST_WORKERS` workers), with 100% coverage required |
 | `scripts/test --online` | Run the full suite, including tests marked `online` |

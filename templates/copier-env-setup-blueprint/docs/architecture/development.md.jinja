@@ -36,6 +36,19 @@ locally then fails in CI, or the other way round.
 
 **Revisit when:** Not expected to change.
 
+## shellcheck finds the scripts by shebang
+
+**Decision:** `scripts/lint` and the pre-commit hook hand shellcheck every file git
+lists that ends in `.sh` or `.bash` or starts with a `sh`, `bash`, `dash` or `ksh`
+shebang (`shell_scripts` in `scripts/lib.sh`), rather than a list of scripts.
+`.shellcheckrc` sets `source-path=SCRIPTDIR`, so shellcheck follows the
+`. "$(dirname -- "$0")/lib.sh"` it can't evaluate.
+
+**Why:** Most scripts have no extension, and a new one would slip past a list. These
+scripts are the gates, so a quoting bug in one weakens every check it runs.
+
+**Revisit when:** Not expected to change.
+
 ## A `__main__` guard only calls `main()`
 
 **Decision:** A module runnable with `python -m` puts its work in a `main()` with a

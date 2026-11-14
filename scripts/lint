@@ -3,7 +3,7 @@
 . "$(dirname -- "$0")/lib.sh"
 
 require_npm_tools
-require_hadolint
+require_image_tools
 require_git_work_tree
 
 check uv run ruff check .
@@ -20,6 +20,7 @@ check uv run tombi lint --error-on-warnings .
 check uv run validate-pyproject $pyprojects
 check uv run zizmor --offline .
 check hadolint .devcontainer/Dockerfile
+check shellcheck_scripts git ls-files --cached --others --exclude-standard
 check uv run mypy
 
 summary

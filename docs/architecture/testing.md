@@ -56,6 +56,23 @@ of it can drift.
 **Revisit when:** A second template test needs no render. Then collect a folder rather
 than naming files.
 
+## shellcheck finds the scripts by shebang, and checks `*.jinja` ones rendered
+
+**Decision:** `scripts/lint` and the pre-commit hook hand shellcheck every file git
+lists that ends in `.sh` or `.bash` or starts with a `sh`, `bash`, `dash` or `ksh`
+shebang (`shell_scripts` in `scripts/lib.sh`). Not a hand-kept list, and not
+`executables.toml`, which holds the Python `scripts/missing_commands` and misses the
+sourced `lib.sh`. Here, the template's `*.jinja` scripts are skipped:
+`tests/template/test_linters.py` runs shellcheck on each project type's render, through
+the render's own `lib.sh`. `.shellcheckrc` sets `source-path=SCRIPTDIR`, so shellcheck
+follows the `. "$(dirname -- "$0")/lib.sh"` it can't evaluate.
+
+**Why:** Most scripts have no extension, and a new one would slip past a list. These
+scripts are the gates, so a quoting bug in one weakens every check it runs. Unrendered,
+a `*.jinja` script is not shell.
+
+**Revisit when:** Not expected to change.
+
 ## Two layers lint a render: the container's tools offline, `scripts/lint` online
 
 **Decision:** `tests/template/test_linters.py` runs each offline linter straight from

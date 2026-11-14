@@ -57,6 +57,7 @@ def test_shipped_images_and_actions() -> None:
         "uv",
         "node",
         "hadolint",
+        "shellcheck",
         "duckdb",
         *PYTHON_IMAGES,
         "postgresql",
@@ -83,6 +84,9 @@ def test_tracked_images_take_releases_only() -> None:
     assert images["hadolint"].fits("v2.15.1")
     assert not images["hadolint"].fits("v2.15.1-debian")
     assert not images["hadolint"].fits("latest")
+    assert images["shellcheck"].fits("v0.11.0")
+    assert not images["shellcheck"].fits("stable")
+    assert not images["shellcheck"].fits("latest")
 
 
 def test_database_images_stay_on_their_major() -> None:
