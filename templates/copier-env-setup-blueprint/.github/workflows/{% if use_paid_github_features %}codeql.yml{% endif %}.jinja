@@ -22,8 +22,9 @@ jobs:
   analyze:
 {%- if repository_visibility == 'public' %}
     # scripts/setup_git creates the repository private, and the upload fails
-    # there, so skip until it goes public. `visibility == 'public'` rather than
-    # `!private`: if a payload lacks the field, this skips instead of failing.
+    # there, so skip until it goes public. Every trigger above, schedule too,
+    # carries the full repository object. `visibility == 'public'` rather than
+    # `!private`: should a payload ever lack the field, this skips, not fails.
     if: {% raw %}github.event.repository.visibility == 'public'{% endraw %}
 {%- endif %}
     runs-on: ubuntu-latest
