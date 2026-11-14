@@ -96,11 +96,12 @@ packages = [
 
 [tool.hatch.build.targets.sdist]
 # Hatchling's default is everything git tracks. README.md and LICENSE are
-# needed to rebuild the metadata.
+# needed to rebuild the metadata. The patterns are gitignore-style: a bare
+# name matches at any depth, so a leading / keeps docs/ and scratchpad/ out.
 include = [
-  "src/{{ package_name }}",
-  "README.md",
-  "LICENSE",
+  "/src/{{ package_name }}",
+  "/README.md",
+  "/LICENSE",
 ]
 {%- endif %}
 
