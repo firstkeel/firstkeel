@@ -20,6 +20,12 @@ FROM {{ image("shellcheck") }} AS shellcheck
 
 FROM {{ image(key) }} AS {{ key }}
 {%- endfor %}
+{%- if stack.service_image %}
+
+# The release and weekly scans run the production image past the Grype this
+# line names - see .github/actions/scan-image. No stage builds from it.
+FROM {{ image("grype") }} AS grype
+{%- endif %}
 
 {% if docker_image_lock == "latest" and python_version == "latest" -%}
 # The newest Python release: requires-python in pyproject.toml must still

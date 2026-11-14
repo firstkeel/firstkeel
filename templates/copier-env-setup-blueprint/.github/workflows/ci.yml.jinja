@@ -1,4 +1,5 @@
 {%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/service_image.yml.jinja" import build_step with context -%}
 {#- Jobs append themselves where they are defined, for ci-success's `needs`. -#}
 {%- set gated_jobs = [] -%}
 {%- set stack = component_stack(components) -%}
@@ -158,6 +159,8 @@ jobs:
 {%- if stack.service_image %}
 
   # The code runs in the production image, with only runtime dependencies.
+  # No vulnerability scan here: publish-image.yml scans what a release ships,
+  # and the weekly audit what was last released.
 {%- set _ = gated_jobs.append("image") %}
   image:
     runs-on: ubuntu-latest
@@ -167,12 +170,7 @@ jobs:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
-      # No layer cache: it would test stale system packages, and pull requests
-      # would write the cache main builds from.
-      - name: Build the service image
-        run: |
-          docker build --file .devcontainer/Dockerfile --target service \
-            --tag {{ repo_name }}:ci .
+      {{ build_step(repo_name ~ ":ci") | indent(6) }}
 {%- for checks in contributions("ci_image_checks") %}
       {{ checks | indent(6) }}
 {%- endfor %}

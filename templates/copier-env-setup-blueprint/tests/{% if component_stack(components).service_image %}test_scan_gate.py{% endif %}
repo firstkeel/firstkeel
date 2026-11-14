@@ -1,0 +1,274 @@
+"""
+The image scan's gate: which of Grype's findings stop the production image.
+
+gate.py is loaded and its main() called in this process, so the 100% coverage
+gate counts it - a subprocess would be invisible to it. The reports are shaped
+as `grype --by-cve --output json` writes them, cut down to the fields read.
+"""
+
+import json
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+GATE = ROOT / ".github/actions/scan-image/gate.py"
+
+
+def load_gate() -> ModuleType:
+    loader = SourceFileLoader("scan_gate", str(GATE))
+    module = ModuleType(loader.name)
+    loader.exec_module(module)
+    return module
+
+
+gate = load_gate()
+
+
+def match(
+    cve: str = "CVE-2026-0001",
+    *,
+    severity: str = "High",
+    fixed_in: tuple[str, ...] = ("1.2-1+deb13u1",),
+    kev: bool = False,
+    epss: float | None = 0.005,
+    package: str = "zlib1g",
+) -> dict[str, Any]:
+    return {
+        "vulnerability": {
+            "id": cve,
+            "severity": severity,
+            "fix": {
+                "versions": list(fixed_in),
+                "state": "fixed" if fixed_in else "not-fixed",
+            },
+            "knownExploited": [{"cve": cve, "product": "x"}] if kev else None,
+            "epss": [] if epss is None else [{"cve": cve, "epss": epss}],
+        },
+        "artifact": {"name": package, "version": "1.2-1", "type": "deb"},
+    }
+
+
+def ignored(entry: dict[str, Any], *rules: dict[str, str]) -> dict[str, Any]:
+    return {**entry, "appliedIgnoreRules": list(rules)}
+
+
+@pytest.fixture
+def summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    path = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(path))
+    monkeypatch.setenv("EPSS_THRESHOLD", "0.1")
+    return path
+
+
+def run(tmp_path: Path, report: object) -> None:
+    path = tmp_path / "grype.json"
+    path.write_text(json.dumps(report))
+    gate.main([str(path)])
+
+
+def failing(tmp_path: Path, report: object, capsys: pytest.CaptureFixture[str]) -> str:
+    with pytest.raises(SystemExit) as exit_info:
+        run(tmp_path, report)
+    assert exit_info.value.code == 1
+    return capsys.readouterr().out
+
+
+def errors(output: str) -> list[str]:
+    return [line for line in output.splitlines() if line.startswith("::error")]
+
+
+@pytest.mark.usefixtures("summary")
+def test_an_exploited_cve_blocks_whatever_its_severity(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = {"matches": [match(severity="Low", kev=True, epss=0.0001)]}
+    output = failing(tmp_path, report, capsys)
+    assert (
+        "::error title=CVE-2026-0001 blocks the image::zlib1g 1.2-1 (deb), fixed in"
+        " 1.2-1+deb13u1: on CISA's known-exploited list"
+    ) in output
+    # The fixes, in the final error.
+    assert "CVE-2026-0001 block the image. Update the package" in errors(output)[-1]
+
+
+@pytest.mark.usefixtures("summary")
+@pytest.mark.parametrize("severity", ["High", "Critical"])
+def test_a_severe_cve_likely_to_be_exploited_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], severity: str
+) -> None:
+    # At the threshold, not only above it.
+    output = failing(
+        tmp_path, {"matches": [match(severity=severity, epss=0.1)]}, capsys
+    )
+    assert f"{severity}, EPSS 10.0%25" in output
+
+
+def test_a_severe_cve_unlikely_to_be_exploited_only_warns(
+    tmp_path: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = {
+        "matches": [
+            match("CVE-2026-0001", epss=0.0999),
+            match("CVE-2026-0002", epss=None),
+        ]
+    }
+    run(tmp_path, report)
+    output = capsys.readouterr().out
+    assert not errors(output)
+    assert "::warning title=CVE-2026-0001::" in output
+    assert "High, no EPSS score" in output
+    table = summary.read_text()
+    assert "0 blocks, 2 warns, 0 fixable below High, 0 no fix yet, 0 ignored." in table
+    assert "| warns | CVE-2026-0002 | zlib1g 1.2-1 | 1.2-1+deb13u1 |" in table
+
+
+def test_unfixed_and_minor_cves_are_only_counted(
+    tmp_path: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Even when likely exploited: an unfixed CVE has nothing to update to.
+    report = {
+        "matches": [
+            match("CVE-2026-0001", fixed_in=(), severity="Critical", epss=0.9),
+            match("CVE-2026-0002", severity="Medium", epss=0.9),
+        ]
+    }
+    run(tmp_path, report)
+    assert "::" not in capsys.readouterr().out
+    table = summary.read_text()
+    assert "0 blocks, 0 warns, 1 fixable below High, 1 no fix yet, 0 ignored." in table
+    assert "| Verdict |" not in table
+
+
+def test_an_ignored_cve_warns_with_its_reason(
+    tmp_path: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rule = {"vulnerability": "CVE-2026-0001", "reason": "Unused | parser"}
+    report = {
+        "matches": [],
+        "ignoredMatches": [ignored(match(kev=True), rule)],
+    }
+    run(tmp_path, report)
+    output = capsys.readouterr().out
+    assert "::warning title=CVE-2026-0001 ignored::" in output
+    assert "ignored: Unused | parser" in output
+    assert (
+        "| ignored | CVE-2026-0001 | zlib1g 1.2-1 | 1.2-1+deb13u1 | Unused \\| parser |"
+        in (summary.read_text())
+    )
+
+
+def test_grypes_own_rules_need_no_reason(
+    tmp_path: Path, summary: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rule = {"package": "linux-headers", "match-type": "exact-indirect-match"}
+    run(
+        tmp_path, {"matches": [], "ignoredMatches": [ignored(match(fixed_in=()), rule)]}
+    )
+    output = capsys.readouterr().out
+    assert "no fix yet: High, EPSS 0.5%25 - ignored: a rule of Grype's own" in output
+    assert "1 ignored." in summary.read_text()
+
+
+@pytest.mark.usefixtures("summary")
+def test_an_ignore_without_a_reason_fails_beside_what_blocks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = {
+        "matches": [match("CVE-2026-0002", kev=True)],
+        "ignoredMatches": [
+            ignored(match("CVE-2026-0001"), {"vulnerability": "CVE-2026-0001"})
+        ],
+    }
+    output = failing(tmp_path, report, capsys)
+    # One error naming both, so one run says everything there is to fix.
+    (error,) = (line for line in errors(output) if line.startswith("::error::"))
+    assert ".grype.yaml ignores CVE-2026-0001 without a reason" in error
+    assert "%0ACVE-2026-0002 block the image." in error
+
+
+def test_without_a_summary_file_it_still_prints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setenv("EPSS_THRESHOLD", "0.1")
+    run(tmp_path, {"matches": None})
+    assert "## Image scan" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("summary")
+@pytest.mark.parametrize(
+    ("report", "named"),
+    [
+        ("not json", "isn't what the gate reads"),
+        ([], "expected an object holding `matches`"),
+        ({"matches": {}}, "`matches` should be a list"),
+        (
+            {"matches": [{"vulnerability": {"fix": {}}, "artifact": {}}]},
+            "`state` should be a string",
+        ),
+        (
+            {
+                "matches": [
+                    {
+                        **match(),
+                        "vulnerability": {
+                            **match()["vulnerability"],
+                            "epss": [{"epss": "high"}],
+                        },
+                    }
+                ]
+            },
+            "an EPSS score isn't a number",
+        ),
+    ],
+)
+def test_a_report_it_cant_read_fails_naming_the_field(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], report: object, named: str
+) -> None:
+    path = tmp_path / "grype.json"
+    path.write_text(report if isinstance(report, str) else json.dumps(report))
+    with pytest.raises(SystemExit):
+        gate.main([str(path)])
+    (error,) = errors(capsys.readouterr().out)
+    assert named in error
+    assert "update gate.py to match" in error
+
+
+@pytest.mark.usefixtures("summary")
+def test_a_missing_report_points_at_the_scan(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        gate.main([str(tmp_path / "grype.json")])
+    assert "the scan step writes it" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("value", ["", "ten", "-0.1", "10"])
+def test_the_threshold_must_be_a_score(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    value: str,
+) -> None:
+    monkeypatch.setenv("EPSS_THRESHOLD", value)
+    with pytest.raises(SystemExit):
+        gate.main([str(tmp_path / "grype.json")])
+    assert "set the action's epss-threshold input" in capsys.readouterr().out
+
+
+@pytest.mark.usefixtures("summary")
+def test_it_reads_its_arguments_from_the_command_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("sys.argv", ["gate.py"])
+    with pytest.raises(SystemExit):
+        gate.main()
+    assert "Usage: gate.py <grype.json>" in capsys.readouterr().out
+
+
+def test_annotation_messages_are_escaped() -> None:
+    assert gate.escape("100%\r\nnext") == "100%25%0D%0Anext"

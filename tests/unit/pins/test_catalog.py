@@ -58,6 +58,7 @@ def test_shipped_images_and_actions() -> None:
         "node",
         "hadolint",
         "shellcheck",
+        "grype",
         "duckdb",
         *PYTHON_IMAGES,
         "postgresql",
@@ -71,6 +72,7 @@ def test_shipped_images_and_actions() -> None:
         "setup-node",
         "setup-uv",
         "codeql",
+        "attest",
         "pypi-publish",
     }
 
@@ -87,6 +89,9 @@ def test_tracked_images_take_releases_only() -> None:
     assert images["shellcheck"].fits("v0.11.0")
     assert not images["shellcheck"].fits("stable")
     assert not images["shellcheck"].fits("latest")
+    assert images["grype"].fits("v0.121.3")
+    assert not images["grype"].fits("v0.121.3-debug")
+    assert not images["grype"].fits("latest")
 
 
 def test_database_images_stay_on_their_major() -> None:

@@ -9,17 +9,22 @@
 require_npm_tools
 require_image_tools
 
-# `staged <pathspec> <cmd...>`: cmd with the matching staged files appended,
-# or not run if none match. The ./ prefix stops a leading dash reading as an option.
-staged() {
-  pathspec="$1"
+# `staged '<pathspec>...' <cmd...>`: cmd with the staged files the pathspecs
+# select appended, or not run if none match. The pathspecs are one argument,
+# split on spaces, never globbed by the shell. The ./ prefix stops a leading dash
+# reading as an option.
+staged() (
+  set -f
+  pathspecs="$1"
   shift
-  [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- "$pathspec")" ] ||
-    return 0
-  git diff --cached --name-only --diff-filter=ACMR -z -- "$pathspec" |
+  # shellcheck disable=SC2086 # Split on purpose, see above.
+  [ -n "$(git diff --cached --name-only --diff-filter=ACMR -- $pathspecs)" ] ||
+    exit 0
+  # shellcheck disable=SC2086
+  git diff --cached --name-only --diff-filter=ACMR -z -- $pathspecs |
     xargs -0 printf './%s\0' |
     xargs -0 "$@"
-}
+)
 
 echo "pre-commit: checking the staged files (fix: scripts/fix, bypass: --no-verify)"
 
@@ -27,9 +32,11 @@ echo "pre-commit: checking the staged files (fix: scripts/fix, bypass: --no-veri
 check staged '*.py' uv run ruff check --force-exclude
 check staged '*.py' uv run ruff format --check --force-exclude
 check staged '*' uv run typos
-# Not paths with a quote (Jinja names like `{% if 'cli' ... %}`): prettier's
-# glob escaping misses them. scripts/lint still checks them.
-check staged ":!*'*" prettier --check --ignore-unknown
+# Prettier can't find two kinds of Jinja name it is handed: one with a quote
+# (`{% if 'cli' ... %}`), which its glob escaping misses, and one ending in a
+# `{...}` group (`{% if x %}.grype.yaml{% endif %}`), which it reads as a glob.
+# scripts/lint still checks the first; prettier knows no type for the second.
+check staged ":!*'* :!*}" prettier --check --ignore-unknown
 check staged '*.md' uv run rumdl check
 check staged '*.toml' uv run tombi format --check --offline
 check staged '*.toml' uv run tombi lint --error-on-warnings

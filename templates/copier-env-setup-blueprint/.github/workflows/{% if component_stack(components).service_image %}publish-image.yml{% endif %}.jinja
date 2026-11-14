@@ -1,0 +1,89 @@
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/release.yml.jinja" import verify_job with context -%}
+{%- from "templates/_partials/service_image.yml.jinja" import build_step, name_step, login_step, logout_step with context -%}
+# Publishes a GitHub Release's production image to GitHub's container
+# registry as ghcr.io/<owner>/<repository>:<version>, once Grype's scan lets
+# it through. A registry credential is used only for a run
+{%- if use_paid_github_features %}
+# the `production` environment's protection rules allow.
+{%- else %}
+# from a branch or tag the `production` environment allows - restrict it under
+# Settings -> Environments -> Deployment branches and tags, e.g. to `v*`.
+{%- endif %}
+#
+# A release can tag any commit, so verify checks the tagged commit is on main
+# with ci-success green before publish can push anything.
+name: Publish image
+
+on:
+  release:
+    types: [published]
+
+# A publish should never be interrupted mid-push.
+concurrency:
+  group: {% raw %}${{ github.workflow }}{% endraw %}
+
+permissions:
+  contents: read
+
+jobs:
+  {{ verify_job() | indent(2) }}
+
+  publish:
+    needs: [verify]
+    runs-on: ubuntu-latest
+    # A build without cache, then the scan's database download.
+    timeout-minutes: 30
+    environment:
+      name: production
+    permissions:
+      contents: read
+      packages: write
+{%- if repository_visibility == 'public' %}
+      # Signs the build provenance attestation and stores it.
+      id-token: write
+      attestations: write
+{%- endif %}
+    steps:
+      - uses: {{ action("checkout") }}
+        with:
+          persist-credentials: false
+      {{ name_step("${{ github.event.release.tag_name }}") | indent(6) }}
+      {{ build_step('"$REF"', release=true) | indent(6) }}
+      # Before anything is pushed: an image that fails the scan publishes
+      # nothing. The tag's own .grype.yaml decides what it ignores.
+      - uses: $/.github/actions/scan-image
+        with:
+          image: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
+      {{ login_step("After the scan: Grype never runs while a credential is stored.") | indent(6) }}
+      - name: Push the image
+        id: push
+        env:
+          IMAGE: {% raw %}${{ steps.name.outputs.image }}{% endraw %}
+          REF: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
+        run: |
+          docker push "$REF"
+          pushed=$(docker image inspect --format '{% raw %}{{ index .RepoDigests 0 }}{% endraw %}' "$REF")
+          if [ "${pushed%@*}" != "$IMAGE" ]; then
+            echo "::error::docker reports $pushed for $REF, not a digest of $IMAGE - the push may have failed; its log is above."
+            exit 1
+          fi
+          echo "digest=${pushed#*@}" >> "$GITHUB_OUTPUT"
+          echo "Published $IMAGE@${pushed#*@} as $REF" >> "$GITHUB_STEP_SUMMARY"
+{%- if repository_visibility == 'public' %}
+      # Signed provenance - the workflow run, commit and repository that built
+      # the image - for `gh attestation verify oci://<image> --repo <owner/repo>`.
+      # GitHub offers attestations to public repositories only, short of
+      # Enterprise Cloud, and setup_git creates the repository private: until it
+      # goes public, the step is skipped.
+      - name: Attest the image's build provenance
+        if: github.event.repository.visibility == 'public'
+        uses: {{ action("attest") }}
+        with:
+          subject-name: {% raw %}${{ steps.name.outputs.image }}{% endraw %}
+          subject-digest: {% raw %}${{ steps.push.outputs.digest }}{% endraw %}
+          push-to-registry: true
+          # Storage records exist for organization repositories only.
+          create-storage-record: false
+{%- endif %}
+      {{ logout_step() | indent(6) }}

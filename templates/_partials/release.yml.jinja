@@ -1,0 +1,33 @@
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+{#- The job every publishing workflow runs first, so no credential is minted
+    for a release that doesn't tag a commit main passed CI on. -#}
+{%- macro verify_job() -%}
+verify:
+  runs-on: ubuntu-latest
+  timeout-minutes: 5
+  permissions:
+    contents: read
+    # Reads the ci-success check run on the tagged commit.
+    checks: read
+  steps:
+    - uses: {{ action("checkout") }}
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - name: Check the tagged commit is on main
+      run: |
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          echo "::error::$GITHUB_REF_NAME tags $GITHUB_SHA, which is not on main - publish a new release whose tag is a commit on main."
+          exit 1
+        fi
+    - name: Check ci-success passed on the tagged commit
+      env:
+        GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+      run: |
+        passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=ci-success" \
+          --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+        if [ "$passed" -eq 0 ]; then
+          echo "::error::ci-success has not passed on $GITHUB_SHA - wait for CI's run on main to finish green (or fix what fails), then re-run this workflow."
+          exit 1
+        fi
+{%- endmacro %}

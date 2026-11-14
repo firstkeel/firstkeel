@@ -1,0 +1,70 @@
+# The one place the production image is scanned: with the Grype the
+# Dockerfile's `FROM ... AS grype` stage names, so Dependabot's bump of that
+# line reaches the scans, and through gate.py, which decides what fails. Call
+# it after actions/checkout, once the image is built.
+name: Scan the production image
+description: Scan a local image with the Dockerfile's Grype; fail on the CVEs worth stopping a release for.
+inputs:
+  image:
+    description: The local image to scan, such as `my-service:audit`.
+    required: true
+  epss-threshold:
+    description: >-
+      The EPSS score - the chance of exploitation in the next 30 days, 0 to 1 -
+      from which a fixable High or Critical CVE fails the scan.
+    default: "0.1"
+runs:
+  using: composite
+  steps:
+    # From the image the Dockerfile names: Dependabot can't bump a run step.
+    - name: Read Grype's image from the Dockerfile
+      id: grype
+      shell: bash
+      run: |
+        image=$(sed -n "s/^FROM \(.*\) AS grype\$/\1/p" .devcontainer/Dockerfile)
+        if [ -z "$image" ]; then
+          echo "::error file=.devcontainer/Dockerfile::no 'FROM <image> AS grype' stage - the image scan runs the Grype that stage names"
+          exit 1
+        fi
+        echo "image=$image" >> "$GITHUB_OUTPUT"
+    # In a container of its own, given none of the job's environment: the
+    # publish job's OIDC and registry tokens stay out of Grype's reach. The
+    # image goes in as a saved archive, not through the Docker socket, which
+    # would hand Grype the runner. The database downloads on every run (about
+    # 3.4 GB unpacked); Grype refuses one built more than 5 days ago.
+    - name: Scan with Grype
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        GRYPE_IMAGE: ${{ steps.grype.outputs.image }}
+      run: |
+        if [ ! -f .grype.yaml ]; then
+          echo "::error::.grype.yaml is missing - the scan reads its ignore rules from it; restore it, with 'ignore: []' for none"
+          exit 1
+        fi
+        scan="$RUNNER_TEMP/scan-image"
+        mkdir -p "$scan/db" "$scan/out"
+        docker save --output "$scan/image.tar" "$IMAGE"
+        status=0
+        # --by-cve: Python advisories come as GHSA IDs otherwise, which a CVE
+        # in .grype.yaml wouldn't match.
+        docker run --rm \
+          --env GRYPE_CHECK_FOR_APP_UPDATE=false \
+          --env GRYPE_DB_CACHE_DIR=/db \
+          --volume "$scan/db:/db" \
+          --volume "$scan/out:/out" \
+          --volume "$scan/image.tar:/image.tar:ro" \
+          --volume "$PWD/.grype.yaml:/grype.yaml:ro" \
+          "$GRYPE_IMAGE" docker-archive:/image.tar \
+          --config /grype.yaml --by-cve --output json --file /out/grype.json \
+          || status=$?
+        rm -f "$scan/image.tar"
+        if [ "$status" -ne 0 ]; then
+          echo "::error::Grype stopped with exit code $status before it finished scanning $IMAGE - the log above names the cause, such as a failed database download"
+          exit 1
+        fi
+    - name: Gate on the findings
+      shell: bash
+      env:
+        EPSS_THRESHOLD: ${{ inputs.epss-threshold }}
+      run: python3 -I "$GITHUB_ACTION_PATH/gate.py" "$RUNNER_TEMP/scan-image/out/grype.json"

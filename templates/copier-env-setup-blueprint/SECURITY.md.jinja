@@ -32,6 +32,10 @@ In scope: the code in `src/{{ package_name }}/`,
 workflows, and the dev container configuration.
 {% endfilter %}
 
+{% filter reflow_text %}
 Out of scope: vulnerabilities in third-party dependencies that are already fixed
-upstream (Dependabot and the CI audits handle those - but a report is welcome if this
-project pins a vulnerable version and the audits miss it).
+upstream (Dependabot and the CI audits
+{%- if component_stack(components).service_image %}, including the image scans,{% endif %}
+handle those - but a report is welcome if this project pins a vulnerable version and the
+audits miss it).
+{% endfilter %}

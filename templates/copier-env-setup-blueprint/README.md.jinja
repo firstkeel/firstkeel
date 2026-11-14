@@ -255,7 +255,60 @@ dependencies and `src/`, running this as an unprivileged user:
 {{ stack.service_image.argv(package_name) | join(" ") }}
 ```
 
-CI's `image` job builds it on every push; push it to your registry of choice from there.
+{% filter reflow_text %}
+CI's `image` job builds it on every push. A published GitHub Release publishes it:
+`publish-image.yml` checks the tag is a commit on `main` with CI green, rebuilds the
+image, scans it, and pushes `ghcr.io/{{ target_name | lower }}/{{ repo_name }}:<version>`,
+the tag without its `v`: `v1.2.0` publishes `1.2.0`.
+{%- if repository_visibility == 'public' %}
+Once the repository is public, each image also gets a signed build provenance
+attestation, which shows the workflow run that built it:
+{%- else %}
+A private repository's images count against the plan's package storage - 500 MB on
+GitHub Free, which an image soon outgrows.
+{%- endif %}
+{% endfilter %}
+{%- if repository_visibility == 'public' %}
+
+```sh
+gh attestation verify oci://ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0 \
+  --repo {{ target_name }}/{{ repo_name }}
+```
+{%- endif %}
+
+{% filter reflow_text %}
+Before the first release, create the `production` environment under **Settings →
+Environments**
+{%- if use_paid_github_features %}
+with the protection rules a release must pass.
+{%- else %}
+and protect it with a list of branches and tags using naming patterns (**Deployment
+branches and tags → Selected branches and tags**, e.g. `v*`).
+{%- endif %}
+{% endfilter %}
+
+### Image scans
+
+{% filter reflow_text %}
+`publish-image.yml` scans the image before it pushes, and the weekly audit scans the
+latest release's image, so a CVE that turns exploited after a release still shows within
+the week. Merges don't: each scan downloads Grype's 3.4 GB database. Both run the Grype
+that the `FROM ... AS grype` line of `.devcontainer/Dockerfile` names, which Dependabot
+bumps.
+{% endfilter %}
+
+{% filter reflow_text %}
+A scan fails on a CVE that has a fix and is either on CISA's
+[Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+list, or rated High or Critical with an [EPSS](https://www.first.org/epss/) score - the
+chance of exploitation within 30 days - of 10% or more. Every other fixable High or
+Critical CVE is a warning in the run's summary, and an unfixed one only a count: there
+is nothing to update to. The error names the fixes. To ship with a CVE anyway, add it to
+`.grype.yaml` with a reason; it then warns on every run instead.
+{%- for note in contributions("image_scan_note") %}
+{{ note }}
+{%- endfor %}
+{% endfilter %}
 {%- endif %}
 
 {%- if repository_visibility == 'public' %}

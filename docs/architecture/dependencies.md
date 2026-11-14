@@ -113,3 +113,21 @@ docs don't promise that `/` reaches `.github/actions/`. The tests fail if an act
 falls outside those directories.
 
 **Revisit when:** The owner decides to.
+
+## Production images are scanned with Grype, not Trivy
+
+**Decision:** A generated project with a production image scans it with Grype, pinned
+like hadolint as a `FROM ... AS grype` stage of its Dockerfile, and run by
+`.github/actions/scan-image`. Not Trivy, and not Docker Scout. The generated project's
+`docs/architecture/development.md` records when the scans run and what fails them.
+
+**Why:** Both are free and need no account. Trivy's own supply chain was compromised in
+March 2026, a malicious release and hijacked `trivy-action` tags, and its misconfig and
+secret scanning repeat what hadolint and zizmor already do. Docker Scout needs a Docker
+login and is proprietary. Tried on 2026-11-14: Grype pulled and scanned an image without
+Docker, matched Debian packages, Python packages and the CPython and Node.js binaries,
+and refused a stale database with an error naming its age. It found nothing in
+Playwright's Chromium, a standalone download no package database describes, so
+Chromium's fixes still arrive only with Dependabot's `playwright` bumps.
+
+**Revisit when:** A scanner learns to identify Playwright's Chromium.
