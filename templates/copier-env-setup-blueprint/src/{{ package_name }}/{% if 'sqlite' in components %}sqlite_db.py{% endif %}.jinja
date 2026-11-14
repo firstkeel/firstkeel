@@ -25,10 +25,12 @@ def connect() -> sqlite3.Connection:
     """
     Open the database file SQLITE_PATH names, creating it if it is missing.
 
+    The connection uses `autocommit=False`, the mode the Python docs recommend.
+
     Returns:
         sqlite3.Connection: The connection - close it when done.
     """
-    return sqlite3.connect(required_env("SQLITE_PATH"))
+    return sqlite3.connect(required_env("SQLITE_PATH"), autocommit=False)
 
 
 def database_version() -> str:

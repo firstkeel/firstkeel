@@ -28,7 +28,8 @@ def connect() -> Redis:
     Create a client for the server the REDIS_* environment variables name.
 
     The client connects lazily, on its first command. Replies come back as
-    str, not bytes.
+    str, not bytes. Connecting, and each reply, times out after 5 seconds -
+    redis-py's defaults.
 
     Returns:
         Redis: The client - use it in a `with` block, which closes it.

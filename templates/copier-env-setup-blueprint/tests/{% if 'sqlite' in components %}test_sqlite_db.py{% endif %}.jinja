@@ -37,6 +37,15 @@ def test_data_survives_reconnecting() -> None:
         assert connection.execute("SELECT text FROM note").fetchall() == [("hello",)]
 
 
+def test_closing_without_a_commit_discards_the_changes() -> None:
+    with closing(connect()) as connection:
+        connection.execute("CREATE TABLE note (text TEXT)")
+
+    with closing(connect()) as connection:
+        tables = connection.execute("SELECT name FROM sqlite_schema").fetchall()
+        assert tables == []
+
+
 def test_database_version_is_the_linked_library() -> None:
     assert database_version() == sqlite3.sqlite_version
 

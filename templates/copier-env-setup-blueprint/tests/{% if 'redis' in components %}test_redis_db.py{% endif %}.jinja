@@ -37,7 +37,7 @@ def key(client: Redis) -> Iterator[str]:
     client.delete(key)
 
 
-def test_key_expires_after_its_ttl(client: Redis, key: str) -> None:
+def test_key_gets_its_ttl(client: Redis, key: str) -> None:
     client.set(key, "cached", ex=60)
     assert client.get(key) == "cached"
     assert 0 < client.ttl(key) <= 60
