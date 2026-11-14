@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Sourced by scripts/. `check` records a failure instead of stopping, so one
 # run reports everything; `summary` sets the exit code.
 
@@ -28,12 +29,52 @@ require_npm_tools() {
   fi
 }
 
-require_hadolint() {
-  if ! command -v hadolint >/dev/null 2>&1; then
-    echo "$script_name: hadolint not on PATH - copy it out of the image" \
-      ".devcontainer/Dockerfile names (the devcontainer bakes it in)." >&2
+# Each copied out of the image its namesake stage in .devcontainer/Dockerfile
+# names, as CI does.
+require_image_tools() {
+  missing=""
+  for tool in hadolint shellcheck; do
+    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
+  done
+  if [ -n "$missing" ]; then
+    echo "$script_name: not on PATH:$missing - copy each out of the image its" \
+      "stage in .devcontainer/Dockerfile names (the devcontainer bakes them in)." >&2
     exit 1
   fi
+}
+
+# The shell scripts among the files the command lists, one path per line: by
+# extension, or else by shebang - most scripts have no suffix, and their name
+# alone doesn't tell their shell.
+shell_scripts() {
+  listed="$("$@")" || return
+  while IFS= read -r file; do
+    [ -f "$file" ] || continue
+    case "$file" in
+      *.sh | *.bash) ;;
+      *)
+        head -n 1 -- "$file" |
+          grep -Eq '^#! *(/usr)?/bin/(env +)?(sh|bash|dash|ksh)( |$)' || continue
+        ;;
+    esac
+    printf '%s\n' "$file"
+  done <<EOF
+$listed
+EOF
+}
+
+# Runs shellcheck over the shell scripts among the files the command lists.
+# The ./ prefix stops a leading dash reading as an option.
+shellcheck_scripts() {
+  scripts="$(shell_scripts "$@")" || return
+  [ -n "$scripts" ] || return 0
+  set --
+  while IFS= read -r file; do
+    set -- "$@" "./$file"
+  done <<EOF
+$scripts
+EOF
+  shellcheck "$@"
 }
 
 # typos honours .gitignore only inside a git repository.

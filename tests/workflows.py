@@ -1,4 +1,4 @@
-"""Check how the workflows install uv and hadolint - shared by the template and repo tests."""
+"""Check how the workflows install uv and the lint tools - shared by the template and repo tests."""
 
 import fnmatch
 import os
@@ -14,11 +14,16 @@ ACTIONS = ".github/actions"
 # holds by then.
 SELF = "$/"
 SETUP_UV = f"{SELF}{ACTIONS}/setup-uv"
-HADOLINT = f"{SELF}{ACTIONS}/hadolint"
+LINT_TOOLS = f"{SELF}{ACTIONS}/lint-tools"
+# The tools the lint-tools action copies out of their Dockerfile stages.
+IMAGE_TOOLS = ("hadolint", "shellcheck")
 SETUP_UV_VERSION = "${{ steps.uv.outputs.version }}"
 # What a job doing an action's work itself would contain - it would skip the
 # Dockerfile's pin.
-BYPASSES = {SETUP_UV: "astral-sh/setup-uv", HADOLINT: "AS hadolint"}
+BYPASSES = {
+    SETUP_UV: ("astral-sh/setup-uv",),
+    LINT_TOOLS: tuple(f"AS {tool}" for tool in IMAGE_TOOLS),
+}
 
 
 def action_callers(project_dir: Path, action: str) -> set[str]:
@@ -32,7 +37,8 @@ def action_callers(project_dir: Path, action: str) -> set[str]:
         for job_id, job in yaml.safe_load(workflow.read_text())["jobs"].items():
             for step in job.get("steps", []):
                 where = f"{workflow.name}:{job_id}"
-                assert BYPASSES[action] not in yaml.safe_dump(step), where
+                dumped = yaml.safe_dump(step)
+                assert not any(bypass in dumped for bypass in BYPASSES[action]), where
                 if step.get("uses") == action:
                     callers.add(where)
     return callers
@@ -50,11 +56,9 @@ def setup_uv_version(project_dir: Path) -> str:
     return run_step(steps, "uv", project_dir)["version"]
 
 
-def hadolint_image(project_dir: Path) -> str:
-    """The image the hadolint action copies hadolint out of."""
-    return run_step(action_steps(project_dir, HADOLINT), "hadolint", project_dir)[
-        "image"
-    ]
+def lint_tool_images(project_dir: Path) -> dict[str, str]:
+    """The image the lint-tools action copies each tool out of, by tool."""
+    return run_step(action_steps(project_dir, LINT_TOOLS), "images", project_dir)
 
 
 def dependabot_misses_actions(project_dir: Path) -> set[str]:

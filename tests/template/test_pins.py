@@ -64,7 +64,13 @@ def test_pinned_images_render_for_each_lock(
         line.split()[1] for line in dockerfile.splitlines() if line.startswith("FROM ")
     ]
     # The answer's own python image, never the other line's.
-    keys = ["uv", "node", "hadolint", python_version_spec(python_version).image]
+    keys = [
+        "uv",
+        "node",
+        "hadolint",
+        "shellcheck",
+        python_version_spec(python_version).image,
+    ]
     images = PINS[Datasource.DOCKER]
     expected = {
         "latest": [
@@ -78,7 +84,7 @@ def test_pinned_images_render_for_each_lock(
         ],
     }[lock]
     # base and dev build on earlier stages.
-    assert sorted(pulled[:4]) == sorted(expected)
+    assert sorted(pulled[: len(keys)]) == sorted(expected)
 
 
 @pytest.mark.parametrize("lock", IMAGE_LOCKS)

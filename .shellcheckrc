@@ -1,0 +1,6 @@
+# Read by shellcheck wherever it runs - scripts/lint, the pre-commit hook, an
+# editor. The scripts source lib.sh by a path built from $0, which shellcheck
+# can't evaluate; it finds the file by that path's tail, from the script's own
+# folder.
+external-sources=true
+source-path=SCRIPTDIR

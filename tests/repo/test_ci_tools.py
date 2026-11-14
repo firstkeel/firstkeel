@@ -1,5 +1,5 @@
 """
-CI installs the uv and hadolint the devcontainer's Dockerfile names.
+CI installs the uv, hadolint and shellcheck the devcontainer's Dockerfile names.
 
 Without a `version`, setup-uv installs the newest uv, so CI would drift from
 the container - and a new uv release could break CI with no change here.
@@ -10,12 +10,13 @@ import re
 from blueprint_kit.pins.catalog import Datasource, load_pins
 from tests.paths import ROOT, TEMPLATE
 from tests.workflows import (
-    HADOLINT,
+    IMAGE_TOOLS,
+    LINT_TOOLS,
     SELF,
     SETUP_UV,
     action_callers,
     dependabot_misses_actions,
-    hadolint_image,
+    lint_tool_images,
     setup_uv_version,
 )
 
@@ -31,16 +32,21 @@ def test_ci_installs_the_containers_uv() -> None:
     assert setup_uv_version(ROOT) == pinned
 
 
-def test_ci_installs_the_containers_hadolint() -> None:
+def test_ci_installs_the_containers_lint_tools() -> None:
+    # The test job too: the template tests run both over the renders.
     dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
-    (image,) = re.findall(r"^FROM (\S+) AS hadolint$", dockerfile, re.MULTILINE)
-    assert hadolint_image(ROOT) == image
-    assert action_callers(ROOT, HADOLINT) == {"ci.yml:lint", "ci.yml:test"}
+    found = re.findall(r"^FROM (\S+) AS (\S+)$", dockerfile, re.MULTILINE)
+    stages = {stage: image for image, stage in found}
+    assert lint_tool_images(ROOT) == {tool: stages[tool] for tool in IMAGE_TOOLS}
+    for tool in IMAGE_TOOLS:
+        copy = f"\nCOPY --from={tool} /bin/{tool} /usr/local/bin/{tool}\n"
+        assert copy in dockerfile
+    assert action_callers(ROOT, LINT_TOOLS) == {"ci.yml:lint", "ci.yml:test"}
 
 
-def test_hadolint_action_matches_the_templates() -> None:
+def test_lint_tools_action_matches_the_templates() -> None:
     # No answer reaches it, so the template ships it verbatim: one text.
-    path = f"{HADOLINT.removeprefix(SELF)}/action.yml"
+    path = f"{LINT_TOOLS.removeprefix(SELF)}/action.yml"
     assert (ROOT / path).read_text() == (TEMPLATE / path).read_text()
 
 

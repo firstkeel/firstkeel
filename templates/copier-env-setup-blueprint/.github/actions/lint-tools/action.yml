@@ -1,0 +1,40 @@
+# The one place CI installs hadolint and shellcheck: each copied out of the
+# image its namesake stage in the Dockerfile names, so CI lints with the
+# container's tools and Dependabot's bump of a FROM line reaches CI too. Call
+# it after actions/checkout: it reads the checked-out Dockerfile.
+name: Install the lint tools
+description: Put the hadolint and shellcheck the devcontainer's Dockerfile names on PATH.
+runs:
+  using: composite
+  steps:
+    # From the images the Dockerfile names: Dependabot can't bump a run step.
+    - name: Read the tools' images from the Dockerfile
+      id: images
+      shell: bash
+      run: |
+        for tool in hadolint shellcheck; do
+          image=$(sed -n "s/^FROM \(.*\) AS $tool\$/\1/p" .devcontainer/Dockerfile)
+          if [ -z "$image" ]; then
+            echo "::error file=.devcontainer/Dockerfile::no 'FROM <image> AS $tool' stage - CI copies $tool out of the image that stage names"
+            exit 1
+          fi
+          echo "$tool=$image" >> "$GITHUB_OUTPUT"
+        done
+    # zizmor can't see the caller's triggers from here, so it flags any
+    # GITHUB_PATH write. This one adds the runner's own temp dir - no input
+    # an attacker controls reaches it.
+    - name: Copy the tools out of their images
+      shell: bash
+      env:
+        HADOLINT_IMAGE: ${{ steps.images.outputs.hadolint }}
+        SHELLCHECK_IMAGE: ${{ steps.images.outputs.shellcheck }}
+      run: | # zizmor: ignore[github-env]
+        mkdir -p "$RUNNER_TEMP/bin"
+        copy_out() {
+          container=$(docker create "$2")
+          docker cp "$container:/bin/$1" "$RUNNER_TEMP/bin/$1"
+          docker rm "$container"
+        }
+        copy_out hadolint "$HADOLINT_IMAGE"
+        copy_out shellcheck "$SHELLCHECK_IMAGE"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

@@ -13,8 +13,9 @@ FROM {{ image("uv") }} AS uv
 # shared libraries. Keep the major in step with engines.node in package.json.
 FROM {{ image("node") }} AS node
 
-# CI copies hadolint out of the image this line names, so the two never drift.
+# To prevent drift CI copies hadolint and shellcheck out of the images these lines name.
 FROM {{ image("hadolint") }} AS hadolint
+FROM {{ image("shellcheck") }} AS shellcheck
 {%- for key in stack.images %}
 
 FROM {{ image(key) }} AS {{ key }}
@@ -125,6 +126,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
 
 COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
+COPY --from=shellcheck /bin/shellcheck /usr/local/bin/shellcheck
 {%- if stack.image_copies %}
 
 {%- for copy in stack.image_copies %}

@@ -101,10 +101,12 @@ into the workflow.
 **Why:** Without a `version`, setup-uv installs the newest uv, so CI drifts from the
 container and a uv release can break CI with no change in the project. Dependabot bumps
 the `FROM` line but neither a workflow input nor `required-version`, so either would be
-a second pin left behind on every bump. hadolint is read from its stage the same way, by
-`.github/actions/hadolint/action.yml` - one text in both, which a test holds equal. With
-`docker_image_lock = latest` the tag is `latest`, which setup-uv also floats on.
-`tests/workflows.py` runs the step against the rendered Dockerfile.
+a second pin left behind on every bump. hadolint and shellcheck are read from their
+stages the same way, by `.github/actions/lint-tools/action.yml` - one text in both,
+which a test holds equal. shellcheck's image floats on `stable`, not `latest`, which
+follows its master branch. With `docker_image_lock = latest` the tag is `latest`, which
+setup-uv also floats on. `tests/workflows.py` runs the step against the rendered
+Dockerfile.
 
 A composite action. Dependabot's `directories` adds `/.github/actions/*`, because its
 docs don't promise that `/` reaches `.github/actions/`. The tests fail if an action

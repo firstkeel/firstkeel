@@ -7,7 +7,7 @@
 . "$(dirname -- "$0")/../scripts/lib.sh"
 
 require_npm_tools
-require_hadolint
+require_image_tools
 
 # `staged <pathspec> <cmd...>`: cmd with the matching staged files appended,
 # or not run if none match. The ./ prefix stops a leading dash reading as an option.
@@ -39,5 +39,7 @@ check staged pyproject.toml uv run validate-pyproject
 git diff --cached --quiet --diff-filter=ACMR -- pyproject.toml ||
   check typos_pyproject
 check staged '*Dockerfile' hadolint
+check shellcheck_scripts git diff --cached --name-only --diff-filter=ACMR \
+  -- ':(exclude)scratchpad/'
 
 summary

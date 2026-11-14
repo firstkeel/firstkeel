@@ -1,6 +1,7 @@
 """Run the generated project's offline lint gates over the rendered files."""
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,7 +23,7 @@ from tests.rendering import (
     render,
     write_dirty_files,
 )
-from tests.workflows import HADOLINT, action_callers, hadolint_image
+from tests.workflows import IMAGE_TOOLS, LINT_TOOLS, action_callers, lint_tool_images
 
 # Nothing optional, and everything: every database and web tool - the CI
 # service containers, the image job and every Dockerfile stage they add.
@@ -178,15 +179,94 @@ def test_rendered_dockerfile_passes_hadolint(
     # Floating tags are waived only where the answer asked for them.
     config = (project_dir / ".hadolint.yaml").read_text()
     assert ("DL3007" in config) is (lock == "latest")
-    # CI copies hadolint out of the image this stage names, in the lint job.
+
+
+@pytest.mark.parametrize("lock", IMAGE_LOCKS)
+def test_ci_installs_the_containers_lint_tools(rendered: Rendered, lock: str) -> None:
+    # Each copied out of the image its stage names - by the container's build
+    # and by CI's lint job alike.
+    project_dir = rendered(f"docker_image_lock={lock}")
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
-    stage = f"\nFROM {docker_image('hadolint', lock)} AS hadolint\n"
-    assert stage in dockerfile
-    assert hadolint_image(project_dir) == docker_image("hadolint", lock)
-    assert action_callers(project_dir, HADOLINT) == {"ci.yml:lint"}
-    assert (
-        "\nCOPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint\n" in dockerfile
+    for tool in IMAGE_TOOLS:
+        assert f"\nFROM {docker_image(tool, lock)} AS {tool}\n" in dockerfile
+        copy = f"\nCOPY --from={tool} /bin/{tool} /usr/local/bin/{tool}\n"
+        assert copy in dockerfile
+    assert lint_tool_images(project_dir) == {
+        tool: docker_image(tool, lock) for tool in IMAGE_TOOLS
+    }
+    assert action_callers(project_dir, LINT_TOOLS) == {"ci.yml:lint"}
+
+
+def run_lib(project_dir: Path, command: str) -> subprocess.CompletedProcess[str]:
+    """
+    The command, with the project's scripts/lib.sh sourced.
+
+    Named scripts/lint, so lib.sh's cd lands on the project root.
+    """
+    assert shutil.which("shellcheck"), "shellcheck not on PATH - see scripts/lib.sh"
+    return subprocess.run(
+        ["sh", "-c", f". scripts/lib.sh && {command}", "scripts/lint"],
+        cwd=project_dir,
+        capture_output=True,
+        text=True,
+        check=False,
     )
+
+
+@pytest.mark.parametrize(
+    "harnesses",
+    [[], list(component_choices("harnesses").values())],
+    ids=["no-harness", "every-harness"],
+)
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_rendered_shell_scripts_pass_shellcheck(
+    rendered: Rendered, project_type: str, harnesses: list[str]
+) -> None:
+    # The *.jinja scripts are only shell once rendered: the repository's own
+    # scripts/lint skips them, so this is their gate. find, not git ls-files:
+    # the shared render is no repository.
+    project_dir = rendered(
+        f"project_type={project_type}", f"harnesses={json.dumps(harnesses)}"
+    )
+    listed = run_lib(project_dir, "shell_scripts find . -type f")
+    assert listed.returncode == 0, listed.stderr
+    scripts = {Path(line) for line in listed.stdout.splitlines()}
+    # The shebang rule misses no script: every one it leaves out is Python.
+    for path in project_dir.rglob("*"):
+        relative = path.relative_to(project_dir)
+        if path.is_file() and relative not in scripts:
+            with path.open("rb") as file:
+                first = file.readline()
+            assert not first.startswith(b"#!") or b"python" in first, relative
+    # Sourced, not run: selected by extension.
+    assert {Path("scripts/lib.sh"), Path(".devcontainer/missing-commands.bash")} <= (
+        scripts
+    )
+    shellcheck = run_lib(project_dir, "shellcheck_scripts find . -type f")
+    assert shellcheck.returncode == 0, shellcheck.stdout + shellcheck.stderr
+
+
+@pytest.mark.parametrize("gate", ["scripts/lint", ".githooks/pre-commit"])
+def test_shellcheck_gate_fails_an_unquoted_argument(tmp_path: Path, gate: str) -> None:
+    # The gate's own shellcheck line, run over a project with one new script
+    # that word-splits its argument - and the same script in scratchpad/,
+    # which is exempt. scripts/lint finds it unstaged, the hook staged.
+    result = render(tmp_path)
+    assert result.returncode == 0, result.stderr
+    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    for folder in ("tools", "scratchpad"):
+        (tmp_path / folder).mkdir(exist_ok=True)
+        (tmp_path / folder / "greet").write_text("#!/bin/sh\nprintf '%s\\n' $1\n")
+    if gate == ".githooks/pre-commit":
+        subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
+    source = (tmp_path / gate).read_text().replace("\\\n", "")
+    (line,) = re.findall(r"^check (shellcheck_scripts .*)$", source, re.MULTILINE)
+    run = run_lib(tmp_path, line)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert set(re.findall(r"^In (\S+) line", run.stdout, re.MULTILINE)) == {
+        "./tools/greet"
+    }, run.stdout
+    assert "SC2086" in run.stdout, run.stdout
 
 
 @pytest.mark.parametrize(
