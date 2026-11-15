@@ -1,0 +1,24 @@
+databases:
+  - duckdb
+  - postgresql
+dataframes: []
+docker_image_lock: digest
+github_action_lock: sha
+harnesses:
+  - claude_code
+  - openai_codex
+include_examples: true
+license_type: apache_2_0
+notebooks:
+  - marimo
+package_name: test_python_api
+project_description: A FastAPI web service.
+project_name: Test Python API
+project_type: fastapi-service
+python_version: previous
+repo_name: test-python-api
+repository_visibility: public
+target_email: 116513903+ka-rb0@users.noreply.github.com
+target_name: ka-rb0
+version_constraint: minimum
+web_automation: []

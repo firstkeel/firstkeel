@@ -61,8 +61,27 @@ jobs:
         env:
           IMAGE: {% raw %}${{ steps.name.outputs.image }}{% endraw %}
           REF: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
+        # A project's first push can be denied once the layers are up, and
+        # pass later: docs/architecture/development.md says why. The early
+        # retries catch a denial that clears fast; the long ones only run
+        # on a push that would fail anyway. 12.5 minutes at most.
         run: |
-          docker push "$REF"
+          set -o pipefail
+          log="$RUNNER_TEMP/push.log"
+          for delay in 30 60 120 240 300 end; do
+            if docker push "$REF" 2>&1 | tee "$log"; then
+              break
+            fi
+            if ! grep -q 'denied' "$log"; then
+              exit 1
+            fi
+            if [ "$delay" = end ]; then
+              echo "::error::ghcr.io still denies pushing $REF after 12.5 minutes of retries - check the package's Manage Actions access gives $GITHUB_REPOSITORY the Write role or higher, then re-run this job."
+              exit 1
+            fi
+            echo "::warning::ghcr.io denied pushing $REF - normal on a project's first push while ghcr.io links the new package to $GITHUB_REPOSITORY. Retrying in ${delay}s."
+            sleep "$delay"
+          done
           pushed=$(docker image inspect --format '{% raw %}{{ index .RepoDigests 0 }}{% endraw %}' "$REF")
           if [ "${pushed%@*}" != "$IMAGE" ]; then
             echo "::error::docker reports $pushed for $REF, not a digest of $IMAGE - the push may have failed; its log is above."
