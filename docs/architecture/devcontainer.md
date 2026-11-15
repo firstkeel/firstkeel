@@ -142,11 +142,14 @@ and other tools that write their config there then fail.
 
 ## The image installs the workspace at `/workspace`, its path at runtime
 
-**Decision:** Both `uv sync` lines in the Dockerfile bind-mount `pyproject.toml`,
-`uv.lock` and each workspace member at their paths under `/workspace`, and run
-`uv sync --project /workspace`. Every other line still runs at `/`, with no `WORKDIR`.
-`blueprint-kit` installs editable into the system interpreter. We turned down a
-non-editable install in the image, and leaving it to the first `uv run`.
+**Decision:** Every `uv sync` line in the Dockerfile bind-mounts `pyproject.toml`,
+`uv.lock` and each workspace member at their paths under `/workspace`, and runs
+`uv sync --project /workspace`. Every other line in `base` and `dev` still runs at `/`,
+with no `WORKDIR`. `base` installs no workspace member (`--no-install-workspace`). `dev`
+installs `blueprint-kit` editable into the system interpreter. We turned down a
+non-editable install in the dev image, and leaving it to the first `uv run`. The CLI
+image installs it as a wheel instead, because nothing is mounted there - see
+[cli-image.md](cli-image.md).
 
 **Why:** `--locked` checks every member's `pyproject.toml` against `uv.lock`, so without
 them the build fails. An editable install is a `.pth` file that names the member's
@@ -164,10 +167,10 @@ sources.
 
 ## Bytecode is compiled by the image's `uv sync` lines, not by an `ENV`
 
-**Decision:** The two `uv sync` lines in the Dockerfile pass `--compile-bytecode`.
+**Decision:** The Dockerfile's `uv sync` lines pass `--compile-bytecode`.
 `UV_COMPILE_BYTECODE` is not set image-wide.
 
-**Why:** Neither the service image's unprivileged user nor the devcontainer
+**Why:** Neither the CLI image's unprivileged user nor the devcontainer
 (`PYTHONDONTWRITEBYTECODE`) writes `.pyc` files at runtime, so the image has to ship
 them. An image-wide `UV_COMPILE_BYTECODE=1` does that too, but it also reaches every
 `uv run`. `uv run` syncs the environment first, and with the variable set that sync

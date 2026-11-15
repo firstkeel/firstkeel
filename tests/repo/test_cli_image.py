@@ -1,0 +1,156 @@
+"""
+The CLI image - the Dockerfile's `cli` stage - and the workflows that ship it.
+
+They publish and scan it as a generated project's workflows do its service
+image, so the shared parts are compared with a render of the template: a fix
+to one that misses the other fails here. See docs/architecture/cli-image.md.
+"""
+
+import os
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from tests.paths import PARTIALS_ROOT, ROOT, TEMPLATE
+from tests.rendering import render
+from tests.workflows import SCAN_IMAGE, action_callers, action_steps, run_step
+
+SCAN_FILES = ["action.yml", "gate.py"]
+TEMPLATE_SCAN = (
+    TEMPLATE
+    / ".github/actions/{% if component_stack(components).service_image %}scan-image{% endif %}"
+)
+BUILD_STEP = "Build the CLI image"
+ENTRYPOINT = ROOT / ".devcontainer/cli-entrypoint.sh"
+
+
+def workflow(project_dir: Path, name: str) -> dict[Any, Any]:
+    loaded: dict[Any, Any] = yaml.safe_load(
+        (project_dir / ".github/workflows" / name).read_text()
+    )
+    return loaded
+
+
+def unpinned(job: dict[str, Any]) -> dict[str, Any]:
+    """
+    The job with each action's ref dropped.
+
+    Dependabot moves this repository's pins and Renovate the template's, each
+    on its own schedule.
+    """
+    steps = [
+        {**step, "uses": step["uses"].partition("@")[0]} if "uses" in step else step
+        for step in job["steps"]
+    ]
+    return {**job, "steps": steps}
+
+
+@pytest.fixture(scope="module")
+def service_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A public project with a service image, its actions pinned by SHA like ours."""
+    project_dir = tmp_path_factory.mktemp("service") / "project"
+    result = render(
+        project_dir,
+        "project_type=crawler-service",
+        "repository_visibility=public",
+        "github_action_lock=sha",
+    )
+    assert result.returncode == 0, result.stderr
+    return project_dir
+
+
+@pytest.mark.parametrize("name", SCAN_FILES)
+def test_the_scan_is_the_templates(name: str) -> None:
+    # No answer reaches it, so the template ships it verbatim: one text.
+    path = ROOT / SCAN_IMAGE.removeprefix("$/") / name
+    assert path.read_bytes() == (TEMPLATE_SCAN / name).read_bytes()
+
+
+def test_the_scan_runs_the_grype_the_dockerfile_names() -> None:
+    dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
+    (image,) = re.findall(r"^FROM (\S+) AS grype$", dockerfile, re.MULTILINE)
+    steps = action_steps(ROOT, SCAN_IMAGE)
+    assert run_step(steps, "grype", ROOT) == {"image": image}
+    assert action_callers(ROOT, SCAN_IMAGE) == {
+        "audit.yml:image",
+        "publish-image.yml:publish",
+    }
+    assert (ROOT / ".grype.yaml").is_file()
+
+
+def test_the_image_holds_the_whole_template() -> None:
+    # The image copies templates/ whole: the rendered files and the partials
+    # they include must both live in it.
+    for path in (TEMPLATE, PARTIALS_ROOT):
+        assert path.is_relative_to(ROOT / "templates"), path
+    dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
+    assert "\nCOPY copier.yml /template/copier.yml\n" in dockerfile
+    assert "\nCOPY templates/ /template/templates/\n" in dockerfile
+    dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
+    for admitted in ["!copier.yml", "!templates", "!.devcontainer/cli-entrypoint.sh"]:
+        assert admitted in dockerignore
+
+
+def test_a_release_publishes_as_a_generated_project_does(
+    service_project: Path,
+) -> None:
+    ours = workflow(ROOT, "publish-image.yml")
+    theirs = workflow(service_project, "publish-image.yml")
+    for key in [True, "concurrency", "permissions"]:  # PyYAML reads `on` as True.
+        assert ours[key] == theirs[key], key
+    assert unpinned(ours["jobs"]["verify"]) == unpinned(theirs["jobs"]["verify"])
+
+    def without_build(job: dict[str, Any]) -> dict[str, Any]:
+        steps = [s for s in job["steps"] if not s.get("name", "").startswith("Build")]
+        return unpinned({**job, "steps": steps})
+
+    publish = ours["jobs"]["publish"]
+    assert without_build(publish) == without_build(theirs["jobs"]["publish"])
+    (build,) = (s for s in publish["steps"] if s.get("name") == BUILD_STEP)
+    assert "--target cli" in build["run"]
+
+
+def test_the_audit_scans_the_last_release_as_a_generated_project_does(
+    service_project: Path,
+) -> None:
+    ours = workflow(ROOT, "audit.yml")["jobs"]
+    theirs = workflow(service_project, "audit.yml")["jobs"]
+    for job in ["release", "image"]:
+        assert unpinned(ours[job]) == unpinned(theirs[job]), job
+
+
+def test_ci_renders_a_project_in_the_image() -> None:
+    ci = workflow(ROOT, "ci.yml")
+    names = [step.get("name") for step in ci["jobs"]["image"]["steps"]]
+    assert BUILD_STEP in names
+    assert "image" in ci["jobs"]["ci-success"]["needs"]
+
+
+def entrypoint(*arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["sh", str(ENTRYPOINT), *arguments],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={**os.environ, "PATH": "/usr/bin:/bin"},
+    )
+
+
+def test_the_entrypoint_without_a_name_prints_its_usage() -> None:
+    result = entrypoint()
+    assert result.returncode == 2
+    assert result.stderr.startswith("Usage: docker run --rm -it --user")
+
+
+@pytest.mark.skipif(
+    os.access("/project", os.W_OK), reason="this machine has a writable /project"
+)
+def test_the_entrypoint_refuses_to_render_into_the_container() -> None:
+    result = entrypoint("my-project")
+    assert result.returncode == 1
+    assert "/project is not writable" in result.stderr
+    assert '--volume "$PWD:/project" <image> my-project' in result.stderr

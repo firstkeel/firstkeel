@@ -11,20 +11,33 @@ FROM node:26-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0
 FROM hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d AS hadolint
 FROM koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d AS shellcheck
 
+# The release and weekly scans run the CLI image past the Grype this line
+# names - see .github/actions/scan-image. No stage builds from it.
+FROM anchore/grype:v0.121.3@sha256:13113eeceab017260370cf540e1d25442c59665fd07d1b09b66d63bb0c282887 AS grype
+
 # Must match requires-python in pyproject.toml. Moves by hand: Dependabot only
 # bumps the digest.
 FROM python:3.14-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d AS base
 
 COPY --from=uv /uv /uvx /usr/local/bin/
 
+# In both images: the template's tasks run npm to lock what they render.
+# npm/npx are symlinks, recreated because COPY would dereference them.
+COPY --from=node /usr/local/bin/node /usr/local/bin/node
+COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
+
 # No `apt-get full-upgrade`: the digest pins the package versions, so builds
 # stay reproducible. Security patches arrive as Dependabot digest bumps -
 # merge those promptly.
 
-# Into the system interpreter, no venv. --inexact keeps pip. Mounted at
-# /workspace with every member so the editable .pth points at the runtime
-# checkout; --compile-bytecode per line rather than UV_COMPILE_BYTECODE, which
-# would recompile on every `uv run` - see docs/architecture/devcontainer.md.
+# Into the system interpreter, no venv. --inexact keeps pip. Every member is
+# mounted for --locked's check but none is installed: an editable .pth made
+# here would point cli at a /workspace it never has. dev installs them
+# editable, cli as wheels. --compile-bytecode per line rather than
+# UV_COMPILE_BYTECODE, which would recompile on every `uv run` - see
+# docs/architecture/devcontainer.md.
 # ENV, not ARG: later stages sync into the same environment. Link mode copy:
 # the cache mount is another filesystem, so nothing can be hard-linked from it.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local \
@@ -34,7 +47,38 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
     --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
     uv sync --project /workspace --locked --inexact --no-default-groups \
-    --no-install-project --compile-bytecode
+    --no-install-workspace --compile-bytecode
+
+# The CLI image: copier, blueprint_kit and the template, so a project renders
+# without a clone of this repository - see docs/architecture/cli-image.md.
+#   docker build --file .devcontainer/Dockerfile --target cli --tag copier-env-setup-blueprint .
+#   docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" copier-env-setup-blueprint my-project
+FROM base AS cli
+
+# Wheels, not dev's editable install: nothing is mounted at /workspace here.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
+    --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
+    --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
+    uv sync --project /workspace --locked --inexact --no-default-groups \
+    --no-install-project --no-editable --compile-bytecode
+
+# A folder, not a git checkout: copier renders it as it is, so the template
+# is always the one blueprint_kit was installed with.
+COPY copier.yml /template/copier.yml
+COPY templates/ /template/templates/
+# --chmod: a WSL checkout can lose the bit in git - see AGENTS.md.
+COPY --chmod=0755 .devcontainer/cli-entrypoint.sh /usr/local/bin/cli-entrypoint
+
+# `--user "$(id -u):$(id -g)"` runs it as a UID with no home, and uv and npm
+# keep their caches under $HOME. Bytecode: the users can't write it.
+ENV HOME=/tmp \
+    PYTHONDONTWRITEBYTECODE=1
+RUN useradd --system --no-create-home --uid 10001 copier
+WORKDIR /project
+# By UID: tools that check for non-root can only verify a number.
+USER 10001
+ENTRYPOINT ["cli-entrypoint"]
 
 FROM base AS dev
 
@@ -65,12 +109,6 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# npm/npx are symlinks, recreated because COPY would dereference them.
-COPY --from=node /usr/local/bin/node /usr/local/bin/node
-COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx
-
 COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 COPY --from=shellcheck /bin/shellcheck /usr/local/bin/shellcheck
 
@@ -93,6 +131,10 @@ ENV PATH="/opt/agent-tools/node_modules/.bin:${PATH}"
 # PATH - see docs/architecture/devcontainer.md.
 ENV DISABLE_AUTOUPDATER=1
 
+# The dev groups, and the workspace members editable: --no-install-project
+# skips only the root, which is no package. Mounted at /workspace so the
+# editable .pth points at the runtime checkout - see
+# docs/architecture/devcontainer.md.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \

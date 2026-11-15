@@ -24,6 +24,18 @@ uv run copier recopy --trust --vcs-ref HEAD /tmp/my-project --overwrite --skip-a
 `--data-file ./answers.yml` answers the questions from a file, and `--skip-tasks`
 renders without the lockfiles, which need uv, npm and network access.
 
+## Render with the CLI image
+
+The image a release publishes holds copier, `blueprint_kit` and the template. The README
+shows the `docker run`. Build and try the working tree's image from the host, since the
+devcontainer has no Docker:
+
+```sh
+docker build --file .devcontainer/Dockerfile --target cli --tag copier-env-setup-blueprint .
+docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD/.hands_on_test_template_output:/project" \
+  copier-env-setup-blueprint my-project
+```
+
 ## For hands-on testing
 
 `scripts/hands_on_test_create_project` asks for a location (internal:

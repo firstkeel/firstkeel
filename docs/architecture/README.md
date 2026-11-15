@@ -6,6 +6,8 @@ and they name the traps that are easy to fall into again.
 
 Read the page for the area you are about to change:
 
+- [CLI image](cli-image.md) - the released image that renders the template, and how it
+  is published.
 - [Components](components.md) - how optional features of the template are modelled.
 - [Dependencies](dependencies.md) - packages, pins, and how they meet strict mypy.
 - [Devcontainer](devcontainer.md) - the non-root `dev` user, its volumes and installs,

@@ -49,7 +49,8 @@ def test_the_image_mounts_every_member_where_it_runs(member: str) -> None:
     # Each RUN instruction with its continuation lines - comments aside.
     runs = re.findall(r"^RUN (?:.*\\\n)*.*$", dockerfile, re.MULTILINE)
     syncs = [run for run in runs if "uv sync" in run]
-    assert len(syncs) == 2
+    # base's, then dev's editable install and cli's wheels.
+    assert len(syncs) == 3
     mount = f"--mount=type=bind,source={member},target=/workspace/{member} "
     for run in syncs:
         assert mount in run

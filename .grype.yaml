@@ -1,0 +1,11 @@
+# Grype's settings for the production image scans - see
+# .github/actions/scan-image. An ignored CVE stops failing the scan but still
+# warns on every run, and the scan fails on a rule without a reason. Name the
+# CVE, say why the image may ship with it, and when to look again:
+#
+#   ignore:
+#     - vulnerability: CVE-2026-12345
+#       reason: >-
+#         Fixed only in Python 3.16; this image runs 3.14 and never parses
+#         untrusted archives. Revisit when the 3.14 line gets the fix.
+ignore: []

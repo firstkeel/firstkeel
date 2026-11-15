@@ -40,3 +40,73 @@ jobs:
         run: scripts/audit
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # The image people run is the last one released, not a fresh build:
+  # once Debian ships a fix, a rebuild is clean while the released image still
+  # carries the CVE.
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.latest.outputs.tag }}
+    steps:
+      # Drafts and pre-releases don't count: GitHub's "latest" excludes them.
+      - name: Find the latest release
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          errors="$RUNNER_TEMP/latest-release.err"
+          if tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$errors"); then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" "$errors"; then
+            echo "::notice::No release yet, so no published image to scan - publish-image.yml scans each release before it pushes."
+          else
+            cat "$errors" >&2
+            echo "::error::Looking up the latest release failed - the error above names the cause."
+            exit 1
+          fi
+
+  image:
+    needs: [release]
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    # The pull, then the scan's database download.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # main's .grype.yaml and Grype: what is accepted today, by today's scanner.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The registry takes lowercase names only; tag v1.2.3 publishes image 1.2.3.
+      - name: Name the image
+        id: name
+        env:
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version="${TAG#v}"
+          {
+            echo "image=$image"
+            echo "version=$version"
+            echo "ref=$image:$version"
+          } >> "$GITHUB_OUTPUT"
+      # A private repository's image needs it to pull; packages: read only.
+      - name: Log in to GitHub's container registry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Pull the released image
+        env:
+          REF: ${{ steps.name.outputs.ref }}
+        run: docker pull "$REF"
+      # Even after a failure: the token stays in ~/.docker/config.json until then.
+      - name: Log out of GitHub's container registry
+        if: always()
+        run: docker logout ghcr.io
+      - uses: $/.github/actions/scan-image
+        with:
+          image: ${{ steps.name.outputs.ref }}
