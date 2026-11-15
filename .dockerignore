@@ -7,9 +7,12 @@
 !package-lock.json
 !.npmrc
 !packages/blueprint_kit
+!copier.yml
+!templates
 **/__pycache__
 !.devcontainer/copier_settings.yml
 !.devcontainer/missing-commands.bash
+!.devcontainer/cli-entrypoint.sh
 !.devcontainer/agents/package.json
 !.devcontainer/agents/package-lock.json
 !.devcontainer/agents/.npmrc

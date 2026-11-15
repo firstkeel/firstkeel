@@ -60,6 +60,44 @@ jobs:
       - name: pytest
         run: scripts/test --online
 
+  # Renders a project in the CLI image, tasks included, as a user would. No
+  # vulnerability scan here: publish-image.yml scans what a release ships, and
+  # the weekly audit what was last released.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: [lint, test]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No layer cache: it would keep stale system packages, and pull requests
+      # would write the cache main builds from.
+      - name: Build the CLI image
+        run: |
+          docker build --file .devcontainer/Dockerfile --target cli \
+            --tag copier-env-setup-blueprint:ci .
+      # The runner's UID has no account in the image, like a host user's
+      # `--user "$(id -u):$(id -g)"`.
+      - name: Render a project in the image
+        run: |
+          out="$RUNNER_TEMP/render"
+          mkdir "$out"
+          cp scripts/hands_on_presets/python_api_type_1.yml "$out/answers.yml"
+          docker run --rm --user "$(id -u):$(id -g)" --volume "$out:/project" \
+            copier-env-setup-blueprint:ci rendered \
+            --data-file /project/answers.yml --defaults
+          for lockfile in uv.lock package-lock.json .devcontainer/agents/package-lock.json; do
+            if [ ! -s "$out/rendered/$lockfile" ]; then
+              echo "::error::the render in the CLI image has no $lockfile - its tasks' log is above."
+              exit 1
+            fi
+          done
+          if [ ! -x "$out/rendered/scripts/setup_git" ]; then
+            echo "::error::scripts/setup_git rendered without its executable bit - the image's copy of the template lost it."
+            exit 1
+          fi
+
   # The ruleset's only required check: add new jobs to `needs`.
   # `always()`: a job skipped after a failed `needs` would report as passing.
   ci-success:
@@ -67,6 +105,7 @@ jobs:
     needs:
       - lint
       - test
+      - image
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
