@@ -143,3 +143,29 @@ because `duckdb.connect("")` silently opens an in-memory database.
 **Revisit when:** A project needs typed configuration beyond a few strings and ports per
 module, such as nested or validated values. Then pydantic-settings, per module, is the
 modern choice.
+
+## The web API is served through `uvicorn --factory`
+
+**Decision:** The web-api component serves `uvicorn --factory {package}.app:create_app`,
+in the image and on the dev server, not a module-level `app`. `create_app()` calls
+`configure_logging()` and then strips uvicorn's loggers (`uvicorn`, `uvicorn.error`,
+`uvicorn.access`, `uvicorn.asgi`) of their handlers. They then propagate to the root
+logger at level `NOTSET` and drop uvicorn's `color_message` extra. A logger uvicorn left
+without handlers and not propagating stays that way, so `--no-access-log` still turns
+the access log off.
+
+**Why:** uvicorn's default logging config gives `uvicorn` and `uvicorn.access` handlers
+of their own and sets `propagate: False`, so its startup, error and access lines skipped
+our root handler. They stayed plain text next to `LOG_FORMAT=json` lines, and
+`LOG_LEVEL` didn't apply to them. The CLI can replace that config with `--log-config`
+but never turn it off. A config file can't read `LOG_FORMAT` or `LOG_LEVEL` without
+copying `configure_logging`. Rerouting from a lifespan runs too late: uvicorn logs
+"Started server process" before the lifespan starts. Rerouting at import time would
+reconfigure logging in every test and tool that imports the module. With `--factory`,
+uvicorn calls `create_app()` after it installs its own config and before it logs its
+first line. Under `--reload`, the reloader supervisor's three startup lines keep
+uvicorn's format, because that process never builds the app. That only happens in
+development.
+
+**Revisit when:** uvicorn's CLI can leave logging unconfigured, or the API moves to
+another ASGI server.

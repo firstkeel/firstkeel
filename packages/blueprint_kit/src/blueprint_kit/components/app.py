@@ -16,7 +16,9 @@ COMPONENTS: tuple[Component, ...] = (
         service_image=ServiceImage(
             command=(
                 "uvicorn",
-                "{package}.app:app",
+                # create_app configures logging before uvicorn logs a line.
+                "--factory",
+                "{package}.app:create_app",
                 "--host",
                 # Reachable only through the port `docker run --publish` opens.
                 "0.0.0.0",  # noqa: S104

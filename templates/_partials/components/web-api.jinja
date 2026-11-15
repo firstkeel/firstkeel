@@ -4,7 +4,7 @@ While the dev server runs, the interactive API docs are at <http://localhost:800
 {%- endmacro %}
 
 {%- macro readme_commands() -%}
-| `uv run uvicorn --app-dir src {{ package_name }}.app:app --reload` | Serve the API on port 8000, reloading on changes |
+| `uv run uvicorn --factory --app-dir src {{ package_name }}.app:create_app --reload` | Serve the API on port 8000, reloading on changes |
 {%- endmacro %}
 
 {%- macro ci_image_checks() -%}

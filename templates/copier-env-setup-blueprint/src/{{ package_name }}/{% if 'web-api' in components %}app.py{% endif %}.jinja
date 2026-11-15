@@ -1,16 +1,15 @@
 """
 The HTTP API - a FastAPI application.
 
-Serve it with `uvicorn --app-dir src {{ package_name }}.app:app` (the README
-lists the dev-server and container-image commands). The routes stay thin on
-purpose: validation belongs to the pydantic models and logic to plain
-functions, both testable without HTTP. Split the routes into more APIRouter
+Serve it with `uvicorn --factory --app-dir src {{ package_name }}.app:create_app`
+(the README lists the dev-server and container-image commands). The routes
+stay thin on purpose: validation belongs to the pydantic models and logic to
+plain functions, both testable without HTTP. Split the routes into more APIRouter
 modules as the API grows and include each one in create_app.
 """
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from typing import Literal
+import logging
+from typing import Final, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, status
 from pydantic import BaseModel
@@ -55,30 +54,66 @@ def create_greeting(person: Person) -> Greeting:
     return Greeting(message=greet(person.name))
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Configure logging once, as the server starts and before any request."""
-    configure_logging()
-    yield
+# Every logger uvicorn writes to. Its default logging config gives `uvicorn`
+# and `uvicorn.access` handlers of their own and `propagate: False`, so their
+# records would skip configure_logging's root handler: plain text beside JSON,
+# deaf to LOG_LEVEL. The CLI can't switch that config off, only replace it.
+_UVICORN_LOGGERS: Final = ("uvicorn", "uvicorn.error", "uvicorn.access", "uvicorn.asgi")
+
+
+def _drop_color_message(record: logging.LogRecord) -> bool:
+    """
+    Remove uvicorn's ANSI-coloured copy of the message from the record.
+
+    uvicorn passes it as `extra={"color_message": ...}` for its own formatter;
+    any other formatter would print the escape codes - JsonFormatter as an
+    `extra` field on every startup line.
+
+    Returns:
+        bool: Always True - the record is kept, only trimmed.
+    """
+    record.__dict__.pop("color_message", None)
+    return True
+
+
+def _route_uvicorn_logs_to_root() -> None:
+    """Make uvicorn's loggers hand every record to the root logger's handler."""
+    for name in _UVICORN_LOGGERS:
+        uvicorn_logger = logging.getLogger(name)
+        # Without handlers and not propagating, uvicorn silenced it on purpose:
+        # that is how `--no-access-log` turns off uvicorn.access.
+        silenced = not uvicorn_logger.handlers and not uvicorn_logger.propagate
+        # Not closed: they wrap sys.stderr and sys.stdout, which stay open.
+        uvicorn_logger.handlers.clear()
+        if not silenced:
+            uvicorn_logger.propagate = True
+        # NOTSET defers to the root level, so LOG_LEVEL - not uvicorn's
+        # --log-level - decides.
+        uvicorn_logger.setLevel(logging.NOTSET)
+        # addFilter skips a filter that is already there: safe to repeat.
+        uvicorn_logger.addFilter(_drop_color_message)
 
 
 def create_app() -> FastAPI:
     """
-    Build the application.
+    Build the application and route the process's logs through LOG_FORMAT.
 
-    A factory rather than only a module-level instance, so every test gets a
-    fresh app - with its own dependency overrides, if it sets any.
+    A factory rather than a module-level instance, for two reasons. Every
+    test gets a fresh app - with its own dependency overrides, if it sets
+    any. And `uvicorn --factory` calls it after uvicorn has installed its own
+    logging config but before it logs "Started server process": configuring
+    logging here, rather than in a lifespan that runs later, puts every line
+    the server writes in the same format. Importing the module configures
+    nothing.
 
     Returns:
         FastAPI: The app, with every router included.
     """
+    configure_logging()
+    _route_uvicorn_logs_to_root()
     app = FastAPI(
         title={{ project_name | tojson }},
         description={{ project_description | tojson }},
-        lifespan=lifespan,
     )
     app.include_router(router)
     return app
-
-
-app = create_app()

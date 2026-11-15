@@ -313,7 +313,7 @@ def test_rendered_fastapi_contracts(rendered: Rendered) -> None:
     assert 'title="Paradox Specifier"' in app
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert "FROM base AS service" in dockerfile
-    assert '"sample_project.app:app"' in dockerfile
+    assert '"--factory", "sample_project.app:create_app"' in dockerfile
     devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
     assert '"forwardPorts": [8000]' in devcontainer
     assert '"8000": { "label": "API" }' in devcontainer
@@ -323,7 +323,10 @@ def test_rendered_fastapi_contracts(rendered: Rendered) -> None:
     ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert set(ci["jobs"]) == {"lint", "test", "image", "ci-success"}
     readme = (project_dir / "README.md").read_text()
-    assert "uvicorn --app-dir src sample_project.app:app --reload" in readme
+    assert (
+        "uvicorn --factory --app-dir src sample_project.app:create_app --reload"
+        in readme
+    )
     assert "greet Ada" not in readme
     assert "needed by" not in readme
 

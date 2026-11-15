@@ -281,7 +281,7 @@ def test_an_api_with_a_browser_ships_chromium_in_its_image(rendered: Rendered) -
     )
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert "\nFROM runtime AS service\n" in dockerfile
-    assert '"sample_project.app:app"' in dockerfile
+    assert '"--factory", "sample_project.app:create_app"' in dockerfile
     assert "ENTRYPOINT" not in dockerfile
     ci = (project_dir / ".github/workflows/ci.yml").read_text()
     jobs = yaml.safe_load(ci)["jobs"]
