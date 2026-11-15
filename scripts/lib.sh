@@ -10,6 +10,9 @@ cd "$(dirname -- "$0")/.." || exit 1
 # network-install an unpinned version.
 PATH="$PWD/node_modules/.bin:$PATH"
 
+# `zizmor` rejects an empty token.
+[ -n "${GH_TOKEN:-}" ] || unset GH_TOKEN
+
 if ! command -v uv >/dev/null 2>&1; then
   echo "$script_name: uv not on PATH - install it first" \
     "(https://docs.astral.sh/uv/; the devcontainer bakes it in)." >&2

@@ -1,0 +1,29 @@
+{#- gh as the developer, for the one-off scripts that act on GitHub. Expects
+    $script_name. -#}
+# The credential git pushes with (VS Code's GitHub sign-in, forwarded), so gh
+# never uses GH_TOKEN, the agents' read-only token.
+github_token() {
+  printf 'protocol=https\nhost=github.com\n\n' |
+    GIT_TERMINAL_PROMPT=0 git credential fill 2>/dev/null |
+    sed -n 's/^password=//p'
+}
+
+# Sets $token for `github`, or stops with the fix. $1: what it's needed for.
+require_github() {
+  if ! command -v gh >/dev/null 2>&1; then
+    echo "$script_name: gh not on PATH - run this script from the dev" \
+      "container, which has it, or install it (https://cli.github.com)." >&2
+    exit 1
+  fi
+  token="$(github_token)"
+  if [ -z "$token" ]; then
+    echo "$script_name: git has no GitHub credential to $1 with - sign in to" \
+      "GitHub in VS Code (Accounts menu) and rerun from the dev container." >&2
+    exit 1
+  fi
+}
+
+# A prefix assignment, not an argument, keeps the token out of `ps`.
+github() {
+  GH_TOKEN="$token" GH_HOST=github.com GH_PROMPT_DISABLED=1 gh "$@"
+}

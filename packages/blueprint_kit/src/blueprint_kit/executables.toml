@@ -11,4 +11,5 @@ paths = [
   "scripts/setup_git.jinja",
   "scripts/test",
   "scripts/{% if 'distributable' in features %}check_build{% endif %}.jinja",
+  "scripts/{% if release_workflows(features, components) %}first_release{% endif %}.jinja",
 ]
