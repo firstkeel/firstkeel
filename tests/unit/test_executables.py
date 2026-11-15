@@ -14,6 +14,7 @@ from blueprint_kit.executables import (
     main,
     rendered_paths,
 )
+from blueprint_kit.releases import release_workflows
 from tests.paths import TEMPLATE
 
 PATHS = [
@@ -42,11 +43,15 @@ def test_renders_names_as_copier_does() -> None:
 def test_a_template_gets_the_names_of_its_own_render() -> None:
     environment = Environment()
     environment.globals["executable_paths"] = executable_paths
+    environment.globals["release_workflows"] = release_workflows
     template = environment.from_string("{{ executable_paths() | join(' ') }}")
-    names = template.render(features=[]).split()
+    names = template.render(features=[], components=["cli"]).split()
     assert "scripts/lint" in names
     assert "scripts/check_build" not in names
-    assert "scripts/check_build" in template.render(features=["distributable"])
+    assert "scripts/first_release" not in names
+    package = template.render(features=["distributable"], components=["cli"])
+    assert "scripts/check_build" in package
+    assert "scripts/first_release" in package
 
 
 def test_the_file_reads_back_what_was_written(tmp_path: Path) -> None:

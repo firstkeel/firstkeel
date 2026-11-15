@@ -1,0 +1,206 @@
+#!/bin/sh
+# One-off: publishes the first GitHub Release, {{ FIRST_RELEASE_TAG }}, on main once CI passed
+# there, then follows every workflow run the tag starts - the release pipeline
+# proven before the first line of code. Git-ignored: delete it once the release
+# has published. Never creates a second release, so it's safe to rerun.
+#
+#   scripts/first_release [--unprotected]
+#
+# --unprotected releases although the production environment is open to every
+# branch and tag - a private repository on GitHub Free can't limit it.
+set -eu
+cd "$(dirname -- "$0")/.."
+script_name="$(basename -- "$0")"
+
+unprotected=false
+case "${1-}" in
+  "") ;;
+  --unprotected) unprotected=true ;;
+  *)
+    echo "$script_name: unknown argument '$1' - the only one is" \
+      "--unprotected." >&2
+    exit 2
+    ;;
+esac
+
+tag={{ FIRST_RELEASE_TAG | shell_quote }}
+repository={{ (target_name ~ "/" ~ repo_name) | shell_quote }}
+origin="https://github.com/$repository"
+# Each poll waits this long; GitHub's API is rate-limited per hour.
+poll_seconds=30
+
+if ! command -v git >/dev/null 2>&1; then
+  echo "$script_name: git not on PATH - install it first." >&2
+  exit 1
+fi
+# The repository scripts/setup_git created and pushed main to.
+if [ "$(git config --get remote.origin.url || true)" != "$origin" ]; then
+  echo "$script_name: origin is not $origin - run scripts/setup_git first," \
+    "or release from GitHub's Releases page by hand." >&2
+  exit 1
+fi
+
+{% include "templates/_partials/github_cli.sh.jinja" %}
+require_github "release $repository"
+
+# Only ever the first: a {{ FIRST_RELEASE_TAG }} after others would mislabel the history.
+releases="$(github api "repos/$repository/releases" --jq '.[].tag_name')"
+if [ -n "$releases" ] && [ "$releases" != "$tag" ]; then
+  echo "$script_name: $repository has releases already ($(printf '%s' \
+    "$releases" | tr '\n' ' ' | sed 's/ $//')) - this script is for the first" \
+    "one only; delete it." >&2
+  exit 1
+fi
+
+if [ "$releases" = "$tag" ]; then
+  echo "$script_name: keeping the release $tag - it exists already;" \
+    "following its runs."
+else
+  # The publish jobs mint their credential under production: unprotected, a
+  # workflow on any branch could mint it too.
+  if [ "$unprotected" = true ]; then
+    echo "$script_name: --unprotected - not checking the production" \
+      "environment."
+  else
+    if ! rules="$(github api "repos/$repository/environments/production" \
+      --jq '.protection_rules | length')"; then
+      echo "$script_name: could not read $repository's production" \
+        "environment (gh's error is above) - HTTP 404 means it doesn't" \
+        "exist yet: create it under Settings -> Environments as the README" \
+        "says, then rerun." >&2
+      exit 1
+    fi
+    if [ "$rules" -eq 0 ]; then
+      echo "$script_name: the production environment is open to every" \
+        "branch and tag, so a workflow on any of them could run with its" \
+        "credential -" \
+        "{{ 'add the protection rules a release must pass' if use_paid_github_features else 'limit its Deployment branches and tags to v*' }}" \
+        "under Settings -> Environments -> production. A private repository" \
+        "can't limit it on GitHub Free: rerun with --unprotected to release" \
+        "anyway." >&2
+      exit 1
+    fi
+  fi
+
+  # The publish workflows' verify job wants ci-success green on the tagged
+  # commit, so the release waits for CI's run on main's tip.
+  sha="$(github api "repos/$repository/commits/main" --jq .sha)"
+  echo "$script_name: waiting for ci-success on main ($sha)..."
+  polls=0
+  # A passed attempt wins, then a running one; else the newest's conclusion.
+  verdict='if any(.check_runs[]; .conclusion == "success") then "success"'
+  verdict="$verdict"' elif any(.check_runs[]; .status != "completed")'
+  verdict="$verdict"' then "pending" elif (.check_runs | length) == 0'
+  verdict="$verdict"' then "none" else .check_runs[0].conclusion end'
+  while :; do
+    ci="$(github api \
+      "repos/$repository/commits/$sha/check-runs?check_name=ci-success" \
+      --jq "$verdict")"
+    case "$ci" in
+      success) break ;;
+      pending) ;;
+      none)
+        # CI queues within seconds of a push; 5 minutes without means it won't.
+        if [ "$polls" -ge 10 ]; then
+          echo "$script_name: no ci-success run on main after 5 minutes -" \
+            "check CI is enabled on the Actions tab" \
+            "(https://github.com/$repository/actions), then rerun." >&2
+          exit 1
+        fi
+        ;;
+      *)
+        echo "$script_name: ci-success ended '$ci' on main - fix what fails" \
+          "(https://github.com/$repository/actions), push it to main and" \
+          "rerun." >&2
+        exit 1
+        ;;
+    esac
+    polls=$((polls + 1))
+    if [ "$polls" -ge 120 ]; then
+      echo "$script_name: ci-success still hasn't finished after an hour -" \
+        "rerun once it has (https://github.com/$repository/actions)." >&2
+      exit 1
+    fi
+    sleep "$poll_seconds"
+  done
+  echo "$script_name: ci-success passed on main."
+
+  echo "$script_name: publishing $tag of $repository from main ($sha):"
+{%- for workflow in release_workflows(features, components) %}
+  echo "  {{ workflow.file }} "{{ workflow.publishes | shell_quote }}
+{%- endfor %}
+  printf '%s' "$script_name: type yes to publish it: "
+  answer=""
+  read -r answer || true
+  if [ "$answer" != yes ]; then
+    echo "$script_name: not publishing - nothing changed." >&2
+    exit 1
+  fi
+  # The commit CI passed on, even if main has moved on since.
+  github release create "$tag" --repo "$repository" --target "$sha" \
+    --title "$tag" \
+    --notes "The first release, to prove the release pipeline end to end." \
+    >/dev/null
+  echo "$script_name: published the release $tag."
+fi
+
+# The template's release workflows first: once they show, so does anything
+# else the tag started.
+polls=0
+# shellcheck disable=SC2043 # One workflow in some projects, two in others.
+for workflow in{% for workflow in release_workflows(features, components) %} {{ workflow.file }}{% endfor %}; do
+  until [ -n "$(github api \
+    "repos/$repository/actions/workflows/$workflow/runs?branch=$tag" \
+    --jq '.workflow_runs[0].id // empty')" ]; do
+    polls=$((polls + 1))
+    if [ "$polls" -ge 10 ]; then
+      echo "$script_name: $workflow started no run for $tag in 5 minutes -" \
+        "check it is enabled on the Actions tab" \
+        "(https://github.com/$repository/actions)." >&2
+      exit 1
+    fi
+    sleep "$poll_seconds"
+  done
+done
+
+# Every run on the tag: the release's, and any a tag push starts.
+runs="$(github api "repos/$repository/actions/runs?branch=$tag" \
+  --jq '.workflow_runs[].id')"
+failed=""
+for run in $runs; do
+  polls=0
+  while :; do
+    # The conclusion is null until the run completes; the name, last, may
+    # hold spaces.
+    info="$(github api "repos/$repository/actions/runs/$run" \
+      --jq '"\(.status) \(.conclusion // "-") \(.html_url) \(.name)"')"
+    read -r status conclusion url name <<EOF
+$info
+EOF
+    if [ "$status" = completed ]; then
+      break
+    fi
+    polls=$((polls + 1))
+    # publish-image.yml alone may take 30 minutes to build plus its retries.
+    if [ "$polls" -ge 120 ]; then
+      echo "$script_name: $name still hasn't finished after an hour -" \
+        "rerun to keep following it ($url)." >&2
+      exit 1
+    fi
+    sleep "$poll_seconds"
+  done
+  if [ "$conclusion" = success ]; then
+    echo "$script_name: $name passed - $url"
+  else
+    echo "$script_name: $name ended '$conclusion' - $url" >&2
+    echo "  'gh run view $run --log-failed' shows why; once it's fixed," \
+      "'gh run rerun $run --failed', then rerun this script to follow it." >&2
+    failed="$failed $run"
+  fi
+done
+
+if [ -n "$failed" ]; then
+  exit 1
+fi
+echo "$script_name: done - $tag published and every run it started passed." \
+  "Delete scripts/$script_name, it has no further use."

@@ -44,6 +44,15 @@ devcontainer.
 Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
 to verify the code's accuracy.
 {% endfilter %}
+{%- if release_workflows(features, components) %}
+{% filter reflow_text(prefix="   ", first_prefix="5. ") %}
+Prove the release pipeline before writing code: set up the `production` environment as
+[Releases](#{{ 'releases-and-repository-setup' if 'distributable' in features else 'repository-setup' }})
+describes, then run `scripts/first_release`. It waits for CI to pass on `main`, asks
+before it publishes the GitHub Release {{ FIRST_RELEASE_TAG }}, and follows every
+workflow run the tag starts. Then delete the script.
+{% endfilter %}
+{%- endif %}
 
 ## Development
 

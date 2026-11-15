@@ -181,3 +181,26 @@ off. Git's index can, and copier renders the template's modes from it.
 
 **Revisit when:** Copier records modes itself, or the template's executables move
 outside git (a generated file, say).
+
+## The first release is its own script, not a step of `setup_git`
+
+**Decision:** A project with a release pipeline (`release_workflows()`) gets a one-off,
+git-ignored `scripts/first_release`, separate from `scripts/setup_git`. It publishes the
+GitHub Release `v0.0.1` on the commit at `main`'s tip once `ci-success` passed there,
+after a typed `yes`, then follows every workflow run on the tag. It refuses a
+`production` environment without protection rules unless run with `--unprotected`. Both
+scripts share the gh sign-in code in `templates/_partials/github_cli.sh.jinja`. Turned
+down: releasing at the end of `setup_git`, and pushing a bare tag.
+
+**Why:** The publish workflows' `verify` job wants `ci-success` green on the tagged
+commit, so a release seconds after `setup_git`'s push always fails. The README asks for
+the `production` environment and, for a package, PyPI's Trusted Publisher before the
+first release, and both can only exist after `setup_git` has created the repository.
+Without them, GitHub creates `production` with no protection rules. A PyPI upload is
+public for good, and the version can never be reused. On GitHub Free a private
+repository can't protect an environment at all (docs, 2026-11), and `setup_git` always
+creates the repository private, so the flag is the deliberate way past that. A bare tag
+starts no `release: published` workflow.
+
+**Revisit when:** GitHub lets a private repository on Free protect environments, or the
+release workflows stop triggering on `release`.

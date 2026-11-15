@@ -11,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from jinja2 import Environment
 
-from blueprint_kit import copier_extension, dates, slug, text, validation
+from blueprint_kit import copier_extension, dates, releases, slug, text, validation
 from blueprint_kit.components import catalog as components
 from blueprint_kit.components import partials
 from blueprint_kit.copier_questionnaire_defaults import unset_if_none
@@ -38,6 +38,8 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert callable(default_git_email)
     assert default_git_email() == "octocat@example.com"
     assert env.globals["current_year"] is dates.current_year
+    assert env.globals["release_workflows"] is releases.release_workflows
+    assert env.globals["FIRST_RELEASE_TAG"] == releases.FIRST_RELEASE_TAG
     assert env.globals["is_owner"] is validation.is_owner
     assert env.globals["owner_or_none"] is validation.owner_or_none
     assert env.globals["OWNER_HELP"] == validation.OWNER_HELP
