@@ -155,17 +155,26 @@ def entrypoint(*arguments: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_entrypoint_without_a_name_prints_its_usage() -> None:
+# Nothing is mounted at /project here, as in a `docker run` that forgot the
+# --volume: the entrypoint must say so rather than render into the container.
+needs_no_project_mount = pytest.mark.skipif(
+    os.path.ismount("/project"), reason="this machine mounts a folder at /project"
+)
+
+
+@needs_no_project_mount
+def test_the_entrypoint_names_every_problem_at_once() -> None:
     result = entrypoint()
     assert result.returncode == 2
-    assert result.stderr.startswith("Usage: docker run --rm -it --user")
+    assert result.stderr.startswith("cli-entrypoint: nothing rendered:\n")
+    assert "  - no project name - put it after the image" in result.stderr
+    assert "  - nothing is mounted at /project" in result.stderr
+    assert '--volume "$PWD:/project" <image> <name> [copier options]' in result.stderr
 
 
-@pytest.mark.skipif(
-    os.access("/project", os.W_OK), reason="this machine has a writable /project"
-)
+@needs_no_project_mount
 def test_the_entrypoint_refuses_to_render_into_the_container() -> None:
     result = entrypoint("my-project")
-    assert result.returncode == 1
-    assert "/project is not writable" in result.stderr
-    assert '--volume "$PWD:/project" <image> my-project' in result.stderr
+    assert result.returncode == 2
+    assert "  - nothing is mounted at /project" in result.stderr
+    assert "no project name" not in result.stderr
