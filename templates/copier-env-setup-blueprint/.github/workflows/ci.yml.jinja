@@ -171,6 +171,16 @@ jobs:
         with:
           persist-credentials: false
       {{ build_step(repo_name ~ ":ci") | indent(6) }}
+      # Mounted for the build, never copied - see docs/architecture/development.md.
+      - name: Verify the image has no uv
+        run: |
+          docker run --rm --entrypoint sh {{ repo_name }}:ci -c '
+            for tool in uv uvx; do
+              if command -v "$tool" >/dev/null; then
+                echo "::error::$tool is in the production image - mount it into the RUN that needs it rather than COPY it. See docs/architecture/development.md."
+                exit 1
+              fi
+            done'
 {%- for checks in contributions("ci_image_checks") %}
       {{ checks | indent(6) }}
 {%- endfor %}

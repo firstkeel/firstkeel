@@ -19,8 +19,6 @@ FROM anchore/grype:v0.121.3@sha256:13113eeceab017260370cf540e1d25442c59665fd07d1
 # bumps the digest.
 FROM python:3.14-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d AS base
 
-COPY --from=uv /uv /uvx /usr/local/bin/
-
 # In both images: the template's tasks run npm to lock what they render.
 # The binary links libatomic1, which the node image has and python:slim
 # lacks. npm/npx are symlinks, recreated because COPY would dereference them.
@@ -45,9 +43,12 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # docs/architecture/devcontainer.md.
 # ENV, not ARG: later stages sync into the same environment. Link mode copy:
 # the cache mount is another filesystem, so nothing can be hard-linked from it.
+# uv mounted, not copied: each stage that runs it copies in what it needs -
+# see docs/architecture/cli-image.md.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local \
     UV_LINK_MODE=copy
-RUN --mount=type=cache,target=/root/.cache/uv \
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
     --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
@@ -59,6 +60,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 #   docker build --file .devcontainer/Dockerfile --target cli --tag copier-env-setup-blueprint .
 #   docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" copier-env-setup-blueprint my-project
 FROM base AS cli
+
+# uv, not uvx: the template's tasks run `uv lock`.
+COPY --from=uv /uv /usr/local/bin/
 
 # Wheels, not dev's editable install: nothing is mounted at /workspace here.
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -88,6 +92,9 @@ ENTRYPOINT ["cli-entrypoint"]
 FROM base AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
+
+# First, so every step below can run them: base only mounted uv.
+COPY --from=uv /uv /uvx /usr/local/bin/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     nano \

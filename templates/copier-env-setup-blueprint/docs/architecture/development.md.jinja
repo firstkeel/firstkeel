@@ -143,6 +143,24 @@ calls its `main()` in-process: coverage can't see a subprocess, and `source_dirs
 **Revisit when:** An agent's command tool stops running bash.
 {%- if stack.service_image %}
 
+## The production image has no uv
+
+**Decision:** `.devcontainer/Dockerfile`'s `base` stage mounts uv into the one `RUN`
+that syncs the runtime packages (`--mount=from=uv`). It doesn't copy uv in. The `dev`
+stage copies `uv` and `uvx` in, because development runs them. A stage that runs uv
+copies it in itself. The `service` stage doesn't run uv, so it doesn't have it, and CI's
+`image` job fails if `uv` or `uvx` is on its PATH.
+
+**Why:** The production image needs only what its program runs. A package manager in it
+adds about 40 MB, and adds advisories to the release and weekly scans for a tool the
+service never runs. `base` is shared, so a `COPY` there would put uv into every stage
+built on it. The mount still names the `FROM ... AS uv` stage, so Dependabot keeps
+bumping uv's version. `pip` still ships with the Python image. Removing it is a separate
+decision.
+
+**Revisit when:** The deployed program itself runs uv. Copy uv into the `service` stage
+then, and drop the CI check.
+
 ## The production image is scanned at release and weekly, not on every push
 
 **Decision:** `publish-image.yml` scans the image a release builds, before it pushes

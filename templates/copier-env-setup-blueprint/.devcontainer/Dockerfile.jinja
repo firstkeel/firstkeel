@@ -35,8 +35,6 @@ FROM {{ image("grype") }} AS grype
 {%- endif %}
 FROM {{ image(python_image) }} AS base
 
-COPY --from=uv /uv /uvx /usr/local/bin/
-
 {% if docker_image_lock == "digest" -%}
 # No `apt-get full-upgrade`: the digest pins the package versions, so builds
 # stay reproducible. Security patches arrive as Dependabot digest bumps -
@@ -51,9 +49,13 @@ COPY --from=uv /uv /uvx /usr/local/bin/
 # UV_COMPILE_BYTECODE, which would recompile on every `uv run`.
 # ENV, not ARG: later stages sync into the same environment. Link mode copy:
 # the cache mount is another filesystem, so nothing can be hard-linked from it.
+# uv mounted, not copied: the production image builds on this stage and never
+# runs it. A stage that runs uv copies it in, as dev does - see
+# docs/architecture/development.md.
 ENV UV_PROJECT_ENVIRONMENT=/usr/local \
     UV_LINK_MODE=copy
-RUN --mount=type=cache,target=/root/.cache/uv \
+RUN --mount=from=uv,source=/uv,target=/bin/uv \
+    --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --inexact --no-default-groups --no-install-project \
@@ -94,6 +96,9 @@ EXPOSE {{ service.port }}
 FROM {{ runtime }} AS dev
 
 ARG DEBIAN_FRONTEND=noninteractive
+
+# First, so every step below can run them: base only mounted uv.
+COPY --from=uv /uv /uvx /usr/local/bin/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     nano \

@@ -10,8 +10,9 @@ import yaml
 
 from blueprint_kit.components.catalog import component_choices
 from blueprint_kit.components.model import DEV_USER
+from tests.dockerfile import UV_MOUNT, stages, uv_copies
 from tests.paths import ROOT, TEMPLATE
-from tests.rendering import Rendered
+from tests.rendering import PROJECT_TYPES, Rendered
 
 EVERYTHING = (
     f"harnesses={json.dumps(list(component_choices('harnesses').values()))}",
@@ -115,6 +116,25 @@ def test_the_devcontainer_never_runs_as_root(
     readme = (project_dir / "README.md").read_text()
     assert f"The devcontainer runs as `{DEV_USER.name}`" in readme
     assert "runs as root" not in readme
+
+
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_only_the_dev_stage_ships_uv(rendered: Rendered, project_type: str) -> None:
+    project_dir = rendered(f"project_type={project_type}")
+    dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
+    # base, and the production image built on it, only ever mount uv.
+    assert uv_copies(dockerfile) == {"dev": ["COPY --from=uv /uv /uvx /usr/local/bin/"]}
+    by_name = stages(dockerfile)
+    assert UV_MOUNT in by_name["base"]
+    # Before anything in dev that might run it.
+    dev = by_name["dev"]
+    assert dev.index("COPY --from=uv ") < dev.index("\nRUN ")
+
+    # CI keeps it out of the production image, wherever a later change copies it.
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    image = ci["jobs"].get("image", {"steps": []})
+    checked = any(s.get("name") == "Verify the image has no uv" for s in image["steps"])
+    assert checked is ("service" in by_name)
 
 
 @pytest.mark.parametrize("answers", ANSWERS, ids=["defaults", "bare", "everything"])

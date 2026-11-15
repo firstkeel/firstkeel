@@ -28,8 +28,8 @@ the template itself.
 
 ## The image runs the template's tasks, so it holds uv and Node
 
-**Decision:** The `cli` stage has uv and Node from `base`, the same as `dev`, and needs
-network access when it renders. `HOME=/tmp`, and it runs as any UID.
+**Decision:** The `cli` stage has Node from `base` and copies in uv, the same as `dev`,
+and needs network access when it renders. `HOME=/tmp`, and it runs as any UID.
 
 **Why:** The template's `_tasks` lock the project they render with `uv lock` and
 `npm install --package-lock-only`. A render without lockfiles fails the generated
@@ -39,6 +39,21 @@ home would be `/`, where uv and npm can't write their caches. CI's `image` job r
 as such a UID.
 
 **Revisit when:** The template stops generating lockfiles at render time.
+
+## Each stage copies in only the uv binaries it runs
+
+**Decision:** The Dockerfile's `base` stage mounts uv into its `uv sync` line
+(`--mount=from=uv`), and copies nothing in. `cli` copies in `uv` and not `uvx`, because
+the tasks run `uv lock` and nothing runs `uvx`. `dev` copies in both. A generated
+project follows the same rule: its production image has no uv, and its
+`docs/architecture/development.md` gives the reasons.
+
+**Why:** A `COPY` in `base` would give every stage built on it a tool it may never run.
+Each stage that copies uv in says that it needs it. The mount still names the
+`FROM ... AS uv` stage, so Dependabot keeps bumping it, and CI's `setup-uv` still reads
+uv's version from that line.
+
+**Revisit when:** Not expected to change.
 
 ## `--trust` is passed inside the image, never on the host
 

@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.dockerfile import UV_MOUNT, stages, uv_copies
 from tests.paths import PARTIALS_ROOT, ROOT, TEMPLATE
 from tests.rendering import render
 from tests.workflows import SCAN_IMAGE, action_callers, action_steps, run_step
@@ -80,6 +81,20 @@ def test_the_scan_runs_the_grype_the_dockerfile_names() -> None:
         "publish-image.yml:publish",
     }
     assert (ROOT / ".grype.yaml").is_file()
+
+
+def test_each_stage_copies_in_only_the_uv_it_runs() -> None:
+    dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
+    assert uv_copies(dockerfile) == {
+        # The template's tasks run `uv lock`; nothing runs uvx.
+        "cli": ["COPY --from=uv /uv /usr/local/bin/"],
+        "dev": ["COPY --from=uv /uv /uvx /usr/local/bin/"],
+    }
+    by_name = stages(dockerfile)
+    assert UV_MOUNT in by_name["base"]
+    # Before the stage's own `uv sync`.
+    for name in ["cli", "dev"]:
+        assert by_name[name].index("COPY --from=uv ") < by_name[name].index("uv sync")
 
 
 def test_the_image_holds_the_whole_template() -> None:
