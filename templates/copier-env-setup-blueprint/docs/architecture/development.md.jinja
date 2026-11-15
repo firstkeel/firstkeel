@@ -126,3 +126,68 @@ calls its `main()` in-process: coverage can't see a subprocess, and `source_dirs
 `scripts/` to the 100% gate.
 
 **Revisit when:** An agent's command tool stops running bash.
+{%- if stack.service_image %}
+
+## The production image is scanned at release and weekly, not on every push
+
+**Decision:** `publish-image.yml` scans the image a release builds, before it pushes
+anything, and the weekly audit scans the latest release's image. CI's `image` job builds
+the image on every push but doesn't scan it.
+
+**Why:** Each scan downloads Grype's vulnerability database, about 3.4 GB unpacked, so
+scanning every push and pull request would cost far more than it finds. The weekly scan
+pulls the released image rather than building `main`: once Debian ships a fix, a fresh
+build is clean while the image a deployment runs still carries the CVE.
+
+**Revisit when:** Grype's database gets small enough to download on every push.
+
+## A scan fails only on fixable CVEs that are exploited, or likely to be
+
+**Decision:** `.github/actions/scan-image/gate.py` fails on a CVE that has a fix and is
+on CISA's Known Exploited Vulnerabilities list, or is High or Critical with an EPSS
+score of 10% or more. Other fixable High and Critical CVEs warn, unfixed ones are only
+counted, and a CVE `.grype.yaml` ignores warns on every run. Not Grype's own
+`--fail-on high`.
+
+**Why:** "Fixed" means fixed upstream, not in a published image. On 2026-11-14 the
+newest `python:3.14-slim` still carried three fixable High CVEs a week after Debian and
+CPython had fixed them, beside 59 unfixed High ones. Failing on any of them stops every
+release on an update that doesn't exist yet. Docker images get no Dependabot security
+updates, so a digest bump always waits out the 7-day cooldown too. EPSS and the KEV list
+measure what attackers actually use. Grype's `RISK` column, roughly EPSS times CVSS, is
+a number a Grype release can reweight, and an error can't explain it.
+
+**Revisit when:** Grype gains a fail rule on KEV or EPSS of its own.
+
+## The publish job retries a push that ghcr.io denies
+
+**Decision:** `publish-image.yml` retries `docker push` when ghcr.io answers `denied`,
+backing off for up to 12.5 minutes in total, then fails with the fix. Any other push
+error fails at once. Not a fixed `sleep` before the first push, and not a retry on every
+error.
+
+**Why:** The first release of a new project creates its private package. On 2026-11-15
+ghcr.io accepted every layer of that first push, then refused the manifest with a bare
+`error from registry: denied`. The package already linked the repository with the Admin
+role, and the first re-run pushed without a change. That re-run came 12.5 minutes later
+only because nobody clicked it sooner, so how fast a denial clears is unknown. The
+backoff starts short to catch a quick clear. The longer waits cost time only on a push
+that would otherwise fail. A first release has to work unattended. A fixed sleep would
+slow every release, and retrying other errors would hide real failures. Retries are
+cheap, because the layers are already on the registry.
+
+**Revisit when:** ghcr.io accepts the first push of a new package without a denial.
+
+## Grype runs in a container of its own
+
+**Decision:** The scan runs the `FROM ... AS grype` image with none of the job's
+environment, and hands it the image as a `docker save` archive, never the Docker socket.
+The publish job logs in to the registry only after the scan.
+
+**Why:** The publish job can push packages and mint OIDC tokens, and every step on the
+runner sees the variables that request them. Grype is a third-party binary: a
+compromised release, as Trivy had in March 2026, would read them. The socket would give
+it the runner.
+
+**Revisit when:** Not expected to change.
+{%- endif %}

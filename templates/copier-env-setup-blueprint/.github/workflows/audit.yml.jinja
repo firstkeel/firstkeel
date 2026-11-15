@@ -1,4 +1,5 @@
 {%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+{%- from "templates/_partials/service_image.yml.jinja" import name_step, login_step, logout_step with context -%}
 # Weekly, so a repo with no pushes still learns of new advisories. GitHub
 # disables scheduled workflows after 60 days of inactivity on public repos;
 # re-enable it in the Actions tab.
@@ -41,3 +42,56 @@ jobs:
         run: scripts/audit
         env:
           GH_TOKEN: {% raw %}${{ secrets.GITHUB_TOKEN }}{% endraw %}
+{%- if component_stack(components).service_image %}
+
+  # The image a deployment runs is the last one released, not a fresh build:
+  # once Debian ships a fix, a rebuild is clean while the released image still
+  # carries the CVE.
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: {% raw %}${{ steps.latest.outputs.tag }}{% endraw %}
+    steps:
+      # Drafts and pre-releases don't count: GitHub's "latest" excludes them.
+      - name: Find the latest release
+        id: latest
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+        run: |
+          errors="$RUNNER_TEMP/latest-release.err"
+          if tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>"$errors"); then
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" "$errors"; then
+            echo "::notice::No release yet, so no published image to scan - publish-image.yml scans each release before it pushes."
+          else
+            cat "$errors" >&2
+            echo "::error::Looking up the latest release failed - the error above names the cause."
+            exit 1
+          fi
+
+  image:
+    needs: [release]
+    if: needs.release.outputs.tag != ''
+    runs-on: ubuntu-latest
+    # The pull, then the scan's database download.
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      # main's .grype.yaml and Grype: what is accepted today, by today's scanner.
+      - uses: {{ action("checkout") }}
+        with:
+          persist-credentials: false
+      {{ name_step("${{ needs.release.outputs.tag }}") | indent(6) }}
+      {{ login_step("A private repository's image needs it to pull; packages: read only.") | indent(6) }}
+      - name: Pull the released image
+        env:
+          REF: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
+        run: docker pull "$REF"
+      {{ logout_step() | indent(6) }}
+      - uses: $/.github/actions/scan-image
+        with:
+          image: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
+{%- endif %}

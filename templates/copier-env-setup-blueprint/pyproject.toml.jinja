@@ -70,8 +70,14 @@ build-backend = "hatchling.build"
 source = [
   "{{ package_name }}",
 ]
-# scripts/missing_commands, which its tests load to call main() in-process.
-source_dirs = ["scripts"]
+# The Python scripts outside src/, which their tests load to call main()
+# in-process.
+source_dirs = [
+  "scripts",
+{%- if component_stack(components).service_image %}
+  ".github/actions/scan-image",
+{%- endif %}
+]
 branch = true
 
 [tool.coverage.report]
@@ -106,7 +112,14 @@ include = [
 {%- endif %}
 
 [tool.mypy]
-files = ["src", "tests", "scripts/missing_commands"]
+files = [
+  "src",
+  "tests",
+  "scripts/missing_commands",
+{%- if component_stack(components).service_image %}
+  ".github/actions/scan-image/gate.py",
+{%- endif %}
+]
 plugins = ["pydantic.mypy"]
 strict = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]

@@ -84,6 +84,12 @@ Docker default it is rebuilt from.
 {% endfilter %}
 {%- endmacro %}
 
+{%- macro image_scan_note() -%}
+Chromium isn't covered: Playwright downloads it as a standalone binary that no package
+database describes, so its fixes arrive with Dependabot's `playwright` bumps - merge
+those promptly.
+{%- endmacro %}
+
 {%- macro runtime_steps() -%}
 {%- if full_chromium -%}
 # browser.py's full_chromium=True needs the full build; add --only-shell to

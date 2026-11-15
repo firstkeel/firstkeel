@@ -59,6 +59,13 @@ floating = "stable"
 version = "v0.11.0"
 digest = "sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d"
 
+[docker.grype]
+package = "anchore/grype"
+track = 'v\d+\.\d+\.\d+'
+floating = "latest"
+version = "v0.121.3"
+digest = "sha256:13113eeceab017260370cf540e1d25442c59665fd07d1b09b66d63bb0c282887"
+
 [docker.duckdb]
 package = "duckdb/duckdb"
 track = '\d+\.\d+\.\d+'
@@ -150,6 +157,12 @@ track = 'v\d+\.\d+\.\d+'
 version = "v4.39.3"
 digest = "33d7b85da1a04171e211befe2c739303b9a4c066"
 
+[github-tags.attest]
+package = "actions/attest"
+track = 'v\d+\.\d+\.\d+'
+version = "v4.2.2"
+digest = "1e69f48acb82d1966a394da916b4c1698aa569d6"
+
 [github-tags.pypi-publish]
 package = "pypa/gh-action-pypi-publish"
 track = 'v\d+\.\d+\.\d+'
@@ -162,7 +175,7 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 [pypi]
 crawlee = { version = "1.11.2" }
 duckdb = { version = "2.0.0" }
-fastapi = { version = "0.162.7" }
+fastapi = { version = "0.163.0" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
 httpx2 = { version = "2.16.0" }

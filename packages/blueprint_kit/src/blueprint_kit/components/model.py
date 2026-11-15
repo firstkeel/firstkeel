@@ -190,6 +190,10 @@ MACROS: Mapping[str, str] = {
     "readme_row": "Its row in its category's table.",
     "readme_note": "Text under its category's table - no headings.",
     "readme_section": "A section of its own, after the categories' sections.",
+    "image_scan_note": (
+        "Sentences after what the production image's scans fail on: what they "
+        "can't see in its files."
+    ),
     # docs/architecture/development.md
     "development_security_note": (
         "Sentences after the one on what the devcontainer can reach."

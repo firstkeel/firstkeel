@@ -348,6 +348,14 @@ def test_tool_config_is_shared_between_project_types(rendered: Rendered) -> None
         tool.pop("uv", None)
         # Only an uninstalled (virtual) project needs src/ on pytest's path.
         tool["pytest"].pop("pythonpath", None)
+        # Only a production image has the scan gate to type-check and cover.
+        gated = component_stack(project_types()[project_type].components)
+        scan = [".github/actions/scan-image", ".github/actions/scan-image/gate.py"]
+        for entries in (tool["coverage"]["run"]["source_dirs"], tool["mypy"]["files"]):
+            for path in scan:
+                if path in entries:
+                    assert gated.service_image, (project_type, path)
+                    entries.remove(path)
         tools.append(tool)
     assert all(tool == tools[0] for tool in tools)
 
