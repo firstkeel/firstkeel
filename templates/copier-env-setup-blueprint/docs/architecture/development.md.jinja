@@ -57,6 +57,21 @@ locally then fails in CI, or the other way round.
 
 **Revisit when:** Not expected to change.
 
+## Workflows call this repository's actions as `$/`, not `./`
+
+**Decision:** A workflow step that runs an action from `.github/actions/` says
+`uses: $/.github/actions/<name>`. Not `./.github/actions/<name>`, and not
+`<owner>/<repo>/.github/actions/<name>@<ref>`.
+
+**Why:** `$/` is GitHub's self-repository reference, the form GitHub's docs recommend
+for an action in the same repository as the workflow. It loads the action from the
+commit the workflow runs on. `./` is a path in the runner's workspace: it needs a
+checkout first, and runs whatever the workspace holds by then, which an earlier step can
+change. `$/` is valid syntax, not a broken path, though it is newer than many linters
+and reviewers know. Don't "fix" it back to `./`.
+
+**Revisit when:** Not expected to change.
+
 ## shellcheck finds the scripts by shebang
 
 **Decision:** `scripts/lint` and the pre-commit hook hand shellcheck every file git
@@ -127,6 +142,24 @@ calls its `main()` in-process: coverage can't see a subprocess, and `source_dirs
 
 **Revisit when:** An agent's command tool stops running bash.
 {%- if stack.service_image %}
+
+## The production image has no uv
+
+**Decision:** `.devcontainer/Dockerfile`'s `base` stage mounts uv into the one `RUN`
+that syncs the runtime packages (`--mount=from=uv`). It doesn't copy uv in. The `dev`
+stage copies `uv` and `uvx` in, because development runs them. A stage that runs uv
+copies it in itself. The `service` stage doesn't run uv, so it doesn't have it, and CI's
+`image` job fails if `uv` or `uvx` is on its PATH.
+
+**Why:** The production image needs only what its program runs. A package manager in it
+adds about 40 MB, and adds advisories to the release and weekly scans for a tool the
+service never runs. `base` is shared, so a `COPY` there would put uv into every stage
+built on it. The mount still names the `FROM ... AS uv` stage, so Dependabot keeps
+bumping uv's version. `pip` still ships with the Python image. Removing it is a separate
+decision.
+
+**Revisit when:** The deployed program itself runs uv. Copy uv into the `service` stage
+then, and drop the CI check.
 
 ## The production image is scanned at release and weekly, not on every push
 

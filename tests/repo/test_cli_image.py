@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 import yaml
 
+from tests.dockerfile import UV_MOUNT, stages, uv_copies
 from tests.paths import PARTIALS_ROOT, ROOT, TEMPLATE
 from tests.rendering import render
 from tests.workflows import SCAN_IMAGE, action_callers, action_steps, run_step
@@ -82,6 +83,20 @@ def test_the_scan_runs_the_grype_the_dockerfile_names() -> None:
     assert (ROOT / ".grype.yaml").is_file()
 
 
+def test_each_stage_copies_in_only_the_uv_it_runs() -> None:
+    dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
+    assert uv_copies(dockerfile) == {
+        # The template's tasks run `uv lock`; nothing runs uvx.
+        "cli": ["COPY --from=uv /uv /usr/local/bin/"],
+        "dev": ["COPY --from=uv /uv /uvx /usr/local/bin/"],
+    }
+    by_name = stages(dockerfile)
+    assert UV_MOUNT in by_name["base"]
+    # Before the stage's own `uv sync`.
+    for name in ["cli", "dev"]:
+        assert by_name[name].index("COPY --from=uv ") < by_name[name].index("uv sync")
+
+
 def test_the_image_holds_the_whole_template() -> None:
     # The image copies templates/ whole: the rendered files and the partials
     # they include must both live in it.
@@ -140,17 +155,26 @@ def entrypoint(*arguments: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def test_the_entrypoint_without_a_name_prints_its_usage() -> None:
+# Nothing is mounted at /project here, as in a `docker run` that forgot the
+# --volume: the entrypoint must say so rather than render into the container.
+needs_no_project_mount = pytest.mark.skipif(
+    os.path.ismount("/project"), reason="this machine mounts a folder at /project"
+)
+
+
+@needs_no_project_mount
+def test_the_entrypoint_names_every_problem_at_once() -> None:
     result = entrypoint()
     assert result.returncode == 2
-    assert result.stderr.startswith("Usage: docker run --rm -it --user")
+    assert result.stderr.startswith("cli-entrypoint: nothing rendered:\n")
+    assert "  - no project name - put it after the image" in result.stderr
+    assert "  - nothing is mounted at /project" in result.stderr
+    assert '--volume "$PWD:/project" <image> <name> [copier options]' in result.stderr
 
 
-@pytest.mark.skipif(
-    os.access("/project", os.W_OK), reason="this machine has a writable /project"
-)
+@needs_no_project_mount
 def test_the_entrypoint_refuses_to_render_into_the_container() -> None:
     result = entrypoint("my-project")
-    assert result.returncode == 1
-    assert "/project is not writable" in result.stderr
-    assert '--volume "$PWD:/project" <image> my-project' in result.stderr
+    assert result.returncode == 2
+    assert "  - nothing is mounted at /project" in result.stderr
+    assert "no project name" not in result.stderr
