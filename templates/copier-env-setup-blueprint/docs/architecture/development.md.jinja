@@ -57,6 +57,21 @@ locally then fails in CI, or the other way round.
 
 **Revisit when:** Not expected to change.
 
+## Workflows call this repository's actions as `$/`, not `./`
+
+**Decision:** A workflow step that runs an action from `.github/actions/` says
+`uses: $/.github/actions/<name>`. Not `./.github/actions/<name>`, and not
+`<owner>/<repo>/.github/actions/<name>@<ref>`.
+
+**Why:** `$/` is GitHub's self-repository reference, the form GitHub's docs recommend
+for an action in the same repository as the workflow. It loads the action from the
+commit the workflow runs on. `./` is a path in the runner's workspace: it needs a
+checkout first, and runs whatever the workspace holds by then, which an earlier step can
+change. `$/` is valid syntax, not a broken path, though it is newer than many linters
+and reviewers know. Don't "fix" it back to `./`.
+
+**Revisit when:** Not expected to change.
+
 ## shellcheck finds the scripts by shebang
 
 **Decision:** `scripts/lint` and the pre-commit hook hand shellcheck every file git

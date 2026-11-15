@@ -98,7 +98,7 @@ package = "postgres"
 track = '18\.\d+-trixie'
 floating = "{major}-trixie"
 version = "18.7-trixie"
-digest = "sha256:9f4fd4aa918f52ae3d6f3b687f1de90d8f867cd4d520021545a9a50c120eae3b"
+digest = "sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc"
 
 [docker.mongodb]
 package = "mongo"
@@ -175,7 +175,7 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 [pypi]
 crawlee = { version = "1.11.2" }
 duckdb = { version = "2.0.0" }
-fastapi = { version = "0.163.0" }
+fastapi = { version = "0.163.1" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
 httpx2 = { version = "2.16.0" }
