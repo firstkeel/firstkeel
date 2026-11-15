@@ -1,13 +1,17 @@
 """Tests for the {{ package_name }}.app HTTP API."""
 
+import copy
+import json
 import logging
+import logging.config
 from collections.abc import Iterator
 
 import pytest
+import uvicorn.config
 from fastapi import status
 from fastapi.testclient import TestClient
 
-from {{ package_name }}.app import create_app
+from {{ package_name }}.app import _UVICORN_LOGGERS, create_app
 from {{ package_name }}.logging_config import HANDLER_NAME
 
 ADA = {"name": "Ada", "age": 36}
@@ -15,9 +19,22 @@ ADA = {"name": "Ada", "age": 36}
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    # The context manager runs the app's lifespan, as a real server would.
+    # The context manager closes the client's connections when the test ends.
     with TestClient(create_app()) as client:
         yield client
+
+
+@pytest.fixture(autouse=True)
+def restore_uvicorn_loggers() -> Iterator[None]:
+    """Undo what create_app() and uvicorn's config leave on uvicorn's loggers."""
+    loggers = [logging.getLogger(name) for name in _UVICORN_LOGGERS]
+    saved = [(lg.handlers[:], lg.filters[:], lg.propagate, lg.level) for lg in loggers]
+    yield
+    for lg, (handlers, filters, propagate, level) in zip(loggers, saved, strict=True):
+        lg.handlers[:] = handlers
+        lg.filters[:] = filters
+        lg.propagate = propagate
+        lg.setLevel(level)
 
 
 def test_health(client: TestClient) -> None:
@@ -58,11 +75,70 @@ def test_invalid_person_is_unprocessable(
     assert response.json()["detail"][0]["loc"] == ["body", field]
 
 
-def test_startup_configures_logging(client: TestClient) -> None:
-    # The fixture's TestClient has already run the lifespan.
+def test_create_app_configures_logging() -> None:
+    create_app()
     handlers = [handler.name for handler in logging.getLogger().handlers]
 
     assert HANDLER_NAME in handlers
+
+
+def _log_like_uvicorn() -> None:
+    """Install uvicorn's default logging config, as its CLI does at startup."""
+    # dictConfig pops keys out of the dict it is given - keep uvicorn's intact.
+    logging.config.dictConfig(copy.deepcopy(uvicorn.config.LOGGING_CONFIG))
+
+
+def test_uvicorn_logs_follow_log_format(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+    _log_like_uvicorn()
+
+    create_app()
+    logging.getLogger("uvicorn.error").info(
+        "Started server process [%d]", 7, extra={"color_message": "\x1b[36m7\x1b[0m"}
+    )
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d', "127.0.0.1:5000", "GET", "/health", "1.1", 200
+    )
+
+    out, err = capsys.readouterr()
+    records = [json.loads(line) for line in err.splitlines()]
+    assert out == ""  # uvicorn's access handler wrote to stdout
+    assert [(r["logger"], r["message"]) for r in records] == [
+        ("uvicorn.error", "Started server process [7]"),
+        ("uvicorn.access", '127.0.0.1:5000 - "GET /health HTTP/1.1" 200'),
+    ]
+    assert all("extra" not in r for r in records)  # color_message dropped
+
+
+def test_uvicorn_logs_follow_log_level(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LOG_LEVEL", "warning")
+    _log_like_uvicorn()
+
+    create_app()
+    logging.getLogger("uvicorn.access").info("GET /health 200")
+    logging.getLogger("uvicorn.error").warning("Invalid HTTP request received.")
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == "WARNING uvicorn.error: Invalid HTTP request received.\n"
+
+
+def test_a_disabled_access_log_stays_off(capsys: pytest.CaptureFixture[str]) -> None:
+    # As `uvicorn --factory --no-access-log` sets up logging, before it
+    # calls create_app.
+    uvicorn.Config(create_app, factory=True, access_log=False)
+
+    create_app()
+    logging.getLogger("uvicorn.access").info("GET /health 200")
+    logging.getLogger("uvicorn.error").info("Started server process [7]")
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == "INFO uvicorn.error: Started server process [7]\n"
 
 
 def test_openapi_documents_every_route(client: TestClient) -> None:
