@@ -172,9 +172,9 @@ ghcr.io accepted every layer of that first push, then refused the manifest with 
 role, and the first re-run pushed without a change. That re-run came 12.5 minutes later
 only because nobody clicked it sooner, so how fast a denial clears is unknown. The
 backoff starts short to catch a quick clear. The longer waits cost time only on a push
-that would otherwise fail. A template's first release has to work unattended. A fixed
-sleep would slow every release, and retrying other errors would hide real failures.
-Retries are cheap, because the layers are already on the registry.
+that would otherwise fail. A first release has to work unattended. A fixed sleep would
+slow every release, and retrying other errors would hide real failures. Retries are
+cheap, because the layers are already on the registry.
 
 **Revisit when:** ghcr.io accepts the first push of a new package without a denial.
 
