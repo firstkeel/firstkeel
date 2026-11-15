@@ -22,7 +22,12 @@ FROM python:3.14-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71
 COPY --from=uv /uv /uvx /usr/local/bin/
 
 # In both images: the template's tasks run npm to lock what they render.
-# npm/npx are symlinks, recreated because COPY would dereference them.
+# The binary links libatomic1, which the node image has and python:slim
+# lacks. npm/npx are symlinks, recreated because COPY would dereference them.
+ARG DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
@@ -91,7 +96,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     fd-find \
     dos2unix \
-    libatomic1 \
     git \
     procps \
     && apt-get clean \
