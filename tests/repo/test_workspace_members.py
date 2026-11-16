@@ -23,14 +23,29 @@ MEMBERS: list[str] = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"
 PYPROJECTS = ["pyproject.toml", *(f"{member}/pyproject.toml" for member in MEMBERS)]
 
 
+ROOT_PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text())
+# What a copier render needs, and what the CLI image installs.
+RUNTIME = ROOT_PYPROJECT["project"]["dependencies"]
+DEV = ROOT_PYPROJECT["dependency-groups"]["dev"]
+
+
 def test_members_exist_and_are_root_dependencies() -> None:
-    root = tomllib.loads((ROOT / "pyproject.toml").read_text())
     for member in MEMBERS:
         assert "*" not in member, "name each member - the lists below repeat them"
         project = tomllib.loads((ROOT / member / "pyproject.toml").read_text())
         name = project["project"]["name"]
-        assert name in root["project"]["dependencies"]
-        assert root["tool"]["uv"]["sources"][name] == {"workspace": True}
+        assert (name in RUNTIME) != (name in DEV), (
+            f"{name}: list it once, in [project] dependencies or the dev group"
+        )
+        assert ROOT_PYPROJECT["tool"]["uv"]["sources"][name] == {"workspace": True}
+
+
+def test_blueprint_refresh_stays_out_of_the_render() -> None:
+    # Snapshots move outside copier (scripts/update_cached_versions, Renovate),
+    # so the CLI image must not ship upstream lookups - see
+    # docs/architecture/layout.md.
+    assert "blueprint-refresh" in DEV
+    assert "blueprint-refresh" not in RUNTIME
 
 
 def test_lib_sh_lists_every_pyproject() -> None:

@@ -4,8 +4,8 @@
 . "$(dirname -- "$0")/lib.sh"
 
 template="templates/copier-env-setup-blueprint"
-check uv run python -m blueprint_kit.pins.refresh "$@"
-check uv run python -m blueprint_kit.components.chromium_seccomp \
+check uv run python -m blueprint_refresh.pins "$@"
+check uv run python -m blueprint_refresh.chromium_seccomp \
   --template "$template" "$@"
 
 summary

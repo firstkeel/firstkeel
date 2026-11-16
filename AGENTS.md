@@ -56,7 +56,11 @@ A Copier Playground. See [README.md](README.md) for the full feature description
   own. Include it by its path from the root (`templates/_partials/...`).
 - `packages/blueprint_kit/` - the template's Python, a uv workspace member, with the
   data it renders from (pins, package sets, project types, Python lines).
-- `tests/` - one suite for both.
+- `packages/blueprint_refresh/` - refreshes the template's snapshots of upstream data
+  (`pins.toml`, Chromium's seccomp profile), for `scripts/update_cached_versions`. Never
+  runs during a render, so it is a dev dependency, not a runtime one, and depends on
+  `blueprint_kit`, never the reverse. Code a render needs never goes here.
+- `tests/` - one suite for all of them.
 
 Render from the root with `--vcs-ref HEAD`
 (`uv run copier copy --trust --vcs-ref HEAD . <dest>`). Without it copier renders the

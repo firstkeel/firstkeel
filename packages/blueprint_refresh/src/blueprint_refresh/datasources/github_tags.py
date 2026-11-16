@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass
 from functools import cache
 
-from blueprint_kit.pins.datasources.matching import newest_matching
+from blueprint_refresh.datasources.matching import newest_matching
 
 GITHUB = "https://github.com"
 TIMEOUT_SECONDS = 30

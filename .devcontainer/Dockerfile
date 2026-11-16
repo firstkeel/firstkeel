@@ -52,6 +52,7 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
     --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
+    --mount=type=bind,source=packages/blueprint_refresh,target=/workspace/packages/blueprint_refresh \
     uv sync --project /workspace --locked --inexact --no-default-groups \
     --no-install-workspace --compile-bytecode
 
@@ -69,6 +70,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
     --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
+    --mount=type=bind,source=packages/blueprint_refresh,target=/workspace/packages/blueprint_refresh \
     uv sync --project /workspace --locked --inexact --no-default-groups \
     --no-install-project --no-editable --compile-bytecode
 
@@ -150,6 +152,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
     --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
+    --mount=type=bind,source=packages/blueprint_refresh,target=/workspace/packages/blueprint_refresh \
     uv sync --project /workspace --locked --inexact --no-install-project \
     --compile-bytecode
 

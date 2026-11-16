@@ -5,6 +5,7 @@ requires-python = "==3.14.*"
 [manifest]
 members = [
     "blueprint-kit",
+    "blueprint-refresh",
     "copier-env-setup-blueprint",
 ]
 
@@ -94,6 +95,17 @@ requires-dist = [
     { name = "email-validator", specifier = ">=2.3.0" },
     { name = "jinja2", specifier = ">=3.1.6" },
 ]
+
+[[package]]
+name = "blueprint-refresh"
+version = "0.0.0"
+source = { editable = "packages/blueprint_refresh" }
+dependencies = [
+    { name = "blueprint-kit" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "blueprint-kit", editable = "packages/blueprint_kit" }]
 
 [[package]]
 name = "boolean-py"
@@ -248,6 +260,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "blueprint-refresh" },
     { name = "djlint" },
     { name = "hypothesis" },
     { name = "mypy" },
@@ -286,6 +299,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "blueprint-refresh", editable = "packages/blueprint_refresh" },
     { name = "djlint", specifier = ">=1.43.1" },
     { name = "hypothesis", specifier = ">=6.170.15" },
     { name = "mypy", specifier = ">=2.4.0" },

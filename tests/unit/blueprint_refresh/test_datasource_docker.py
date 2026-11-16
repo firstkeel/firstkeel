@@ -11,7 +11,7 @@ from urllib.request import Request
 
 import pytest
 
-from blueprint_kit.pins.datasources import docker as registry
+from blueprint_refresh.datasources import docker as registry
 
 DIGEST = "sha256:" + "ab" * 32
 CHALLENGE = (

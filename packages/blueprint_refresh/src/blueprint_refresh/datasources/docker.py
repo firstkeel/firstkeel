@@ -9,7 +9,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin
 from urllib.request import Request, urlopen
 
-from blueprint_kit.pins.datasources.matching import newest_matching
+from blueprint_refresh.datasources.matching import newest_matching
 
 DOCKER_HUB = "registry-1.docker.io"
 TIMEOUT_SECONDS = 15
