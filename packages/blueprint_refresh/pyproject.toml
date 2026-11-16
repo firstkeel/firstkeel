@@ -1,11 +1,11 @@
 [project]
-# Refreshes the template's snapshots of upstream data - see
+# Refreshes the template's snapshots of upstream data and git's index - see
 # docs/architecture/layout.md. Never runs during a copier render, so it is a dev
 # dependency of the root, not a runtime one.
 name = "blueprint-refresh"
 # Unpublished: only this repository runs it, through the workspace's editable install.
 version = "0.0.0"
-description = "Refreshes the copier-env-setup-blueprint template's pins and Chromium seccomp profile from upstream."
+description = "Refreshes the copier-env-setup-blueprint template's pins, Chromium seccomp profile and executables list."
 # Its line must match the root's requires-python.
 requires-python = ">=3.14"
 license = "MIT"

@@ -62,10 +62,6 @@ class Pin:
     # number. None: those answers render the version itself.
     floating: str | None
 
-    def fits(self, version: str) -> bool:
-        """Tell whether a version is one this pin may stand at."""
-        return self.track is None or self.track.fullmatch(version) is not None
-
     def floating_ref(self, version: str) -> str:
         """
         Name the ref that floats along with a version.

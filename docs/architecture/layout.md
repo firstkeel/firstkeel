@@ -21,31 +21,36 @@ compose's environment), and none of them proved it would install.
 
 **Revisit when:** A second repository consumes the package, or it is published publicly.
 
-## Refreshing upstream snapshots is its own workspace member
+## Refreshing snapshots is its own workspace member
 
-**Decision:** The code that moves the template's snapshots of upstream data lives in
-`blueprint-refresh` (`packages/blueprint_refresh/`), not in `blueprint-kit`:
-`blueprint_refresh.pins` moves `pins.toml` through the registry lookups in
-`datasources/`, and `blueprint_refresh.chromium_seccomp` rebuilds the Playwright
-component's seccomp profile from Docker's default. `scripts/update_cached_versions` runs
-both. It depends on `blueprint-kit` for `pins.toml`'s path, its parser and `Pin`, and
-`blueprint-kit` never imports it. The root names it in the `dev` group, not in
-`[project] dependencies`. The snapshots stay where the template reads them: `pins.toml`
-in `blueprint-kit`, the profile in the template. A refresh's API is text in, text out
+**Decision:** The code that moves the template's snapshots lives in `blueprint-refresh`
+(`packages/blueprint_refresh/`), not in `blueprint-kit`: `blueprint_refresh.pins` moves
+`pins.toml` through the registry lookups in `datasources/`,
+`blueprint_refresh.chromium_seccomp` rebuilds the Playwright component's seccomp profile
+from Docker's default, and `blueprint_refresh.executables` rewrites `executables.toml`
+from git's index. `scripts/update_cached_versions` runs the first two,
+`scripts/update_executables` the third. It depends on `blueprint-kit` for each
+snapshot's path, `pins.toml`'s parser and `Pin`, and `blueprint-kit` never imports it.
+The root names it in the `dev` group, not in `[project] dependencies`. The snapshots
+stay where the template reads them: `pins.toml` and `executables.toml` in
+`blueprint-kit`, the profile in the template. A refresh's API is text in, text out
 (`rewrite`, `serialize`), and its command line edits the file in place. We turned down a
-generic updater with its own pin parser, and a member per snapshot.
+generic updater with its own pin parser, and a member per snapshot. Whether a version
+fits a pin's `track` is `datasources/matching.fits`, the check the lookups pick with, so
+`Pin` carries the pattern but has no method that judges it.
 
 **Why:** Copier never refreshes a snapshot: a developer runs the script, or Renovate
 opens a PR. Kept apart, the package copier loads holds only what a render needs. The CLI
-image, which installs the root's runtime dependencies only, ships no HTTP or
-`git ls-remote` code. The dependency runs from the tool to the data, so the pins refresh
-checks its edit with the same parser the template renders from, and the two can't
-disagree about what a valid pin is. A second parser would drift. In place, because the
-reviewable change is the git diff. `rewrite` writes nothing unless the edited text
-parses back to exactly the new pins. One member for every snapshot, because each member
-is named in the Dockerfile's three syncs, `.dockerignore` and `scripts/lib.sh`, and the
-snapshots share their reason to exist. `tests/repo/test_workspace_members.py` fails if
-`blueprint-refresh` becomes a runtime dependency.
+image, which installs the root's runtime dependencies only, ships no HTTP,
+`git ls-remote` or `git ls-files` code. The dependency runs from the tool to the data,
+so the pins refresh checks its edit with the same parser the template renders from, and
+the two can't disagree about what a valid pin is. A second parser would drift. In place,
+because the reviewable change is the git diff. `rewrite` writes nothing unless the
+edited text parses back to exactly the new pins. One member for every snapshot, because
+each member is named in the Dockerfile's three syncs, `.dockerignore` and
+`scripts/lib.sh`, and the snapshots share their reason to exist.
+`tests/repo/test_workspace_members.py` fails if `blueprint-refresh` becomes a runtime
+dependency.
 
 **Revisit when:** Something other than this template needs pins moved. Then the pins
 refresh's parser and `blueprint-kit`'s would need a shared home.
@@ -195,8 +200,9 @@ changes. The caps and the test follow `LINE_LENGTH` and `PACKAGE_NAME_MAX_LENGTH
 **Decision:** After `git add --all`, the generated `scripts/setup_git` records the
 project's executables as `100755`, and nothing else. They come from
 `blueprint_kit/executables.toml`, the template's `100755` files in git's index by their
-template path. `scripts/update_executables` rewrites it; a test fails while it is stale.
-At render time `executable_paths()` names each path as copier does (`.jinja` off, a part
+template path. `scripts/update_executables` rewrites it through `blueprint_refresh` (see
+"Refreshing snapshots is its own workspace member"); a test fails while it is stale. At
+render time `executable_paths()` names each path as copier does (`.jinja` off, a part
 rendered empty skips the file), so the script lists only files this project has. Turned
 down: `scripts/*`, which catches the sourced `scripts/lib.sh`; every file with a
 shebang, which reaches beyond the template's own files; a hand-written list, which
