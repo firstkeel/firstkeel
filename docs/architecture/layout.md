@@ -21,6 +21,35 @@ compose's environment), and none of them proved it would install.
 
 **Revisit when:** A second repository consumes the package, or it is published publicly.
 
+## Refreshing upstream snapshots is its own workspace member
+
+**Decision:** The code that moves the template's snapshots of upstream data lives in
+`blueprint-refresh` (`packages/blueprint_refresh/`), not in `blueprint-kit`:
+`blueprint_refresh.pins` moves `pins.toml` through the registry lookups in
+`datasources/`, and `blueprint_refresh.chromium_seccomp` rebuilds the Playwright
+component's seccomp profile from Docker's default. `scripts/update_cached_versions` runs
+both. It depends on `blueprint-kit` for `pins.toml`'s path, its parser and `Pin`, and
+`blueprint-kit` never imports it. The root names it in the `dev` group, not in
+`[project] dependencies`. The snapshots stay where the template reads them: `pins.toml`
+in `blueprint-kit`, the profile in the template. A refresh's API is text in, text out
+(`rewrite`, `serialize`), and its command line edits the file in place. We turned down a
+generic updater with its own pin parser, and a member per snapshot.
+
+**Why:** Copier never refreshes a snapshot: a developer runs the script, or Renovate
+opens a PR. Kept apart, the package copier loads holds only what a render needs. The CLI
+image, which installs the root's runtime dependencies only, ships no HTTP or
+`git ls-remote` code. The dependency runs from the tool to the data, so the pins refresh
+checks its edit with the same parser the template renders from, and the two can't
+disagree about what a valid pin is. A second parser would drift. In place, because the
+reviewable change is the git diff. `rewrite` writes nothing unless the edited text
+parses back to exactly the new pins. One member for every snapshot, because each member
+is named in the Dockerfile's three syncs, `.dockerignore` and `scripts/lib.sh`, and the
+snapshots share their reason to exist. `tests/repo/test_workspace_members.py` fails if
+`blueprint-refresh` becomes a runtime dependency.
+
+**Revisit when:** Something other than this template needs pins moved. Then the pins
+refresh's parser and `blueprint-kit`'s would need a shared home.
+
 ## `packages/` and `templates/` are siblings, with no root `src/`
 
 **Decision:** The package is at `packages/blueprint_kit/src/blueprint_kit/`, the

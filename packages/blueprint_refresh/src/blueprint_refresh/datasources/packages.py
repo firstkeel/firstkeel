@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
 
-from blueprint_kit.pins.datasources.matching import newest_matching
+from blueprint_refresh.datasources.matching import newest_matching
 
 PYPI = "https://pypi.org/pypi"
 NPM = "https://registry.npmjs.org"

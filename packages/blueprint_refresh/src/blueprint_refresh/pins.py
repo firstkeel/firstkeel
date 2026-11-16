@@ -26,7 +26,7 @@ from blueprint_kit.pins.catalog import (
     parse_pins,
     settled,
 )
-from blueprint_kit.pins.datasources import docker, github_tags, packages
+from blueprint_refresh.datasources import docker, github_tags, packages
 
 MAX_LOOKUP_WORKERS = 8
 

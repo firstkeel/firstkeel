@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from blueprint_kit.components import chromium_seccomp as seccomp
 from blueprint_kit.components.catalog import component_choices
+from blueprint_refresh import chromium_seccomp as seccomp
 from tests.paths import TEMPLATE
 from tests.rendering import Rendered
 

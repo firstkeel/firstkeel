@@ -23,6 +23,9 @@ Repository = "https://github.com/ka-rb0/copier-env-setup-blueprint"
 
 [dependency-groups]
 dev = [
+  # scripts/update_cached_versions, never copier - so not in [project]
+  # dependencies, which the CLI image installs.
+  "blueprint-refresh",
   "hypothesis>=6.170.15",
   "mypy>=2.4.0",
   # Installs Chromium's system libraries for the online tests
@@ -48,7 +51,7 @@ lint = [
 
 [tool.coverage.run]
 # Only the unit tests count: the copier runs are subprocesses.
-source = ["blueprint_kit"]
+source = ["blueprint_kit", "blueprint_refresh"]
 # The template's scripts/missing_commands, which its own tests call in-process -
 # scripts/missing_commands here is a byte-identical copy.
 source_dirs = ["templates/copier-env-setup-blueprint/scripts"]
@@ -95,7 +98,7 @@ testpaths = [
 
 [tool.ruff]
 extend-exclude = [".claude/"]
-# So isort treats blueprint_kit as first-party.
+# So isort treats the workspace members as first-party.
 src = [".", "packages/*/src"]
 # Python scripts without a .py suffix.
 extend-include = ["**/scripts/missing_commands"]
@@ -183,7 +186,8 @@ ignore-hidden = false
 
 [tool.uv.sources]
 blueprint-kit = { workspace = true }
+blueprint-refresh = { workspace = true }
 
 [tool.uv.workspace]
 # Listed one by one: the Dockerfile, scripts/lib.sh and CI name each member too.
-members = ["packages/blueprint_kit"]
+members = ["packages/blueprint_kit", "packages/blueprint_refresh"]

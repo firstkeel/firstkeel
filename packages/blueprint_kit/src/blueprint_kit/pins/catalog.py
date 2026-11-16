@@ -1,4 +1,4 @@
-# Offline: refresh.py is the only thing that asks a registry.
+# Offline: blueprint_refresh.pins is the only thing that asks a registry.
 
 import re
 import tomllib

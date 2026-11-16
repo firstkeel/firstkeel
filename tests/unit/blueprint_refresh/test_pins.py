@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.pins import refresh
 from blueprint_kit.pins.catalog import Datasource, PinsError, parse_pins
-from blueprint_kit.pins.datasources import docker, github_tags, packages
+from blueprint_refresh import pins
+from blueprint_refresh.datasources import docker, github_tags, packages
 
 DIGEST = "sha256:" + "ab" * 32
 NEW_DIGEST = "sha256:" + "cd" * 32
@@ -140,7 +140,7 @@ def run(
     capsys: pytest.CaptureFixture[str], files: tuple[Path, Path], *argv: str
 ) -> tuple[int, list[str]]:
     pins_file, sets = files
-    status = refresh.main(list(argv), pins_file=pins_file, package_sets=sets)
+    status = pins.main(list(argv), pins_file=pins_file, package_sets=sets)
     return status, capsys.readouterr().out.splitlines()
 
 
@@ -174,7 +174,7 @@ def test_refresh_edits_pins_toml_in_place(
     # Comments, order and layout stay; only versions and digests move.
     assert files[0].read_text() == textwrap.dedent(REFRESHED).lstrip()
     # A held pin's version stays put; only its digest is looked up.
-    assert ("blueprint_kit.pins.datasources.docker.get_latest_tag", "base") not in {
+    assert ("blueprint_refresh.datasources.docker.get_latest_tag", "base") not in {
         call[:2] for call in asked
     }
     # Every floating ref is checked - but a pin without one has none to check.
@@ -295,7 +295,7 @@ def test_inline_pins_under_any_table_are_edited() -> None:
     old = parse_pins(text)
     pin = old[Datasource.DOCKER]["a"]
     new = {**old, Datasource.DOCKER: {"a": replace(pin, digest=NEW_DIGEST)}}
-    edited = refresh.rewrite(text, old, new)
+    edited = pins.rewrite(text, old, new)
     assert edited == (
         "[docker]\n"
         f'a = {{ track = false, floating = "x", version = "1", '
@@ -305,7 +305,5 @@ def test_inline_pins_under_any_table_are_edited() -> None:
 
 def test_latest_pins_of_nothing_asks_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     asked = fake_registries(monkeypatch)
-    assert refresh.latest_pins({d: {} for d in Datasource}) == {
-        d: {} for d in Datasource
-    }
+    assert pins.latest_pins({d: {} for d in Datasource}) == {d: {} for d in Datasource}
     assert asked == []

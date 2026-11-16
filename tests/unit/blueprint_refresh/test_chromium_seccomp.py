@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 
 import pytest
 
-from blueprint_kit.components import chromium_seccomp as seccomp
+from blueprint_refresh import chromium_seccomp as seccomp
 from tests.paths import TEMPLATE
 
 DOCKER_DEFAULT: dict[str, Any] = {
