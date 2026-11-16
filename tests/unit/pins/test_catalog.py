@@ -9,6 +9,7 @@ import pytest
 from blueprint_kit.pins import catalog
 from blueprint_kit.pins.catalog import Datasource, Pin, PinsError
 from blueprint_kit.python.catalog import load_python_versions
+from blueprint_refresh.datasources import matching
 from tests.paths import PARTIALS_ROOT
 
 DIGEST = "sha256:" + "ab" * 32
@@ -29,6 +30,11 @@ def clear_cache() -> Iterator[None]:
         cached.cache_clear()
 
 
+def fits(pin: Pin, version: str) -> bool:
+    # The refresh's own matching, so these pin down what a refresh would pick.
+    return pin.track is None or matching.fits(version, pin.track.pattern)
+
+
 def parse(body: str) -> catalog.Pins:
     return catalog.parse_pins(textwrap.dedent(body))
 
@@ -46,7 +52,7 @@ def test_every_shipped_pin_is_settled() -> None:
     for entries in SHIPPED.values():
         for pin in entries.values():
             version, digest = catalog.settled(pin)
-            assert pin.fits(version), pin.key
+            assert fits(pin, version), pin.key
             assert (digest is not None) is (
                 pin.datasource in {Datasource.DOCKER, Datasource.GITHUB_TAGS}
             )
@@ -79,49 +85,49 @@ def test_shipped_images_and_actions() -> None:
 
 def test_tracked_images_take_releases_only() -> None:
     images = SHIPPED[Datasource.DOCKER]
-    assert images["uv"].fits("0.13.1")
-    assert not images["uv"].fits("0.13.1-python3.14-trixie")
-    assert images["duckdb"].fits("2.0.0")
-    assert not images["duckdb"].fits("latest")
-    assert images["hadolint"].fits("v2.15.1")
-    assert not images["hadolint"].fits("v2.15.1-debian")
-    assert not images["hadolint"].fits("latest")
-    assert images["shellcheck"].fits("v0.11.0")
-    assert not images["shellcheck"].fits("stable")
-    assert not images["shellcheck"].fits("latest")
-    assert images["grype"].fits("v0.121.3")
-    assert not images["grype"].fits("v0.121.3-debug")
-    assert not images["grype"].fits("latest")
+    assert fits(images["uv"], "0.13.1")
+    assert not fits(images["uv"], "0.13.1-python3.14-trixie")
+    assert fits(images["duckdb"], "2.0.0")
+    assert not fits(images["duckdb"], "latest")
+    assert fits(images["hadolint"], "v2.15.1")
+    assert not fits(images["hadolint"], "v2.15.1-debian")
+    assert not fits(images["hadolint"], "latest")
+    assert fits(images["shellcheck"], "v0.11.0")
+    assert not fits(images["shellcheck"], "stable")
+    assert not fits(images["shellcheck"], "latest")
+    assert fits(images["grype"], "v0.121.3")
+    assert not fits(images["grype"], "v0.121.3-debug")
+    assert not fits(images["grype"], "latest")
 
 
 def test_database_images_stay_on_their_major() -> None:
     # A data volume belongs to its major: the version tag tracks the major's
     # releases, new minors included, never the next major's.
     images = SHIPPED[Datasource.DOCKER]
-    assert images["postgresql"].fits("18.6-trixie")
-    assert not images["postgresql"].fits("19.0-trixie")
-    assert not images["postgresql"].fits("18.6-alpine")
-    assert images["mongodb"].fits("9.0.2-noble")
-    assert images["mongodb"].fits("9.2.0-noble")
-    assert not images["mongodb"].fits("10.0.0-noble")
-    assert not images["mongodb"].fits("9.0.2-windowsservercore")
-    assert images["qdrant"].fits("v1.20.0")
-    assert images["qdrant"].fits("v1.21.0")
-    assert not images["qdrant"].fits("v2.0.0")
-    assert not images["qdrant"].fits("v1.20.0-unprivileged")
-    assert not images["qdrant"].fits("v1.20.0-gpu-nvidia")
+    assert fits(images["postgresql"], "18.6-trixie")
+    assert not fits(images["postgresql"], "19.0-trixie")
+    assert not fits(images["postgresql"], "18.6-alpine")
+    assert fits(images["mongodb"], "9.0.2-noble")
+    assert fits(images["mongodb"], "9.2.0-noble")
+    assert not fits(images["mongodb"], "10.0.0-noble")
+    assert not fits(images["mongodb"], "9.0.2-windowsservercore")
+    assert fits(images["qdrant"], "v1.20.0")
+    assert fits(images["qdrant"], "v1.21.0")
+    assert not fits(images["qdrant"], "v2.0.0")
+    assert not fits(images["qdrant"], "v1.20.0-unprivileged")
+    assert not fits(images["qdrant"], "v1.20.0-gpu-nvidia")
     # Neo4j's year stands in for its major.
-    assert images["neo4j"].fits("2026.10.0-community-trixie")
-    assert images["neo4j"].fits("2026.11.1-community-trixie")
-    assert not images["neo4j"].fits("2027.01.0-community-trixie")
-    assert not images["neo4j"].fits("5.26.32-community-trixie")
-    assert not images["neo4j"].fits("2026.10.0-enterprise-trixie")
-    assert not images["neo4j"].fits("2026.10.0-community-ubi10")
-    assert images["redis"].fits("8.10.2-trixie")
-    assert images["redis"].fits("8.12.0-trixie")
-    assert not images["redis"].fits("9.0.0-trixie")
-    assert not images["redis"].fits("8.10.2-alpine")
-    assert not images["redis"].fits("8.10-trixie")
+    assert fits(images["neo4j"], "2026.10.0-community-trixie")
+    assert fits(images["neo4j"], "2026.11.1-community-trixie")
+    assert not fits(images["neo4j"], "2027.01.0-community-trixie")
+    assert not fits(images["neo4j"], "5.26.32-community-trixie")
+    assert not fits(images["neo4j"], "2026.10.0-enterprise-trixie")
+    assert not fits(images["neo4j"], "2026.10.0-community-ubi10")
+    assert fits(images["redis"], "8.10.2-trixie")
+    assert fits(images["redis"], "8.12.0-trixie")
+    assert not fits(images["redis"], "9.0.0-trixie")
+    assert not fits(images["redis"], "8.10.2-alpine")
+    assert not fits(images["redis"], "8.10-trixie")
     # The floating tag follows the same major.
     assert images["postgresql"].floating_ref("18.6-trixie") == "18-trixie"
     assert images["neo4j"].floating_ref("2026.10.0-community-trixie") == (
@@ -147,10 +153,10 @@ def test_shipped_actions() -> None:
     assert actions["checkout"].floating == "v{major}"
     assert actions["pypi-publish"].floating_ref("v1.14.2") == "release/v1"
     assert actions["setup-uv"].floating_ref("v10.3.0") == "v10.3.0"
-    assert actions["checkout"].fits("v7.0.1")
+    assert fits(actions["checkout"], "v7.0.1")
     # Neither the floating major nor another tag family.
-    assert not actions["checkout"].fits("v7")
-    assert not actions["codeql"].fits("codeql-bundle-v2.20.0")
+    assert not fits(actions["checkout"], "v7")
+    assert not fits(actions["codeql"], "codeql-bundle-v2.20.0")
 
 
 # --- parsing ------------------------------------------------------------------

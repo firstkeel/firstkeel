@@ -6,9 +6,9 @@ from typing import Final
 from blueprint_kit.executables import (
     EXECUTABLES_FILE,
     UPDATE_COMMAND,
-    git_executables,
     load_executables,
 )
+from blueprint_refresh.executables import git_executables
 from tests.paths import ROOT, TEMPLATE
 
 # Files whose mode and first line disagree on purpose, with the reason.
