@@ -36,9 +36,10 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # merge those promptly.
 
 # Into the system interpreter, no venv. --inexact keeps pip. Every member is
-# mounted for --locked's check but none is installed: an editable .pth made
-# here would point cli at a /workspace it never has. dev installs them
-# editable, cli as wheels. --compile-bytecode per line rather than
+# mounted for --locked's check but none is installed, only their
+# dependencies: an editable .pth made here would point cli at a /workspace it
+# never has. dev installs them editable; cli renders with the blueprint_kit
+# source it copies next to the template. --compile-bytecode per line rather than
 # UV_COMPILE_BYTECODE, which would recompile on every `uv run` - see
 # docs/architecture/devcontainer.md.
 # ENV, not ARG: later stages sync into the same environment. Link mode copy:
@@ -56,8 +57,8 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv sync --project /workspace --locked --inexact --no-default-groups \
     --no-install-workspace --compile-bytecode
 
-# The CLI image: copier, blueprint_kit and the template, so a project renders
-# without a clone of this repository - see docs/architecture/cli-image.md.
+# The CLI image: copier and the template with its blueprint_kit, so a project
+# renders without a clone of this repository - see docs/architecture/cli-image.md.
 #   docker build --file .devcontainer/Dockerfile --target cli --tag copier-env-setup-blueprint .
 #   docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" copier-env-setup-blueprint my-project
 FROM base AS cli
@@ -65,19 +66,15 @@ FROM base AS cli
 # uv, not uvx: the template's tasks run `uv lock`.
 COPY --from=uv /uv /usr/local/bin/
 
-# Wheels, not dev's editable install: nothing is mounted at /workspace here.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
-    --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
-    --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
-    --mount=type=bind,source=packages/blueprint_refresh,target=/workspace/packages/blueprint_refresh \
-    uv sync --project /workspace --locked --inexact --no-default-groups \
-    --no-install-project --no-editable --compile-bytecode
-
-# A folder, not a git checkout: copier renders it as it is, so the template
-# is always the one blueprint_kit was installed with.
+# A folder, not a git checkout: copier renders it as it is. No blueprint_kit
+# install: copier.yml's extension loads the package from the template's own
+# copy, at the same path from copier.yml as in this repository. Compiled here:
+# the users can't write bytecode.
 COPY copier.yml /template/copier.yml
 COPY templates/ /template/templates/
+COPY extensions/ /template/extensions/
+COPY packages/blueprint_kit/src/ /template/packages/blueprint_kit/src/
+RUN python -m compileall -q /template/extensions /template/packages
 # --chmod: a WSL checkout can lose the bit in git - see AGENTS.md.
 COPY --chmod=0755 .devcontainer/cli-entrypoint.sh /usr/local/bin/cli-entrypoint
 

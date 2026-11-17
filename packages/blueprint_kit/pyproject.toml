@@ -1,7 +1,8 @@
 [project]
 # The template's Python package - see docs/architecture/layout.md.
 name = "blueprint-kit"
-# Unpublished: only the template uses it, through the workspace's editable install.
+# Unpublished: the template loads it from its own checkout (extensions/blueprint.py),
+# the tests and blueprint-refresh through the workspace's editable install.
 version = "0.0.0"
 description = "The Jinja extension, component catalog and pins behind the copier-env-setup-blueprint template."
 # Its line must match the root's requires-python.

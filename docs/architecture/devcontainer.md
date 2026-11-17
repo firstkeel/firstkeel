@@ -145,11 +145,13 @@ and other tools that write their config there then fail.
 **Decision:** Every `uv sync` line in the Dockerfile bind-mounts `pyproject.toml`,
 `uv.lock` and each workspace member at their paths under `/workspace`, and runs
 `uv sync --project /workspace`. Every other line in `base` and `dev` still runs at `/`,
-with no `WORKDIR`. `base` installs no workspace member (`--no-install-workspace`). `dev`
-installs `blueprint-kit` editable into the system interpreter. We turned down a
-non-editable install in the dev image, and leaving it to the first `uv run`. The CLI
-image installs it as a wheel instead, because nothing is mounted there - see
-[cli-image.md](cli-image.md).
+with no `WORKDIR`. `base` installs no workspace member (`--no-install-workspace`), only
+their dependencies. `dev` installs `blueprint-kit` editable into the system interpreter.
+We turned down a non-editable install in the dev image, and leaving it to the first
+`uv run`. The CLI image installs no member at all - see [cli-image.md](cli-image.md).
+Copier doesn't use the editable install: the template loads `blueprint_kit` from the
+checkout it renders - see [layout.md](layout.md). The tests, mypy and
+`blueprint_refresh` import the editable install.
 
 **Why:** `--locked` checks every member's `pyproject.toml` against `uv.lock`, so without
 them the build fails. An editable install is a `.pth` file that names the member's

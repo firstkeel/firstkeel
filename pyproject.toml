@@ -13,6 +13,7 @@ authors = [{ name = "ka-rb0" }]
 dependencies = [
   "blueprint-kit",
   "copier>=9.19.1",
+  "copier-template-extensions>=0.3.4",
   "jinja2>=3.1.6",
   "pydantic>=2.14.1",
 ]
@@ -70,7 +71,7 @@ indent = 2
 max_line_length = 88
 
 [tool.mypy]
-files = ["packages", "tests", "scripts/missing_commands"]
+files = ["extensions", "packages", "tests", "scripts/missing_commands"]
 plugins = ["pydantic.mypy"]
 exclude = ["_template_output/"]
 strict = true

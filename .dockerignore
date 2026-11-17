@@ -9,6 +9,7 @@
 !packages/blueprint_kit
 !packages/blueprint_refresh
 !copier.yml
+!extensions
 !templates
 **/__pycache__
 !.devcontainer/copier_settings.yml

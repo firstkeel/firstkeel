@@ -2,9 +2,12 @@ _min_copier_version: "9.19.1"
 
 _subdirectory: templates/copier-env-setup-blueprint
 
-# Imported from copier's environment: the workspace's editable install.
+# Loaded from the template checkout, so every ref renders with its own Python -
+# `copier update` renders two. The loader comes first: it lets the entries after
+# it name a file by its path from here. See docs/architecture/layout.md.
 _jinja_extensions:
-  - blueprint_kit.copier_extension.CopierExtension
+  - copier_template_extensions.TemplateExtensionLoader
+  - extensions/blueprint.py:CopierExtension
 
 _exclude:
   - _partials
