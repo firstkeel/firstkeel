@@ -92,21 +92,35 @@ def test_each_stage_copies_in_only_the_uv_it_runs() -> None:
     }
     by_name = stages(dockerfile)
     assert UV_MOUNT in by_name["base"]
-    # Before the stage's own `uv sync`.
-    for name in ["cli", "dev"]:
-        assert by_name[name].index("COPY --from=uv ") < by_name[name].index("uv sync")
+    # Before dev's own `uv sync`. cli runs none: base's installs what it
+    # renders with.
+    assert "uv sync" not in by_name["cli"]
+    assert by_name["dev"].index("COPY --from=uv ") < by_name["dev"].index("uv sync")
 
 
 def test_the_image_holds_the_whole_template() -> None:
     # The image copies templates/ whole: the rendered files and the partials
-    # they include must both live in it.
+    # they include must both live in it. The extension and the Python it loads
+    # sit at the paths they have here: the extension finds the package by its
+    # path from copier.yml - see docs/architecture/layout.md.
     for path in (TEMPLATE, PARTIALS_ROOT):
         assert path.is_relative_to(ROOT / "templates"), path
     dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
-    assert "\nCOPY copier.yml /template/copier.yml\n" in dockerfile
-    assert "\nCOPY templates/ /template/templates/\n" in dockerfile
+    for copied in [
+        "copier.yml /template/copier.yml",
+        "templates/ /template/templates/",
+        "extensions/ /template/extensions/",
+        "packages/blueprint_kit/src/ /template/packages/blueprint_kit/src/",
+    ]:
+        assert f"\nCOPY {copied}\n" in dockerfile
     dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
-    for admitted in ["!copier.yml", "!templates", "!.devcontainer/cli-entrypoint.sh"]:
+    for admitted in [
+        "!copier.yml",
+        "!templates",
+        "!extensions",
+        "!packages/blueprint_kit",
+        "!.devcontainer/cli-entrypoint.sh",
+    ]:
         assert admitted in dockerignore
 
 

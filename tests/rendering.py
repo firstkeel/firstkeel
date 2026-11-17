@@ -30,7 +30,11 @@ type Rendered = Callable[..., Path]
 
 
 def render(
-    destination: Path, *answers: str, tasks: bool = False
+    destination: Path,
+    *answers: str,
+    tasks: bool = False,
+    template: Path = ROOT,
+    vcs_ref: str = "HEAD",
 ) -> subprocess.CompletedProcess[str]:
     # Tasks off by default: they generate the lockfiles, which needs uv, npm
     # and network access - only the `online` tests turn them on.
@@ -44,7 +48,7 @@ def render(
         # The working tree, dirty changes included - not the newest git tag,
         # which copier picks for a git repository by default.
         "--vcs-ref",
-        "HEAD",
+        vcs_ref,
         "-d",
         "target_name=sample-owner",
         "-d",
@@ -55,7 +59,38 @@ def render(
     for answer in answers:
         command.extend(["-d", answer])
     return subprocess.run(
-        [*command, str(ROOT), str(destination)],
+        [*command, str(template), str(destination)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def update(project: Path, vcs_ref: str) -> subprocess.CompletedProcess[str]:
+    """
+    Run `copier update` on a project render() made, to the template at vcs_ref.
+
+    Args:
+        project: The project, a git repository with no uncommitted changes -
+            copier refuses a dirty one.
+        vcs_ref: The template commit to update to.
+
+    Returns:
+        The finished copier process; the caller checks its return code.
+    """
+    return subprocess.run(
+        [
+            "copier",
+            "update",
+            "--trust",
+            "--skip-tasks",
+            "--skip-answered",
+            "--defaults",
+            "--quiet",
+            "--vcs-ref",
+            vcs_ref,
+        ],
+        cwd=project,
         capture_output=True,
         text=True,
         check=False,

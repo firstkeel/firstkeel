@@ -91,22 +91,49 @@ consumer gets it.
 or several behind a templated `_subdirectory` that share one questionnaire and one tag
 history.
 
-## Copier imports `blueprint_kit` from its own environment
+## Each template commit renders with its own `blueprint_kit`
 
-**Decision:** `_jinja_extensions` names `blueprint_kit` by its import name. Copier
-imports it from whatever environment copier runs in. Here, `uv run copier` uses the
-workspace's editable install. Anyone else will install the published package next to
-copier once it is on PyPI.
+**Decision:** `_jinja_extensions` lists
+`copier_template_extensions.TemplateExtensionLoader` first, then
+`extensions/blueprint.py:CopierExtension`. The loader runs that file from the checkout
+copier renders. The file imports `blueprint_kit` from the same checkout's
+`packages/blueprint_kit/src`, not from copier's environment.
+`copier-template-extensions` is a runtime dependency next to `copier`. `blueprint-kit`
+stays a workspace member for the tests, mypy and `blueprint_refresh`, and its
+dependencies are what a render needs installed. We turned down importing the package
+from copier's environment, which this replaced, and publishing it to PyPI.
 
-**Why:** Copier has no way to install an extension, or to load one from the template's
-own clone. A plain `copier` without the package fails with
-`Copier could not load some Jinja extensions: No module named 'blueprint_kit'`. A
-`copier` installed outside `uv run` (`uv tool install copier`, say) never sees the
-editable install. It either fails like that or, with an older release installed beside
-it, renders this checkout's template with that release's code.
+**Why:** `copier update` merges the difference between the project's old commit and the
+new one, rendered in one process. Imported from copier's environment, both renders ran
+the one installed `blueprint_kit`, so the old render already showed the new text. The
+update then kept every outdated line the Python generates, such as the Dockerfile's
+`CMD`, as if the user had written it, with no conflict and no warning. Text written in
+the Jinja itself came through, because copier checks out each commit's templates.
+Publishing doesn't help: only one version can be installed, and an update needs two.
+`tests/template/test_update.py` updates a project across a change to a `ServiceImage`
+command.
 
-**Revisit when:** The package is published. Then decide how a template version states
-the package versions it works with.
+The loader loads only the one file. The file has to make its checkout's package
+importable itself:
+
+- It deletes every `blueprint_kit` module from `sys.modules` before importing. Python
+  reuses an imported module, so without the purge the new commit gets the old commit's
+  modules. Their clone is gone by then, and reading a data file next to them fails.
+- An environment already built keeps working after a purge, because its filters and
+  globals hold its own modules' functions. That holds only while
+  **no function in `blueprint_kit` imports at call time**. After the next purge, such an
+  import loads a fresh copy from copier's environment, or fails. Keep every import at
+  module level.
+- It puts the checkout's `src/` on `sys.path` for that one import and takes it off
+  again. Submodules resolve through `blueprint_kit.__path__`, so the entry isn't needed
+  afterwards, and leaving it would add one entry per render.
+- Without the package next to `copier.yml` it stops with an error that names the path.
+  Otherwise it would fall back to copier's `blueprint_kit` without saying so.
+
+The files sit outside `_subdirectory`, so they're never rendered into a project.
+
+**Revisit when:** Copier can load an extension from the template itself, or install it
+per ref.
 
 ## Jinja holds no complex logic
 

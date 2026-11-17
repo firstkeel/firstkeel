@@ -54,6 +54,10 @@ A Copier Playground. See [README.md](README.md) for the full feature description
   project contains.
 - `templates/_partials/` - Jinja the templates include or import, never rendered on its
   own. Include it by its path from the root (`templates/_partials/...`).
+- `extensions/` - the Jinja extension copier loads from the template checkout it renders
+  (`extensions/blueprint.py`), which imports that checkout's `blueprint_kit`. It only
+  loads the package: features go in `blueprint_kit`. See "Each template commit renders
+  with its own `blueprint_kit`" in [layout.md](docs/architecture/layout.md).
 - `packages/blueprint_kit/` - the template's Python, a uv workspace member, with the
   data it renders from (pins, package sets, project types, Python lines).
 - `packages/blueprint_refresh/` - refreshes the template's snapshots: of upstream data

@@ -4,27 +4,34 @@ The Dockerfile's `cli` stage is what a release of this repository ships: Python,
 `blueprint_kit`, uv, Node and the template, so anyone with Docker can render a project
 without cloning this repository or installing anything. The README shows how to run it.
 
-## The image ships the template as a folder, next to the package it needs
+## The image ships the template as a folder, with the package's source in it
 
-**Decision:** The `cli` stage copies `copier.yml` and `templates/` to `/template`, and
-the entrypoint runs `copier copy --trust /template <name>`. `blueprint_kit` is installed
-from the same build context, as a wheel. We turned down an image that holds only copier
-and `blueprint_kit` and renders `gh:ka-rb0/copier-env-setup-blueprint`.
+**Decision:** The `cli` stage copies `copier.yml`, `templates/`, `extensions/` and
+`packages/blueprint_kit/src/` to `/template`, at the paths they have in this repository,
+and the entrypoint runs `copier copy --trust /template <name>`. The template's extension
+loads `blueprint_kit` from that copy (see [layout.md](layout.md)), so the image installs
+no workspace member, only their dependencies through `base`'s `uv sync`, and the stage
+runs no `uv sync` of its own. The stage compiles the copied source to bytecode. We
+turned down installing `blueprint_kit` as a wheel, which the image did before the
+extension loaded from the template, and an image that holds only copier and renders
+`gh:ka-rb0/copier-env-setup-blueprint`.
 
 **Why:** The template and the package that renders it change together, and only an image
-that holds both is sure to have matching versions. Rendering from GitHub would pair the
-image's `blueprint_kit` with whatever the newest tag holds. It would also need git and
-network access to this repository, which is private for now. Copier renders a folder
-that isn't a git repository as it is, and it doesn't need git for that: it ignores the
-missing binary. So the image has no git.
+that holds both is sure to have matching versions. A wheel next to the copy would now go
+unused: the extension imports the source beside `copier.yml`, never an installed
+package. Rendering from GitHub would need git and network access to this repository,
+which is private for now. Copier renders a folder that isn't a git repository as it is,
+and it doesn't need git for that: it ignores the missing binary. So the image has no
+git. The image's users can't write bytecode (`PYTHONDONTWRITEBYTECODE`), so the build
+compiles it, as `base`'s `uv sync --compile-bytecode` does for the installed packages.
 
 One consequence: a generated project's `.copier-answers.yml` records
 `_src_path: /template` and no `_commit`. `copier recopy` works through the image
 (`--entrypoint copier`), but `copier update` can't, because it needs git history. No
 project relies on `copier update` - see the principles in [README.md](README.md).
 
-**Revisit when:** `blueprint_kit` is published, or copier can load its extensions from
-the template itself.
+**Revisit when:** The image should support `copier update`. That needs the template as a
+git repository in the image, and git.
 
 ## The image runs the template's tasks, so it holds uv and Node
 
