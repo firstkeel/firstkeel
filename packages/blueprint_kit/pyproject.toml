@@ -3,7 +3,7 @@
 name = "blueprint-kit"
 # Unpublished: the template loads it from its own checkout (extensions/blueprint.py),
 # the tests and blueprint-refresh through the workspace's editable install.
-version = "0.0.0"
+version = "0+placeholder.not.a.distributable.package"
 description = "The Jinja extension, component catalog and pins behind the copier-env-setup-blueprint template."
 # Its line must match the root's requires-python.
 requires-python = ">=3.14"

@@ -64,6 +64,9 @@ treeView-beta
 
 ## Example Mermaid Tree View
 
+Mermaid only shows icons like `icon(logos:react)` when an icon pack is registered in
+JavaScript. Example to install package: `npm install -D @iconify-json/material-symbols`
+
 ```mermaid
 ---
 config:

@@ -33,8 +33,8 @@
 package = "ghcr.io/astral-sh/uv"
 track = '\d+\.\d+\.\d+'
 floating = "latest"
-version = "0.13.8"
-digest = "sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85"
+version = "0.13.9"
+digest = "sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d"
 
 [docker.node]
 package = "node"
@@ -63,8 +63,8 @@ digest = "sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8
 package = "anchore/grype"
 track = 'v\d+\.\d+\.\d+'
 floating = "latest"
-version = "v0.121.3"
-digest = "sha256:13113eeceab017260370cf540e1d25442c59665fd07d1b09b66d63bb0c282887"
+version = "v0.122.1"
+digest = "sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
 
 [docker.duckdb]
 package = "duckdb/duckdb"
@@ -111,8 +111,8 @@ digest = "sha256:61dd87ff554dc20386c63ebe1f7ede27314370ad5a7bf357c685fab42467215
 package = "qdrant/qdrant"
 track = 'v1\.\d+\.\d+'
 floating = "v{major}"
-version = "v1.20.1"
-digest = "sha256:d18c8e5061be3eaea2f53fbee1f0bf0382dc59cbb9b7112e41ffcc937ec14220"
+version = "v1.20.2"
+digest = "sha256:d277592721d2e3b73f9b797b53cf05e6a5bb2134f6d13fdbda4ca51782afbcac"
 
 [docker.neo4j]
 package = "neo4j"
@@ -175,10 +175,10 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 [pypi]
 crawlee = { version = "1.11.2" }
 duckdb = { version = "2.0.0" }
-fastapi = { version = "0.163.1" }
+fastapi = { version = "0.165.0" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
-httpx2 = { version = "2.16.0" }
+httpx2 = { version = "2.16.2" }
 hypothesis = { version = "6.170.15" }
 marimo = { version = "0.25.2" }
 mypy = { version = "2.4.1" }
@@ -198,17 +198,17 @@ pytest-xdist = { version = "3.8.0" }
 qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
 ruff = { version = "0.17.5" }
-rumdl = { version = "0.3.4" }
-sqlalchemy = { version = "2.1.8" }
-tombi = { version = "1.11.2" }
+rumdl = { version = "0.3.5" }
+sqlalchemy = { version = "2.1.9" }
+tombi = { version = "1.11.3" }
 typos = { version = "1.52.2" }
 uvicorn = { version = "0.54.0" }
 validate-pyproject = { version = "0.27" }
 zizmor = { version = "1.32.0" }
 
 [npm]
-"@anthropic-ai/claude-code" = { version = "2.1.325" }
-"@openai/codex" = { version = "0.169.0" }
-"@opencode/cli" = { version = "2.3.0" }
-"@playwright/cli" = { version = "0.1.24" }
+"@anthropic-ai/claude-code" = { version = "2.1.327" }
+"@openai/codex" = { version = "0.170.0" }
+"@opencode/cli" = { version = "2.3.2" }
+"@playwright/cli" = { version = "0.1.25" }
 prettier = { version = "3.10.1" }
