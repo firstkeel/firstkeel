@@ -55,6 +55,7 @@ Run as a non-root user - Chromium refuses its sandbox to root.
 The production image's `USER` already is one.
 {% endif %}
 {% endfilter %}
+
 2. Start the container with the seccomp profile in
    `.devcontainer/chromium-seccomp.json` - Docker's default profile plus one rule that
    lets Chromium create the user namespaces its sandbox is built from. On Kubernetes,
