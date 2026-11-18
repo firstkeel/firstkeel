@@ -7,10 +7,6 @@
     "node": "26.x"
   },
   "devDependencies": {
-    "@iconify-json/material-symbols": "^1.2.100",
-    "prettier": "^3.10.1"
-  },
-  "dependencies": {
-    "@iconify-json/logos": "^1.2.20"
+    "prettier": ">=3.10.1"
   }
 }

@@ -4,7 +4,7 @@
 # dependency of the root, not a runtime one.
 name = "blueprint-refresh"
 # Unpublished: only this repository runs it, through the workspace's editable install.
-version = "0.0.0"
+version = "0+placeholder.not.a.distributable.package"
 description = "Refreshes the copier-env-setup-blueprint template's pins, Chromium seccomp profile and executables list."
 # Its line must match the root's requires-python.
 requires-python = ">=3.14"
