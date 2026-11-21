@@ -67,13 +67,33 @@ INVALID_ANSWERS = [
         f"package_name={'p' * (PACKAGE_NAME_MAX_LENGTH + 1)}",
         f"at most {PACKAGE_NAME_MAX_LENGTH} characters",
     ),
-    (
-        f"project_name={'n' * (PROJECT_NAME_MAX_LENGTH + 1)}",
-        f"project_name must be at most {PROJECT_NAME_MAX_LENGTH} characters",
+    *(
+        (f"project_name={name}", f"at most {PROJECT_NAME_MAX_LENGTH} characters")
+        for name in [
+            "n" * (PROJECT_NAME_MAX_LENGTH + 1),
+            # Quotes and backslashes once broke devcontainer.json and the
+            # marimo notebook's string.
+            'Acme "Pro" \\ Tool',
+            'end """',
+            "<b>bold</b>",
+            "Acme Inc.",
+            "Acme  Tool",
+            "two\nlines",
+            "bidi\u202eoverride",
+        ]
     ),
-    (
-        f"project_description={'d' * (PROJECT_DESCRIPTION_MAX_LENGTH + 1)}",
-        f"at most {PROJECT_DESCRIPTION_MAX_LENGTH} characters - GitHub's limit",
+    *(
+        (
+            f"project_description={description}",
+            f"at most {PROJECT_DESCRIPTION_MAX_LENGTH} characters, without tabs",
+        )
+        for description in [
+            "d" * (PROJECT_DESCRIPTION_MAX_LENGTH + 1),
+            "",
+            "two\nlines",
+            "a\ttab",
+            "bidi\u202eoverride",
+        ]
     ),
 ]
 

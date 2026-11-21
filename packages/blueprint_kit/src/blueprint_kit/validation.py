@@ -1,10 +1,12 @@
 import keyword
 import re
+import unicodedata
 from enum import StrEnum
 
 from email_validator import EmailNotValidError, validate_email
 
-from blueprint_kit.text import LINE_LENGTH
+from blueprint_kit.quoting import markdown_text
+from blueprint_kit.text import LINE_LENGTH, display_width
 
 PACKAGE_NAME_MAX_LENGTH = 40
 
@@ -42,29 +44,82 @@ def package_name_or_none(value: object) -> str | None:
     return str(value) if is_package_name(value) else None
 
 
-# Free text, so rumdl can't let it overflow the way it lets a word without
-# spaces, and reflow_text can't wrap a heading: the name heads
-# `# <name> documentation`.
+# The name heads `# <name> documentation`, which rumdl's MD013 measures and
+# reflow_text can't wrap. The length counts the name as the heading spells it,
+# with markdown_text's escapes, in rumdl's display columns.
 PROJECT_NAME_MAX_LENGTH = LINE_LENGTH - len("#  documentation")
-PROJECT_DESCRIPTION_MAX_LENGTH = 350
+# Unicode letters, digits and combining marks, plus punctuation that is plain
+# text in Markdown, JSON and Python alike: no quote but the apostrophe, no
+# backslash, no Markdown markup. One list for every format the name lands in -
+# READMEs, devcontainer.json, the FastAPI title, the marimo notebook - so a new
+# use of the name is safe as long as it is escaped for its own format.
+_NAME_CATEGORIES = frozenset("LNM")
+_NAME_PUNCTUATION = frozenset("-.,'&()+:!?/")
+# The name ends the README's `# <name>` heading, and rumdl's MD026 rejects a
+# heading that ends in one of these.
+_HEADING_END_PUNCTUATION = (".", ",", ";", ":", "!")
 
-PROJECT_DESCRIPTION_HELP = (
-    f"must be at most {PROJECT_DESCRIPTION_MAX_LENGTH} characters - GitHub's "
-    "limit for a repository description, which scripts/setup_git sets."
+PROJECT_NAME_HELP = (
+    "must be words of letters, digits and the punctuation "
+    f"{' '.join(sorted(_NAME_PUNCTUATION))}, separated by single spaces, not "
+    f"ending in {' '.join(_HEADING_END_PUNCTUATION)}, and at most "
+    f"{PROJECT_NAME_MAX_LENGTH} characters - it heads the generated Markdown, "
+    "where rumdl rejects a longer heading or one ending in punctuation, and it "
+    "is written into JSON and Python files, where quotes and backslashes "
+    "would need escaping. rumdl counts columns: a wide (CJK) character counts "
+    "two, and a `www.` or `://` one more, for the escape that keeps the "
+    "heading from being a bare URL."
 )
 
 
-def text_help(max_length: int) -> str:
-    """The error for a free-text answer over its limit - naming the limit's reason."""
-    return (
-        f"must be at most {max_length} characters - longer text pushes the "
-        f"generated Markdown past rumdl's {LINE_LENGTH}-column line length."
+def _is_name_char(char: str) -> bool:
+    return unicodedata.category(char)[0] in _NAME_CATEGORIES or (
+        char in _NAME_PUNCTUATION
     )
 
 
-def is_short_text(value: object, max_length: int) -> bool:
-    """Never raises, whatever it is handed."""
-    return isinstance(value, str) and len(value) <= max_length
+def is_project_name(value: object) -> bool:
+    """Whether a value is a project name every generated file can hold. Never raises."""
+    if not isinstance(value, str) or value.endswith(_HEADING_END_PUNCTUATION):
+        return False
+    # Empty words are the leading, trailing and doubled spaces.
+    words = value.split(" ")
+    return (
+        all(words)
+        and all(_is_name_char(char) for word in words for char in word)
+        and display_width(markdown_text(value)) <= PROJECT_NAME_MAX_LENGTH
+    )
+
+
+PROJECT_DESCRIPTION_MAX_LENGTH = 350
+
+PROJECT_DESCRIPTION_HELP = (
+    "must be one line, not blank, of at most "
+    f"{PROJECT_DESCRIPTION_MAX_LENGTH} characters, without tabs, control or "
+    "invisible formatting characters - the limit is GitHub's for a repository "
+    "description, which scripts/setup_git sets; the README's paragraph can't be "
+    "empty; and a line break or bidirectional override would reshape the "
+    "Markdown and code it is written into."
+)
+
+
+def is_project_description(value: object) -> bool:
+    """
+    Whether a value is a one-line, non-blank description of a usable length.
+
+    Never raises.
+
+    Any printable text: each file escapes it for its own format. isprintable()
+    rejects line breaks, tabs, no-break spaces, zero-width and bidirectional
+    control characters - the ones that would reshape a Markdown paragraph, or
+    hide what a line says (Trojan Source).
+    """
+    return (
+        isinstance(value, str)
+        and len(value) <= PROJECT_DESCRIPTION_MAX_LENGTH
+        and value.isprintable()
+        and value.strip() != ""
+    )
 
 
 # GitHub's rule for user and organization names.

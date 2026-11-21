@@ -11,7 +11,15 @@ from hypothesis import given
 from hypothesis import strategies as st
 from jinja2 import Environment
 
-from blueprint_kit import copier_extension, dates, releases, slug, text, validation
+from blueprint_kit import (
+    copier_extension,
+    dates,
+    quoting,
+    releases,
+    slug,
+    text,
+    validation,
+)
 from blueprint_kit.components import catalog as components
 from blueprint_kit.components import partials
 from blueprint_kit.copier_questionnaire_defaults import unset_if_none
@@ -31,6 +39,10 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.filters["reflow_text"] is text.reflow_text
     assert env.globals["LINE_LENGTH"] == text.LINE_LENGTH
     assert env.filters["shell_quote"] is shlex.quote
+    assert env.filters["markdown_text"] is quoting.markdown_text
+    assert env.filters["python_string"] is quoting.python_string
+    assert env.filters["python_text"] is quoting.python_text
+    assert env.filters["toml_string"] is quoting.toml_string
     default_git_user = env.globals["default_git_user"]
     assert callable(default_git_user)
     assert default_git_user() == "octocat"
@@ -50,8 +62,9 @@ def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert env.globals["package_name_or_none"] is validation.package_name_or_none
     assert env.globals["PACKAGE_NAME_HELP"] == validation.PACKAGE_NAME_HELP
     assert env.globals["PACKAGE_NAME_MAX_LENGTH"] == validation.PACKAGE_NAME_MAX_LENGTH
-    assert env.globals["is_short_text"] is validation.is_short_text
-    assert env.globals["text_help"] is validation.text_help
+    assert env.globals["is_project_name"] is validation.is_project_name
+    assert env.globals["PROJECT_NAME_HELP"] == validation.PROJECT_NAME_HELP
+    assert env.globals["is_project_description"] is validation.is_project_description
     assert (
         env.globals["PROJECT_DESCRIPTION_HELP"] == validation.PROJECT_DESCRIPTION_HELP
     )
@@ -136,24 +149,90 @@ def test_is_package_name(value: object, expected: bool) -> None:
     assert validation.package_name_or_none(value) == (value if expected else None)
 
 
+NAME_MAX = validation.PROJECT_NAME_MAX_LENGTH
+
+
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [("", True), ("a b", True), ("abcd", False), (None, False), (3, False)],
+    [
+        ("Paradox Specifier", True),
+        ("Bob's R&D (Café) v2.0 - A/B: Why?", True),
+        # Decomposed é: a combining mark, as some keyboards type it.
+        ("Cafe\u0301", True),
+        ("Москва", True),
+        ("n" * NAME_MAX, True),
+        ("n" * (NAME_MAX + 1), False),
+        # Escaped in the heading, so it counts one more.
+        ("n" * (NAME_MAX - 6) + " www.x", False),
+        # Wide characters count two columns, as rumdl measures the heading.
+        ("亁" * (NAME_MAX // 2), True),
+        ("亁" * (NAME_MAX // 2 + 1), False),
+        ("n" * (NAME_MAX - 7) + " www.x", True),
+        ('Acme "Pro"', False),
+        ("Acme \\ Tool", False),
+        ('end """', False),
+        ("A *bold* name", False),
+        ("<script>", False),
+        ("a_b", False),
+        ("C#", False),
+        ("Acme Inc.", False),
+        ("Yahoo!", False),
+        ("Acme:", False),
+        ("Acme,", False),
+        ("", False),
+        (" Acme", False),
+        ("Acme ", False),
+        ("Acme  Tool", False),
+        ("Acme\tTool", False),
+        ("Acme\nTool", False),
+        ("Acme\u00a0Tool", False),
+        ("Acme\u202eTool", False),
+        ("Acme \U0001f680", False),
+        (None, False),
+    ],
 )
-def test_is_short_text(value: object, expected: bool) -> None:
-    assert validation.is_short_text(value, 3) is expected
+def test_is_project_name(value: object, expected: bool) -> None:
+    assert validation.is_project_name(value) is expected
 
 
-def test_text_help_names_the_limit() -> None:
-    assert "at most 7 characters" in validation.text_help(7)
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("", False),
+        ("   ", False),
+        ('Any "printable" \\ text: <b>, `code`, $5 & *more* \U0001f680', True),
+        ("d" * validation.PROJECT_DESCRIPTION_MAX_LENGTH, True),
+        ("d" * (validation.PROJECT_DESCRIPTION_MAX_LENGTH + 1), False),
+        ("two\nlines", False),
+        ("a\ttab", False),
+        ("a\u00a0no-break space", False),
+        ("zero\u200bwidth", False),
+        ("bidi \u202e override", False),
+        (None, False),
+        (3, False),
+    ],
+)
+def test_is_project_description(value: object, expected: bool) -> None:
+    assert validation.is_project_description(value) is expected
 
 
-def test_project_type_descriptions_fit_their_limit() -> None:
+def test_project_name_help_names_each_rule() -> None:
+    # Every rule is_project_name applies is one the error spells out.
+    help_text = validation.PROJECT_NAME_HELP
+    for rule in (
+        "letters, digits",
+        "! & ' ( ) + , - . / : ?",
+        "single spaces",
+        "not ending in . , ; : !",
+        f"at most {NAME_MAX} characters",
+    ):
+        assert rule in help_text
+
+
+def test_project_type_descriptions_are_valid() -> None:
     # Each one is the suggested project_description, which copier validates.
     for spec in project_types.project_types().values():
-        assert validation.is_short_text(
-            spec.description, validation.PROJECT_DESCRIPTION_MAX_LENGTH
-        )
+        assert validation.is_project_description(spec.description)
 
 
 @pytest.mark.parametrize(

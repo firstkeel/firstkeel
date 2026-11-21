@@ -28,6 +28,8 @@ dev = [
   # dependencies, which the CLI image installs.
   "blueprint-refresh",
   "hypothesis>=6.170.15",
+  # Parses escaped Markdown back in the quoting unit tests.
+  "markdown-it-py>=4.3.0",
   "mypy>=2.4.0",
   # Installs Chromium's system libraries for the online tests
   "playwright>=1.64.1",

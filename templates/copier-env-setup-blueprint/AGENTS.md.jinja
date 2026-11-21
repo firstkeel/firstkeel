@@ -1,4 +1,4 @@
-# {{ project_name }} - Agent Notes
+# {{ project_name | markdown_text }} - Agent Notes
 
 ## Safety check - read this first
 
@@ -25,7 +25,7 @@ explicitly with `git update-index --chmod=+x <file>`, and confirm
 ## What this is
 
 {% filter reflow_text %}
-{{ project_description }} See [README.md](README.md) for the full feature description.
+{{ project_description | markdown_text }} See [README.md](README.md) for the full feature description.
 {% endfilter %}
 
 ## Documentation

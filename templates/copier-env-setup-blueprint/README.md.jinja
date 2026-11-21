@@ -1,7 +1,7 @@
 {% set stack = component_stack(components) -%}
-# {{ project_name }}
+# {{ project_name | markdown_text }}
 
-{{ project_description | reflow_text }}
+{{ project_description | markdown_text | reflow_text }}
 
 [Repository](https://github.com/{{ target_name }}/{{ repo_name }})  
 [Documentation](docs/README.md)  

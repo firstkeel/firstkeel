@@ -8,7 +8,7 @@ name = "{{ repo_name }}"
 # Static: a dynamic version makes uv run setuptools, which leaves src/*.egg-info behind.
 version = "0+placeholder.not.a.python.package"
 {%- endif %}
-description = {{ project_description | tojson }}
+description = {{ project_description | toml_string }}
 readme = "README.md"
 {%- if 'distributable' in features %}
 # CI tests every line the classifiers name.

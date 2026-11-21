@@ -202,11 +202,12 @@ joins short lines as well as splitting long ones, so a filter block holds the wh
 paragraph or list item - its conditionals and `contributions()` included. Two blocks
 rendered into one paragraph leave a short line at the seam. Prose a component
 contributes on its own is filled to `LINE_LENGTH` in its partial. Headings can't be
-rewrapped, so `project_name` is capped where `# <name> documentation` still fits (72).
-`project_description` is capped at GitHub's 350 characters for a repository description,
-and goes through the `reflow_text` filter wherever Markdown shows it. Commands quoted in
-comments, like the `docker build` example in the Dockerfile, stay as written: a
-rewrapped command can't be pasted.
+rewrapped, so `project_name` is capped where `# <name> documentation` still fits (72
+columns, as rumdl counts them: a CJK character takes two). `project_description` is
+capped at GitHub's 350 characters for a repository description, and goes through the
+`reflow_text` filter wherever Markdown shows it. Commands quoted in comments, like the
+`docker build` example in the Dockerfile, stay as written: a rewrapped command can't be
+pasted.
 
 **Why:** Ruff's import sorter and formatter put a statement on one line when it fits, so
 a fixed layout is right for one name length and fails `scripts/lint` for another. Both
@@ -221,6 +222,36 @@ with every component, and runs ruff, rumdl and prettier over both.
 
 **Revisit when:** Ruff can be told to keep a template's layout, or the line length
 changes. The caps and the test follow `LINE_LENGTH` and `PACKAGE_NAME_MAX_LENGTH`.
+
+## Free-text answers are escaped for each format; the name has a safe alphabet
+
+**Decision:** `project_name` and `project_description` are the free-text answers. Every
+place a template writes one escapes it for that file's format: `tojson` in JSON,
+`toml_string` in TOML, `python_string` for a Python literal of its own, `python_text`
+inside a longer one, `markdown_text` in Markdown, and `shell_quote` in shell (all in
+`quoting.py`). A bare `{{ project_name }}` is a bug, even where today's answers can't
+break it. On top of that, `is_project_name` in `validation.py` limits the name to
+letters, digits, combining marks, single spaces and `- . , ' & ( ) + : ! ? /`. It can't
+end in `. , ; : !`, and it is measured after escaping, in display columns.
+`is_project_description` accepts any printable, non-blank line. We turned down limiting
+the description to a safe set: it is prose, and GitHub and PyPI show it as plain text.
+`tojson` doesn't work for Python or TOML.
+
+**Why:** A name with a quote or backslash broke `devcontainer.json`, and a `\` made the
+marimo notebook's string a syntax error. Each format fails differently: `tojson` writes
+an emoji as a surrogate pair that TOML rejects, and its double quotes fail
+`ruff format`, which picks single quotes when that saves escapes. Ruff's RUF001 flags a
+Cyrillic letter in a Latin word, so Python literals escape all non-ASCII. Markdown turns
+`<b>`, `*x*` or a leading `+` into markup, a bare URL fails MD034, and `@name` would
+notify a GitHub user. The name heads three Markdown files, where an escape would cost
+heading width and trailing punctuation fails MD026. `isprintable()` keeps out line
+breaks and the bidirectional controls that hide what a line says (Trojan Source).
+`tests/template/test_free_text.py` renders hypothesis-generated answers and runs the
+generated project's ruff, rumdl, prettier and tombi over them. It found the TOML, MD012
+(empty description), wide-character and leading-marker bugs.
+
+**Revisit when:** A new format holds a free-text answer: it needs its own filter, and
+the render test needs to parse that file.
 
 ## `setup_git` marks the template's executables, listed from git
 
