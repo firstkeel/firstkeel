@@ -248,3 +248,27 @@ artifact.
 
 **Revisit when:** Not expected to change.
 {%- endif %}
+{%- if 'distributable' in features %}
+
+## Python Package releases ship no SBOM
+
+**Decision:** `publish.yml` uploads the sdist and wheel with PEP 740 attestations and
+nothing else. The wheel has no PEP 770 SBOM in `.dist-info/sboms/`, and the GitHub
+Release gets no SBOM asset, unlike an image release.
+
+**Why:** An SBOM is worth publishing when it describes what users run. An image's does:
+everyone who pulls it runs the packages it lists. A package's dependencies are chosen by
+each installer's resolver, within the ranges in `pyproject.toml`, so an SBOM made from
+`uv.lock` describes only the versions CI tested, not what any user installs. Scanners
+read the dependencies from the wheel's `METADATA` and from the environment they scan.
+PEP 770 doesn't fit either: its SBOMs MUST describe software inside the archive, which
+here is this project's own code, already described by `METADATA`. Putting the locked
+dependencies there would make scanners report versions a user doesn't have. Trusted
+Publishing and the PEP 740 attestations cover what a user can check: that each file was
+built by this workflow from this repository.
+
+**Revisit when:** The wheel bundles code it doesn't declare as a dependency, such as
+vendored packages or compiled libraries. PEP 770 then applies: `auditwheel repair` adds
+SBOMs for the libraries it bundles, and hatchling's `sbom-files` adds others. Those
+files must also be in the sdist, because `uv build` builds the wheel from it.
+{%- endif %}

@@ -79,6 +79,10 @@ def test_docs_describe_the_project_not_the_template(
     assert "`src/sample_project/`" in security
     spec = project_types()[project_type]
     assert ("latest release" in security) is (Feature.DISTRIBUTABLE in spec.features)
+    development = (project_dir / "docs/architecture/development.md").read_text()
+    assert ("## Python Package releases ship no SBOM" in development) is (
+        Feature.DISTRIBUTABLE in spec.features
+    )
     image = any(component(app).service_image for app in spec.components)
     assert ("production image" in security) is image
 
