@@ -9,16 +9,26 @@ modules as the API grows and include each one in create_app.
 """
 
 import logging
-from typing import Final, Literal
+from collections.abc import MutableMapping
+from typing import Any, Final, Literal
 
 from fastapi import APIRouter, FastAPI, HTTPException, status
+from opentelemetry import trace
 from pydantic import BaseModel
+from starlette.responses import PlainTextResponse
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from {{ package_name }}.logging_config import configure_logging
 from {{ package_name }}.starter_sample import (
     Person,
     greet,
 )
+from {{ package_name }}.telemetry import (
+    TraceContextFilter,
+    configure_telemetry,
+)
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -94,6 +104,78 @@ def _route_uvicorn_logs_to_root() -> None:
         uvicorn_logger.addFilter(_drop_color_message)
 
 
+# Never traced: probes poll them every few seconds, and their spans and
+# request metrics would outnumber real traffic.
+_UNTRACED_PATHS: Final = frozenset({"/health"})
+
+
+def _untraced(scope: MutableMapping[str, Any]) -> bool:
+    """Tell FastAPI's telemetry which requests to leave out."""
+    return scope.get("path") in _UNTRACED_PATHS
+
+
+class TraceCorrelationMiddleware:
+    """
+    Tie each response, and each crash, to the request's trace.
+
+    FastAPI's telemetry makes the request's span current around the whole
+    app, this middleware included. Two things it doesn't do happen here:
+
+    - The response carries a W3C `traceresponse` header, so a client's bug
+      report can quote the trace ID.
+    - An unhandled exception is logged here, inside the span, and answered
+      with a 500. Left to uvicorn, the traceback would be logged after the span
+      has ended - the one line worth finding would be the one without a
+      `trace_id`. A response already under way can't turn into a 500: that
+      exception goes on to uvicorn, and FastAPI marks the span failed.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap `app` - Starlette passes the rest of the stack."""
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def send_with_trace(message: Message) -> None:
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                context = trace.get_current_span().get_span_context()
+                if context.is_valid:
+                    value = (
+                        f"00-{trace.format_trace_id(context.trace_id)}"
+                        f"-{trace.format_span_id(context.span_id)}"
+                        f"-{context.trace_flags:02x}"
+                    )
+                    message = {
+                        **message,
+                        "headers": [
+                            *message.get("headers", []),
+                            (b"traceresponse", value.encode()),
+                        ],
+                    }
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_with_trace)
+        except Exception as exc:
+            if started:
+                raise
+            # %r: the decoded path may hold a newline that would forge a line
+            # of text-format log.
+            logger.exception("unhandled error in %s %r", scope["method"], scope["path"])
+            # The traceback on the span too, for the trace view. FastAPI marks
+            # the span failed from the 500.
+            trace.get_current_span().record_exception(exc)
+            await PlainTextResponse(
+                "Internal Server Error", status.HTTP_500_INTERNAL_SERVER_ERROR
+            )(scope, receive, send_with_trace)
+
+
 def create_app() -> FastAPI:
     """
     Build the application and route the process's logs through LOG_FORMAT.
@@ -104,16 +186,24 @@ def create_app() -> FastAPI:
     logging config but before it logs "Started server process": configuring
     logging here, rather than in a lifespan that runs later, puts every line
     the server writes in the same format. Importing the module configures
-    nothing.
+    nothing. Telemetry is set up here for the same reason: each uvicorn
+    worker builds its own app, and with it its own exporter. FastAPI traces
+    its own requests once a provider is installed - no instrumentation
+    package needed.
 
     Returns:
         FastAPI: The app, with every router included.
     """
-    configure_logging()
+    configure_logging(filters=[TraceContextFilter()])
     _route_uvicorn_logs_to_root()
+    configure_telemetry()
     app = FastAPI(
         title={{ project_name | python_string }},
         description={{ project_description | python_string }},
+        telemetry={"exclude": _untraced},
     )
     app.include_router(router)
+    # Keep this the last add_middleware call: each one wraps those before it,
+    # and this one must wrap them all.
+    app.add_middleware(TraceCorrelationMiddleware)
     return app

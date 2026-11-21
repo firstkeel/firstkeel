@@ -1,0 +1,386 @@
+"""Tests for {{ package_name }}.telemetry - and how the app wires it in."""
+
+import functools
+import json
+import logging
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any, ClassVar
+
+import pytest
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from fastapi.testclient import TestClient
+from opentelemetry import trace
+from opentelemetry.sdk.resources import SERVICE_NAME
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
+from opentelemetry.trace import SpanKind, StatusCode
+
+from {{ package_name }}.app import create_app
+from {{ package_name }}.environment import (
+    EnvironmentVariableError,
+)
+from {{ package_name }}.telemetry import (
+    DEFAULT_SERVICE_NAME,
+    TraceContextFilter,
+    configure_telemetry,
+    create_providers,
+    export_endpoints,
+    export_summary,
+)
+
+COLLECTOR = "http://collector:4318"
+
+
+@functools.cache
+def _attach_exporter() -> InMemorySpanExporter:
+    """Add one in-memory exporter to the process's provider, once."""
+    provider = trace.get_tracer_provider()
+    assert isinstance(provider, TracerProvider)
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return exporter
+
+
+@pytest.fixture
+def spans() -> InMemorySpanExporter:
+    """
+    Collect the spans this test ends.
+
+    Not session-scoped: configure_telemetry must run after conftest has
+    cleared the developer's OTEL_* variables.
+    """
+    configure_telemetry()
+    exporter = _attach_exporter()
+    exporter.clear()
+    return exporter
+
+
+def app_with_test_routes() -> FastAPI:
+    """
+    The app, with routes that log and fail.
+
+    Built in the test body by the tests that read its logs: the handler binds
+    the `sys.stderr` of the moment, and capsys swaps that in for the test's
+    call only.
+    """
+    app = create_app()
+
+    @app.get("/log")
+    def log_something() -> None:
+        logging.getLogger("tests.telemetry").info("inside")
+
+    @app.get("/boom")
+    def fail() -> None:
+        raise RuntimeError("boom")
+
+    @app.get("/late-boom")
+    def fail_mid_response() -> StreamingResponse:
+        def chunks() -> Iterator[bytes]:
+            yield b"partial"
+            raise RuntimeError("late boom")
+
+        return StreamingResponse(chunks())
+
+    return app
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(app_with_test_routes()) as client:
+        yield client
+
+
+def server_span(spans: InMemorySpanExporter) -> ReadableSpan:
+    """The one request span; FastAPI's operation spans are its children."""
+    (span,) = [s for s in spans.get_finished_spans() if s.kind is SpanKind.SERVER]
+    return span
+
+
+def ids(span: ReadableSpan) -> tuple[str, str]:
+    assert span.context is not None
+    return (
+        trace.format_trace_id(span.context.trace_id),
+        trace.format_span_id(span.context.span_id),
+    )
+
+
+def json_lines(stderr: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in stderr.splitlines()]
+
+
+def test_request_logs_carry_the_trace_id(
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    with TestClient(app_with_test_routes()) as client:
+        client.get("/log")
+
+    (record,) = [
+        r for r in json_lines(capsys.readouterr().err) if r["message"] == "inside"
+    ]
+    assert record["trace_id"] == ids(server_span(spans))[0]
+    # The endpoint's own span, one of FastAPI's operation spans.
+    assert record["span_id"] in {ids(span)[1] for span in spans.get_finished_spans()}
+
+
+def test_the_trace_id_is_handed_back_to_the_client(
+    spans: InMemorySpanExporter, client: TestClient
+) -> None:
+    response = client.get("/greetings/Ada")
+
+    span = server_span(spans)
+    trace_id, span_id = ids(span)
+    assert span.context is not None
+    flags = f"{span.context.trace_flags:02x}"
+    assert response.headers["traceresponse"] == f"00-{trace_id}-{span_id}-{flags}"
+
+
+def test_health_probes_are_not_traced(
+    spans: InMemorySpanExporter, client: TestClient
+) -> None:
+    response = client.get("/health")
+    assert spans.get_finished_spans() == ()
+    assert "traceresponse" not in response.headers
+
+    client.get("/greetings/health")
+    assert server_span(spans).name == "GET /greetings/{name}"
+
+
+def test_an_unhandled_error_is_logged_once_inside_its_span(
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    with TestClient(app_with_test_routes()) as client:
+        response = client.get("/boom")
+
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    (record,) = [
+        r for r in json_lines(capsys.readouterr().err) if r["level"] == "ERROR"
+    ]
+    assert record["message"] == "unhandled error in GET '/boom'"
+    assert "RuntimeError: boom" in record["exception"]
+    span = server_span(spans)
+    assert (record["trace_id"], record["span_id"]) == ids(span)
+    assert span.status.status_code is StatusCode.ERROR
+    assert [event.name for event in span.events] == ["exception"]
+
+
+def test_an_error_after_the_response_started_reaches_the_server(
+    spans: InMemorySpanExporter, client: TestClient
+) -> None:
+    with pytest.raises(RuntimeError, match="late boom"):
+        client.get("/late-boom")
+
+    assert server_span(spans).status.status_code is StatusCode.ERROR
+
+
+def test_the_filter_stamps_the_current_span(spans: InMemorySpanExporter) -> None:
+    record = logging.makeLogRecord({})
+
+    with trace.get_tracer(__name__).start_as_current_span("work"):
+        TraceContextFilter().filter(record)
+
+    assert (record.__dict__["trace_id"], record.__dict__["span_id"]) == ids(
+        spans.get_finished_spans()[0]
+    )
+
+
+def test_the_filter_adds_nothing_outside_a_span() -> None:
+    record = logging.makeLogRecord({})
+
+    assert TraceContextFilter().filter(record)
+    assert "trace_id" not in record.__dict__
+    assert "span_id" not in record.__dict__
+
+
+def test_nothing_is_exported_without_an_endpoint() -> None:
+    assert export_endpoints() == {}
+
+
+def test_one_endpoint_exports_both_signals(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", COLLECTOR)
+
+    assert export_endpoints() == {"traces": COLLECTOR, "metrics": COLLECTOR}
+
+
+def test_a_signal_can_have_its_own_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", f"{COLLECTOR}/v1/traces")
+
+    assert export_endpoints() == {"traces": f"{COLLECTOR}/v1/traces"}
+
+
+@pytest.mark.parametrize("value", ["otlp", " OTLP ", "otlp,otlp"])
+def test_otlp_exporter_spellings_export(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", COLLECTOR)
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", value)
+
+    assert "traces" in export_endpoints()
+
+
+def test_an_exporter_of_none_stops_its_signal(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", COLLECTOR)
+    monkeypatch.setenv("OTEL_METRICS_EXPORTER", "none")
+
+    assert export_endpoints() == {"traces": COLLECTOR}
+
+
+def test_an_exporter_that_is_not_installed_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # No endpoint: the typo fails before anything would have been exported.
+    monkeypatch.setenv("OTEL_TRACES_EXPORTER", "zipkin")
+
+    with pytest.raises(EnvironmentVariableError, match="'otlp', or 'none'"):
+        export_endpoints()
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "OTEL_EXPORTER_OTLP_PROTOCOL",
+        "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL",
+        "OTEL_EXPORTER_OTLP_METRICS_PROTOCOL",
+    ],
+)
+def test_the_grpc_protocol_fails_with_the_fix(
+    monkeypatch: pytest.MonkeyPatch, variable: str
+) -> None:
+    monkeypatch.setenv(variable, "grpc")
+
+    with pytest.raises(EnvironmentVariableError, match=f"{variable}='grpc'.*4318"):
+        export_endpoints()
+
+
+def test_the_supported_protocol_may_be_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+
+    assert export_endpoints() == {}
+
+
+def test_the_summary_names_the_fix_when_nothing_is_exported() -> None:
+    assert "set OTEL_EXPORTER_OTLP_ENDPOINT" in export_summary({})
+
+
+def test_the_summary_hides_credentials() -> None:
+    summary = export_summary({"traces": "https://user:p@ss@collector:4318/v1/traces"})
+
+    assert summary == "telemetry: exporting traces to https://collector:4318/v1/traces"
+
+
+@pytest.mark.parametrize(
+    "endpoint", ["collector:4318", "grpc://collector:4317", "http://"]
+)
+def test_an_endpoint_that_is_no_http_url_fails(
+    monkeypatch: pytest.MonkeyPatch, endpoint: str
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", endpoint)
+
+    with pytest.raises(EnvironmentVariableError, match="http://otel-collector:4318"):
+        export_endpoints()
+
+
+def test_the_service_name_defaults_to_the_project() -> None:
+    tracer_provider, _ = create_providers({})
+
+    assert tracer_provider.resource.attributes[SERVICE_NAME] == DEFAULT_SERVICE_NAME
+
+
+@pytest.mark.parametrize(
+    ("variable", "value"),
+    [
+        ("OTEL_SERVICE_NAME", "checkout"),
+        ("OTEL_RESOURCE_ATTRIBUTES", "service.name=checkout"),
+    ],
+)
+def test_the_deployment_can_name_the_service(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    monkeypatch.setenv(variable, value)
+
+    tracer_provider, _ = create_providers({})
+
+    assert tracer_provider.resource.attributes[SERVICE_NAME] == "checkout"
+
+
+class _Collector(BaseHTTPRequestHandler):
+    """Accept OTLP/HTTP posts and remember their paths."""
+
+    paths: ClassVar[list[str]] = []
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.paths.append(self.path)
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        """Keep the request lines out of the test output."""
+
+
+@pytest.fixture
+def collector() -> Iterator[str]:
+    """A local OTLP/HTTP endpoint, on a free port."""
+    _Collector.paths = []
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Collector)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    yield f"http://127.0.0.1:{server.server_address[1]}"
+    server.shutdown()
+    server.server_close()
+    thread.join()
+
+
+def test_both_signals_reach_the_collector(
+    monkeypatch: pytest.MonkeyPatch, collector: str
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", collector)
+    tracer_provider, meter_provider = create_providers(export_endpoints())
+    try:
+        with tracer_provider.get_tracer(__name__).start_as_current_span("work"):
+            pass
+        meter_provider.get_meter(__name__).create_counter("work").add(1)
+        assert tracer_provider.force_flush()
+        assert meter_provider.force_flush()
+    finally:
+        tracer_provider.shutdown()
+        meter_provider.shutdown()
+
+    # As a set: shutdown() exports the metrics once more.
+    assert set(_Collector.paths) == {"/v1/metrics", "/v1/traces"}
+
+
+def test_disabling_the_sdk_says_so(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+
+    with caplog.at_level(logging.INFO):
+        configure_telemetry()
+
+    assert caplog.messages == ["telemetry: off - OTEL_SDK_DISABLED is true"]
+
+
+def test_a_logs_exporter_is_reported_as_ignored(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("OTEL_LOGS_EXPORTER", "otlp")
+
+    configure_telemetry()
+
+    assert "OTEL_LOGS_EXPORTER='otlp' is ignored" in caplog.text

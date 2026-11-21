@@ -19,6 +19,7 @@ from blueprint_kit.components.catalog import (
     component,
     component_choices,
     component_stack,
+    is_asked,
     resolve_components,
 )
 from blueprint_kit.components.model import DEV_USER
@@ -106,6 +107,7 @@ class CopierExtension(Extension):
         environment.globals["python_package_version"] = python_package_version
         environment.globals["dependencies"] = project_dependencies
         environment.globals["component_choices"] = component_choices
+        environment.globals["is_asked"] = is_asked
         environment.globals["resolve_components"] = resolve_components
         environment.globals["component_stack"] = component_stack
         environment.globals["component"] = component

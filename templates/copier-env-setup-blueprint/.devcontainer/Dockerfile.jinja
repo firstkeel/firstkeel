@@ -86,9 +86,13 @@ COPY src/ src/
 # No build system: imported from src/. Compiled here because the app user
 # can't write bytecode at runtime.
 RUN python -m compileall -q src/
+# LOG_FORMAT=json: whatever collects a container's stderr - Kubernetes, Azure,
+# a compose log driver - gets one parseable record per line. `docker run -e
+# LOG_FORMAT=text` to read it by hand.
 ENV PYTHONPATH=/app/src \
     PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    LOG_FORMAT=json
 {%- for steps in contributions("service_steps") %}
 {{ steps }}
 {%- endfor %}

@@ -144,6 +144,13 @@ floating = "{major}-trixie"
 version = "8.10.3-trixie"
 digest = "sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53"
 
+[docker.otel-lgtm]
+package = "grafana/otel-lgtm"
+track = '\d+\.\d+\.\d+'
+floating = "latest"
+version = "0.41.1"
+digest = "sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5"
+
 # An action in a subdirectory (`github/codeql-action/init`) pins its repository.
 
 [github-tags.checkout]
@@ -211,6 +218,9 @@ hypothesis = { version = "6.170.17" }
 marimo = { version = "0.25.2" }
 mypy = { version = "2.4.1" }
 neo4j = { version = "6.4.1" }
+opentelemetry-api = { version = "1.45.2" }
+opentelemetry-exporter-otlp-proto-http = { version = "1.45.2" }
+opentelemetry-sdk = { version = "1.45.2" }
 pandas = { version = "3.1.1" }
 pandas-stubs = { version = "3.1.0.261029" }
 pip-audit = { version = "2.10.1" }

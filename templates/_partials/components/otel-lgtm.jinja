@@ -1,0 +1,70 @@
+{%- set server = component("otel-lgtm").service %}
+
+{%- macro workspace_env(host, credential) -%}
+{% filter reflow_text(width=82, prefix="# ") %}
+{#- docker-compose.yml indents this by 6; CI never gets it, a dev-only service. #}
+The dev server exports its traces and metrics to the otel-lgtm service. The tests
+export nothing: tests/conftest.py clears every OTEL_* variable.
+{% endfilter %}
+OTEL_EXPORTER_OTLP_ENDPOINT: http://{{ host }}:{{ server.port }}
+{%- endmacro %}
+
+{%- macro service_env(credential) -%}
+# Nothing leaves the machine: Grafana's usage reports, update checks, news
+# feed, Gravatar avatars, external snapshots and plugin downloads are off, as
+# are Tempo's, Loki's and Pyroscope's usage reports. Without the downloads,
+# only what the pinned image contains runs - Explore, not the Drilldown apps.
+GF_ANALYTICS_REPORTING_ENABLED: "false"
+GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+GF_NEWS_NEWS_FEED_ENABLED: "false"
+GF_SECURITY_DISABLE_GRAVATAR: "true"
+GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
+GF_PLUGINS_PREINSTALL_DISABLED: "true"
+GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED: "true"
+TEMPO_EXTRA_ARGS: "-reporting.enabled=false"
+LOKI_EXTRA_ARGS: "-reporting.enabled=false"
+PYROSCOPE_EXTRA_ARGS: "-usage-stats.enabled=false"
+{%- endmacro %}
+
+{%- macro service_keys() -%}
+# Development only: CI doesn't start it, the workspace doesn't wait for it,
+# and its telemetry goes when compose recreates the container. Never set
+# OTEL_EXPORTER_OTLP_ENDPOINT here - its collector would forward everything
+# there.
+{%- endmacro %}
+
+{%- macro development_security_note() -%}
+The `otel-lgtm` service runs as root in a container of its own, and its Grafana
+lets whoever reaches it in as admin: only the project network and VS Code's
+forwarded port on localhost do.
+{%- endmacro %}
+
+{%- macro readme_section() -%}
+## Local telemetry
+
+{% filter reflow_text %}
+The `otel-lgtm` service runs Grafana's
+[otel-lgtm](https://github.com/grafana/docker-otel-lgtm) image: an OpenTelemetry
+collector, Tempo for traces, Prometheus for metrics and Grafana to look at them. The
+workspace's `OTEL_EXPORTER_OTLP_ENDPOINT` points at it, so the dev server exports its
+traces and metrics there. The tests export nothing.
+{% endfilter %}
+
+{% filter reflow_text %}
+Open Grafana on the port VS Code forwards as "Grafana" (usually
+<http://localhost:3000>); it lets you in as admin without a password. In Explore,
+Tempo finds each request's trace, with an unhandled exception's stack trace on its
+span, and Prometheus has `http_server_request_duration_seconds`. Metrics arrive once a
+minute, the SDK's default export interval.
+{% endfilter %}
+
+{% filter reflow_text %}
+Logs are not sent there: they stay in the dev server's terminal, so Grafana's "Logs
+for this span" stays empty. Search the terminal for a trace's ID instead. Nothing
+leaves the machine: the service turns off the image's usage reports, update checks and
+plugin downloads. The telemetry lasts until the container is rebuilt. The service
+takes about a gigabyte of RAM; to drop it, answer `observability` with nothing on
+`copier update`.
+{% endfilter %}
+{%- endmacro %}

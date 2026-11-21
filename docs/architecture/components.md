@@ -39,7 +39,8 @@ project's obvious purpose.
 ## Ports are forwarded, never published
 
 **Decision:** Ports go in `devcontainer.json`'s `forwardPorts`, never in compose
-`ports:`.
+`ports:`. A port on a component's own service, like Grafana's on `otel-lgtm`, is
+forwarded as `service:port` (`Port.service`).
 
 **Why:** VS Code forwards to the host's localhost. Compose would publish the port on the
 host's network interfaces by default.
@@ -48,17 +49,22 @@ host's network interfaces by default.
 
 ## A skipped question can still receive an answer
 
-**Decision:** `dataframes` is asked only with a notebook or a database, and that rule is
-stated twice: the question's `when:` in `copier.yml` and `model.ASKED_WITH`. Change both
-together. `check_selection()` makes the render fail if the rule is broken.
+**Decision:** `dataframes` is asked only with a notebook or a database, and
+`observability` only with the `opentelemetry` component. `model.ASKED_WITH` states each
+rule once, as category or component names, like `selected_with`. The question's `when:`
+in `copier.yml` calls `is_asked()`, passing the answers the rule reads, and
+`check_selection()` makes the render fail if the rule is broken.
 
 **Why:** `when:` only stops Copier asking. A value passed with `--data` still reaches
 `resolve_components()`, so without the check the packages would install with nothing to
-use them on. On `copier update`, Copier does drop the stale answer of a skipped
-question, so removing the last notebook removes the libraries cleanly.
+use them on. A component name is needed when an app component is the trigger: `cli` and
+`web-api` share the `app` category. `is_asked()` resolves `requires` first, so the
+project type's `web-api` counts as `opentelemetry`. On `copier update`, Copier does drop
+the stale answer of a skipped question, so removing the last notebook removes the
+libraries cleanly.
 
 **Revisit when:** Copier applies `when:` to `--data` answers itself. Until then, any new
-conditional category needs its own `ASKED_WITH` entry.
+conditional category needs its own `ASKED_WITH` entry and an `is_asked()` `when:`.
 
 ## A component's own questions are declared on its spec
 

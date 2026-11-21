@@ -10,7 +10,8 @@
 #
 # Adding a category: a member of Category and ASKED (model.py), a module with
 # its COMPONENTS, and a copier.yml question of the same name passed to
-# resolve_components(). A conditional one also goes in ASKED_WITH.
+# resolve_components(). A conditional one also goes in ASKED_WITH, and its
+# question's `when:` calls is_asked().
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -23,6 +24,7 @@ from blueprint_kit.components import (
     dataframes,
     harnesses,
     notebooks,
+    observability,
     web_automation,
 )
 from blueprint_kit.components.model import (
@@ -45,6 +47,7 @@ CATALOG: tuple[Component, ...] = (
     *web_automation.COMPONENTS,
     *notebooks.COMPONENTS,
     *dataframes.COMPONENTS,
+    *observability.COMPONENTS,
 )
 
 
@@ -97,6 +100,18 @@ def _check_named_volumes(component: Component) -> None:
             )
 
 
+def _check_ports(component: Component) -> None:
+    for port in component.ports:
+        if port.service is not None and (
+            port.service != component.name or component.service is None
+        ):
+            raise ComponentError(
+                f"component {component.name!r}: port {port.number} is on service "
+                f"{port.service!r} - a port is on the workspace or on the "
+                "component's own service"
+            )
+
+
 def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
     """
     Validate a catalog - the rules that hold whatever is chosen.
@@ -121,6 +136,7 @@ def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
         where = f"component {component.name!r}"
         _check_references(component, known)
         _check_named_volumes(component)
+        _check_ports(component)
         if component.category is not Category.APP:
             if component.service_image is not None:
                 raise ComponentError(
@@ -230,13 +246,13 @@ def check_selection(selected: list[Component]) -> None:
             and the fix.
     """
     names = {spec.name for spec in selected}
-    categories = {spec.category for spec in selected}
+    present = names | {str(spec.category) for spec in selected}
     for spec in selected:
         needed = ASKED_WITH.get(spec.category, frozenset())
-        if needed and not needed & categories:
+        if needed and not needed & present:
             raise ComponentError(
-                f"{spec.name} needs one of {' or '.join(sorted(needed))} to be "
-                f"used with - choose one, or leave {spec.category} empty"
+                f"{spec.name} is only used with {' or '.join(sorted(needed))}, "
+                f"which this project lacks - add one, or leave {spec.category} empty"
             )
         for other in spec.conflicts:
             if other in names:
@@ -252,10 +268,23 @@ def check_selection(selected: list[Component]) -> None:
             ports.setdefault(str(port.number), []).append(spec.name)
         for volume in spec.named_volumes:
             volumes.setdefault(volume, []).append(spec.name)
-        if spec.service is not None:
+        if spec.service is not None and spec.service.data_path is not None:
             volumes.setdefault(f"{spec.name}-data", []).append(spec.name)
     _unique("port", ports)
     _unique("volume", volumes)
+
+
+def _chosen(answers: Mapping[str, Iterable[str]]) -> set[str]:
+    chosen: set[str] = set()
+    for category, names in answers.items():
+        if category not in {str(c) for c in Category}:
+            raise ComponentError(f"unknown category {category!r}")
+        for name in names:
+            spec = components().get(name)
+            if spec is None or spec.category != category or spec.selected_with:
+                raise ComponentError(f"unknown {category} answer {name!r}")
+            chosen.add(name)
+    return chosen
 
 
 def resolve_components(**answers: Iterable[str]) -> tuple[str, ...]:
@@ -273,19 +302,33 @@ def resolve_components(**answers: Iterable[str]) -> tuple[str, ...]:
         ComponentError: If an answer names no component of its category, or
             the components break a rule together.
     """
-    chosen: set[str] = set()
-    for category, names in answers.items():
-        if category not in {str(c) for c in Category}:
-            raise ComponentError(f"unknown category {category!r}")
-        for name in names:
-            spec = components().get(name)
-            if spec is None or spec.category != category or spec.selected_with:
-                raise ComponentError(f"unknown {category} answer {name!r}")
-            chosen.add(name)
-    selected = _close(chosen)
+    selected = _close(_chosen(answers))
     ordered = [spec for spec in components().values() if spec.name in selected]
     check_selection(ordered)
     return tuple(spec.name for spec in ordered)
+
+
+def is_asked(category: str, **answers: Iterable[str]) -> bool:
+    """
+    Tell whether copier.yml asks a category's question, for its `when:`.
+
+    The keywords are the answers so far, as resolve_components() takes them.
+
+    Returns:
+        bool: True unless ASKED_WITH names what it needs and those answers,
+            with what they require and select, bring none of it.
+
+    Raises:
+        ComponentError: If the category isn't one copier.yml asks about, or an
+            answer names no component of its category.
+    """
+    if category not in ASKED:
+        raise ComponentError(f"{category!r} is no question - expected one of {ASKED}")
+    needed = ASKED_WITH.get(Category(category))
+    if needed is None:
+        return True
+    selected = _close(_chosen(answers))
+    return any(_holds(trigger, selected) for trigger in needed)
 
 
 def _first_seen[T](values: Iterable[T]) -> tuple[T, ...]:
@@ -313,8 +356,26 @@ class Stack:
 
     @cached_property
     def services(self) -> tuple[Component, ...]:
-        """The components that run a service of their own."""
+        """The components that run a service of their own, in compose."""
         return tuple(spec for spec in self.components if spec.service is not None)
+
+    @cached_property
+    def test_services(self) -> tuple[Component, ...]:
+        """The services the tests need - CI's, and those the workspace waits for."""
+        return tuple(
+            spec
+            for spec in self.components
+            if spec.service is not None and not spec.service.dev_only
+        )
+
+    @cached_property
+    def stateful_services(self) -> tuple[Component, ...]:
+        """The services with a data volume - a new major may have to upgrade it."""
+        return tuple(
+            spec
+            for spec in self.components
+            if spec.service is not None and spec.service.data_path is not None
+        )
 
     @cached_property
     def service_image(self) -> ServiceImage | None:
@@ -375,7 +436,7 @@ class Stack:
         """Every named volume compose declares - the services' data volumes too."""
         return (
             *self.named_volumes,
-            *(f"{spec.name}-data" for spec in self.services),
+            *(f"{spec.name}-data" for spec in self.stateful_services),
         )
 
     @cached_property

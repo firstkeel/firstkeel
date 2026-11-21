@@ -22,10 +22,12 @@ from blueprint_kit.components.catalog import (
     component_choices,
     component_stack,
     components,
+    is_asked,
     resolve_components,
 )
 from blueprint_kit.components.model import (
     ASKED,
+    ASKED_WITH,
     DEV_USER,
     MACROS,
     REQUIRED_MACROS,
@@ -160,7 +162,7 @@ def test_services_keep_to_their_own_port_and_volume() -> None:
     ports = [service.port for service in services]
     assert len(set(ports)) == len(ports)
     for service in services:
-        assert service.data_path.startswith("/")
+        assert service.data_path is None or service.data_path.startswith("/")
         # Both docker-compose.yml and ci.yml put it in double quotes.
         assert '"' not in service.healthcheck
         assert "\\" not in service.healthcheck
@@ -189,7 +191,8 @@ def test_the_dev_user_is_never_root() -> None:
 
 
 def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
-    # Everything at once: no two components claim the same port or volume.
+    # Everything at once: no two components claim the same port or volume. The
+    # web API brings OpenTelemetry, which a telemetry viewer needs.
     answers = {
         category: [
             item.name
@@ -198,9 +201,11 @@ def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
         ]
         for category in ASKED
     }
-    chosen = resolve_components(**answers)
+    chosen = resolve_components(app=["web-api"], **answers)
     assert set(chosen) == {
-        item.name for item in CATALOG if item.category is not Category.APP
+        "web-api",
+        "opentelemetry",
+        *(item.name for item in CATALOG if item.category is not Category.APP),
     }
 
 
@@ -240,6 +245,14 @@ def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
             "named volume 'home' mounts at",
         ),
         ((spec("a", named_volumes={"home": ""}),), "named volume 'home' mounts at"),
+        (
+            (spec("a", ports=(Port(80, "A", service="a"),)),),
+            "port 80 is on service 'a' - a port is on the workspace or",
+        ),
+        (
+            (spec("a", service=SERVICE, ports=(Port(80, "A", service="b"),)),),
+            "port 80 is on service 'b'",
+        ),
     ],
 )
 def test_a_broken_catalog_is_refused(specs: tuple[Component, ...], error: str) -> None:
@@ -249,6 +262,13 @@ def test_a_broken_catalog_is_refused(specs: tuple[Component, ...], error: str) -
 
 def test_selected_with_may_name_a_category() -> None:
     assert list(check_catalog([spec("a", selected_with=("harnesses",))])) == ["a"]
+
+
+def test_a_port_may_be_on_the_components_own_service() -> None:
+    port = Port(80, "A", service="a")
+    assert list(check_catalog([spec("a", service=SERVICE, ports=(port,))])) == ["a"]
+    assert port.forward == "a:80"
+    assert Port(80, "A").forward == 80
 
 
 # --- resolving the answers --------------------------------------------------------
@@ -395,11 +415,23 @@ def test_the_stack_adds_up_the_facts() -> None:
                 anonymous_volumes=("/workspace/db", "/workspace/cache"),
                 gitignore=(Ignore("db/", "Its files"),),
             ),
+            spec(
+                "viewer",
+                Category.OBSERVABILITY,
+                service=Service(
+                    port=2, data_path=None, healthcheck="true", dev_only=True
+                ),
+                ports=(Port(3, "Viewer", service="viewer"),),
+            ),
         )
     )
-    assert stack.names == ("app", "db", "cache")
+    assert stack.names == ("app", "db", "cache", "viewer")
     assert stack.in_category("databases") == ("db",)
-    assert [item.name for item in stack.services] == ["db"]
+    assert [item.name for item in stack.services] == ["db", "viewer"]
+    # CI and the workspace's depends_on only see what the tests need.
+    assert [item.name for item in stack.test_services] == ["db"]
+    # Only a service with a data volume gets one, and a major held back.
+    assert [item.name for item in stack.stateful_services] == ["db"]
     assert stack.service_image is image
     assert image.argv("pkg") == ["python", "-m", "pkg.main"]
     assert stack.console_script == "{package}.cli:main"
@@ -420,7 +452,7 @@ def test_the_stack_adds_up_the_facts() -> None:
     )
     assert stack.volumes == ("db-home", "db-data")
     assert stack.vscode_extensions == ("vendor.cache",)
-    assert stack.ports == (Port(80, "App"),)
+    assert stack.ports == (Port(80, "App"), Port(3, "Viewer", service="viewer"))
     assert stack.gitignore == (Ignore("db/", "Its files"),)
     assert stack.examples == ("db",)
     assert stack.package_sets == ("db",)
@@ -695,5 +727,62 @@ def test_a_dataframe_library_is_at_runtime_only_with_a_database(
 def test_dataframes_need_a_notebook_or_a_database() -> None:
     # `--data` reaches past the question's `when:`: it fails, naming the fix,
     # rather than installing what nothing asked for.
-    with pytest.raises(ComponentError, match="pandas needs one of databases or"):
+    with pytest.raises(
+        ComponentError, match="pandas is only used with databases or notebooks"
+    ):
         resolve_components(dataframes=["pandas"])
+
+
+def test_a_telemetry_viewer_needs_opentelemetry() -> None:
+    # Named by component, not category: the CLI is an app component too.
+    with pytest.raises(
+        ComponentError,
+        match="otel-lgtm is only used with opentelemetry, which this project lacks",
+    ):
+        resolve_components(app=["cli"], observability=["otel-lgtm"])
+    # The web API requires it, so the viewer has something to show.
+    assert resolve_components(app=["web-api"], observability=["otel-lgtm"]) == (
+        "web-api",
+        "opentelemetry",
+        "otel-lgtm",
+    )
+
+
+@pytest.mark.parametrize(
+    ("category", "answers", "asked"),
+    [
+        ("harnesses", {}, True),
+        ("dataframes", {}, False),
+        ("dataframes", {"databases": [], "notebooks": []}, False),
+        ("dataframes", {"databases": ["sqlite"], "notebooks": []}, True),
+        ("dataframes", {"databases": [], "notebooks": ["marimo"]}, True),
+        ("observability", {"app": []}, False),
+        ("observability", {"app": ["cli"]}, False),
+        # It owns an image, but has no telemetry yet - nothing to show.
+        ("observability", {"app": ["crawler-service"]}, False),
+        # What the project type's components require counts.
+        ("observability", {"app": ["web-api"]}, True),
+    ],
+)
+def test_a_question_is_asked_with_what_it_needs(
+    category: str, answers: dict[str, list[str]], asked: bool
+) -> None:
+    assert is_asked(category, **answers) is asked
+
+
+def test_is_asked_refuses_what_is_no_question() -> None:
+    with pytest.raises(ComponentError, match="'app' is no question"):
+        is_asked("app")
+    with pytest.raises(ComponentError, match="unknown app answer 'nope'"):
+        is_asked("observability", app=["nope"])
+
+
+def test_every_conditional_question_asks_is_asked() -> None:
+    # ASKED_WITH is the rule's one statement: copier.yml's `when:` defers to it.
+    questions = yaml.safe_load(COPIER_YML.read_text())
+    for category in ASKED:
+        when = questions[category].get("when")
+        if category in ASKED_WITH:
+            assert when.startswith(f"{{{{ is_asked('{category}', "), category
+        else:
+            assert when is None, category

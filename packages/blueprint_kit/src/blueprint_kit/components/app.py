@@ -11,6 +11,7 @@ COMPONENTS: tuple[Component, ...] = (
         name="web-api",
         category=Category.APP,
         label="Web API - FastAPI, served by uvicorn",
+        requires=("opentelemetry",),
         package_sets=("fastapi",),
         ports=(Port(8000, "API"),),
         service_image=ServiceImage(
@@ -38,5 +39,13 @@ COMPONENTS: tuple[Component, ...] = (
             takes_arguments=True,
             example_arguments=("https://example.com",),
         ),
+    ),
+    # Never offered: what owns a production image requires it - see
+    # docs/architecture/observability.md.
+    Component(
+        name="opentelemetry",
+        category=Category.APP,
+        label="OpenTelemetry - trace IDs in the logs, OTLP export on demand",
+        package_sets=("opentelemetry",),
     ),
 )

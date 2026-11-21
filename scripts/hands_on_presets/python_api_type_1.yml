@@ -11,6 +11,8 @@ include_examples: true
 license_type: apache_2_0
 notebooks:
   - marimo
+observability:
+  - otel-lgtm
 package_name: test_python_api
 project_description: A FastAPI web service.
 project_name: Test Python API

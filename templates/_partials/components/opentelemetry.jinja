@@ -1,0 +1,32 @@
+{%- macro readme_section() -%}
+## Telemetry
+
+{% filter reflow_text %}
+`src/{{ package_name }}/telemetry.py` sets up [OpenTelemetry](https://opentelemetry.io).
+Every log line written while a request is handled carries its `trace_id` and `span_id`
+(top-level fields with `LOG_FORMAT=json`, which the production image sets), and the
+response hands the trace ID back in a `traceresponse` header. That works with no backend
+at all: filter the logs on one `trace_id` to see everything a request did.
+{% endfilter %}
+
+{% filter reflow_text %}
+Nothing leaves the process until a deployment names an OTLP collector. Everything is
+configured through OpenTelemetry's own variables, so the image needs no rebuild:
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Variable | Effect |
+| --- | --- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Export traces and metrics over OTLP/HTTP, e.g. `http://otel-collector:4318`. Unset: nothing is exported |
+| `OTEL_SERVICE_NAME` | The service's name in the backend. Default: `{{ repo_name }}` |
+| `OTEL_RESOURCE_ATTRIBUTES` | Extra labels, e.g. `deployment.environment.name=staging` |
+| `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` | `none` stops one signal |
+| `OTEL_SDK_DISABLED` | `true` turns OpenTelemetry off, trace IDs included |
+
+{% filter reflow_text %}
+Only the HTTP exporter is installed: `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, or an exporter
+other than `otlp` or `none`, stops the service at startup with the fix. Logs are not
+exported over OTLP: they go to stderr, where Kubernetes, Azure Container Apps or a
+compose log driver collects them. `/health` is never traced.
+{% endfilter %}
+{%- endmacro %}

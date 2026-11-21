@@ -13,6 +13,8 @@ Read the page for the area you are about to change:
 - [Devcontainer](devcontainer.md) - the non-root `dev` user, its volumes and installs,
   and the missing-commands log.
 - [Layout](layout.md) - the template, the package behind it, and which logic goes where.
+- [Observability](observability.md) - logs, trace IDs and OpenTelemetry in generated
+  services, and why the template picks no backend.
 - [Testing](testing.md) - what the gates catch, and what a passing run does not prove.
 
 ## Principles

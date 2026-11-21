@@ -50,6 +50,17 @@ python.build = ["hatch-vcs", "hatchling"]
 python.runtime = ["fastapi", "uvicorn[standard]"]
 python.dev = ["httpx2"]
 
+# Each package telemetry.py imports, named rather than left transitive. The
+# HTTP/protobuf exporter only: the gRPC one pulls grpcio into every image. Not
+# opentelemetry-instrumentation-fastapi: FastAPI traces itself - see
+# docs/architecture/observability.md.
+[sets.opentelemetry]
+python.runtime = [
+  "opentelemetry-api",
+  "opentelemetry-exporter-otlp-proto-http",
+  "opentelemetry-sdk",
+]
+
 [sets.duckdb]
 python.runtime = ["duckdb"]
 

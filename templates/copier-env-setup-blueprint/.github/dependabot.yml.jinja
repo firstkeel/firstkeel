@@ -66,7 +66,9 @@ updates:
       - dependency-name: {{ docker_image_name("node") }}
         update-types: [version-update:semver-major]
 {%- if stack.services %}
+{%- if stack.test_services %}
   # CI's service containers read their images from compose, so these reach CI too.
+{%- endif %}
   - package-ecosystem: docker-compose
     directory: /.devcontainer
     schedule:
@@ -76,9 +78,11 @@ updates:
     groups:
       docker-compose-minor-and-patch:
         update-types: [minor, patch]
+{%- if stack.stateful_services %}
     ignore:
       # A new major may have to upgrade the data volume first.
-{%- for component in stack.services %}
+{%- endif %}
+{%- for component in stack.stateful_services %}
 {%- for note in contributions("upgrade_note", only=[component.name]) %}
       {{ note | indent(6) }}
 {%- endfor %}

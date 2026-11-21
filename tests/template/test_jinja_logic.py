@@ -137,10 +137,6 @@ BASELINE: Final[dict[tuple[str, str, str], tuple[int, str]]] = {
         4,
         "the loop filter that decides which groups get a table",
     ),
-    ("copier.yml", "dataframes.when", "arithmetic"): (
-        1,
-        "adds two answer lists to ask whether either holds anything",
-    ),
 }
 
 SHAPING_FILTERS: Final = frozenset(

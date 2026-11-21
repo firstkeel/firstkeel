@@ -10,10 +10,10 @@
   {%- if stack.ports %}
   // Forwarded to localhost, never published in compose, which would open them
   // to every network the host is on.
-  "forwardPorts": {{ stack.ports | map(attribute="number") | list | tojson }},
+  "forwardPorts": {{ stack.ports | map(attribute="forward") | list | tojson }},
   "portsAttributes": {
     {%- for port in stack.ports %}
-    "{{ port.number }}": { "label": {{ port.label | tojson }} }{{ "," if not loop.last }}
+    "{{ port.forward }}": { "label": {{ port.label | tojson }} }{{ "," if not loop.last }}
     {%- endfor %}
   },
   {%- endif %}

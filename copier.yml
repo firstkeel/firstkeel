@@ -206,7 +206,17 @@ dataframes:
   choices: "{{ component_choices('dataframes') | items | list | tojson }}"
   multiselect: true
   default: "[]"
-  when: "{{ (databases + notebooks) | length > 0 }}"
+  when: "{{ is_asked('dataframes', databases=databases, notebooks=notebooks) }}"
+
+# Only asked with something to show - model.ASKED_WITH.
+observability:
+  type: str
+  help: >-
+    Which local telemetry viewers should run in the devcontainer?
+  choices: "{{ component_choices('observability') | items | list | tojson }}"
+  multiselect: true
+  default: "[]"
+  when: "{{ is_asked('observability', app=project_type_spec(project_type).components) }}"
 
 # Computed: every component, requirements included, in catalog order.
 components:
@@ -214,7 +224,7 @@ components:
   default: >-
     {{ resolve_components(app=project_type_spec(project_type).components,
     harnesses=harnesses, databases=databases, web_automation=web_automation,
-    notebooks=notebooks, dataframes=dataframes)
+    notebooks=notebooks, dataframes=dataframes, observability=observability)
     | list | tojson }}
   when: false
 
