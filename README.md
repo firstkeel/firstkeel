@@ -42,10 +42,11 @@ docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" \
 Publish a GitHub Release whose tag (`v1.2.3`) is a commit on `main` with CI green.
 `.github/workflows/publish-image.yml` checks both, builds the `cli` stage of
 `.devcontainer/Dockerfile`, scans it with Grype and pushes
-`ghcr.io/ka-rb0/copier-env-setup-blueprint:1.2.3`. The weekly audit scans the latest
-release's image again. Restrict the `production` environment under Settings ->
-Environments -> Deployment branches and tags to `v*`. To build it locally, from the
-host:
+`ghcr.io/ka-rb0/copier-env-setup-blueprint:1.2.3`. The release then gets the image's
+SBOM, written by Syft, as `copier-env-setup-blueprint-1.2.3.spdx.json`. The weekly audit
+scans the latest release's image again. Restrict the `production` environment under
+Settings -> Environments -> Deployment branches and tags to `v*`. To build it locally,
+from the host:
 
 ```sh
 docker build --file .devcontainer/Dockerfile --target cli --tag copier-env-setup-blueprint .

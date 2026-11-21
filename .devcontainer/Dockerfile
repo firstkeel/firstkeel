@@ -15,6 +15,10 @@ FROM koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571
 # names - see .github/actions/scan-image. No stage builds from it.
 FROM anchore/grype:v0.121.3@sha256:13113eeceab017260370cf540e1d25442c59665fd07d1b09b66d63bb0c282887 AS grype
 
+# The release writes the CLI image's SBOM with the Syft this line names - see
+# .github/actions/sbom-image. No stage builds from it.
+FROM anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a AS syft
+
 # Must match requires-python in pyproject.toml. Moves by hand: Dependabot only
 # bumps the digest.
 FROM python:3.14-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d AS base

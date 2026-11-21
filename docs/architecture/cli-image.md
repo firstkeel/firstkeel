@@ -77,18 +77,19 @@ copied into it.
 ## A release publishes the image the way a generated project publishes its own
 
 **Decision:** `publish-image.yml` checks that the release's tag is a commit on `main`
-with `ci-success` green. It then builds the `cli` stage, scans it with Grype and pushes
-`ghcr.io/ka-rb0/copier-env-setup-blueprint:<version>`. The push retries when ghcr.io
-denies it. The weekly audit scans the latest release's image. The scan action, `gate.py`
-and `.grype.yaml` started as copies of the template's. The scan action and `gate.py`
+with `ci-success` green. It then builds the `cli` stage, scans it with Grype, writes its
+SBOM with Syft and pushes `ghcr.io/ka-rb0/copier-env-setup-blueprint:<version>`. The
+push retries when ghcr.io denies it. The `sbom` job attaches the SBOM to the release.
+The weekly audit scans the latest release's image. The scan and SBOM actions, `gate.py`
+and `.grype.yaml` started as copies of the template's. The two actions and `gate.py`
 must stay byte-identical. `tests/repo/test_cli_image.py` checks that, and compares the
 workflows' shared jobs and steps with a render of the template.
 
 **Why:** These workflows are plain YAML. The template's come from Jinja partials, which
 this repository's workflows can't include. The comparison keeps one design, so a fix to
 one copy fails the tests until the other has it. The template's own
-`docs/architecture/development.md` gives the reasons for the scan rules and the push
-retries.
+`docs/architecture/development.md` gives the reasons for the scan rules, the push
+retries and the SBOM.
 
 Releases create git tags, and `copier copy gh:ka-rb0/copier-env-setup-blueprint` renders
 the newest tag unless `--vcs-ref` says otherwise.

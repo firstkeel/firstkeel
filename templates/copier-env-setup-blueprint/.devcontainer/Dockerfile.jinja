@@ -25,6 +25,10 @@ FROM {{ image(key) }} AS {{ key }}
 # The release and weekly scans run the production image past the Grype this
 # line names - see .github/actions/scan-image. No stage builds from it.
 FROM {{ image("grype") }} AS grype
+
+# The release writes the production image's SBOM with the Syft this line
+# names - see .github/actions/sbom-image. No stage builds from it.
+FROM {{ image("syft") }} AS syft
 {%- endif %}
 
 {% if docker_image_lock == "latest" and python_version == "latest" -%}

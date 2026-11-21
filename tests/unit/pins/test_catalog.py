@@ -65,6 +65,7 @@ def test_shipped_images_and_actions() -> None:
         "hadolint",
         "shellcheck",
         "grype",
+        "syft",
         "duckdb",
         *PYTHON_IMAGES,
         "postgresql",
@@ -79,6 +80,8 @@ def test_shipped_images_and_actions() -> None:
         "setup-uv",
         "codeql",
         "attest",
+        "upload-artifact",
+        "download-artifact",
         "pypi-publish",
     }
 
@@ -98,6 +101,9 @@ def test_tracked_images_take_releases_only() -> None:
     assert fits(images["grype"], "v0.121.3")
     assert not fits(images["grype"], "v0.121.3-debug")
     assert not fits(images["grype"], "latest")
+    assert fits(images["syft"], "v1.57.2")
+    assert not fits(images["syft"], "v1.57.2-debug")
+    assert not fits(images["syft"], "latest")
 
 
 def test_database_images_stay_on_their_major() -> None:

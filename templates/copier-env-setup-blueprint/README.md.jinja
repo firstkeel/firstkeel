@@ -268,10 +268,13 @@ dependencies and `src/`, running this as an unprivileged user:
 CI's `image` job builds it on every push. A published GitHub Release publishes it:
 `publish-image.yml` checks the tag is a commit on `main` with CI green, rebuilds the
 image, scans it, and pushes `ghcr.io/{{ target_name | lower }}/{{ repo_name }}:<version>`,
-the tag without its `v`: `v1.2.0` publishes `1.2.0`.
+the tag without its `v`: `v1.2.0` publishes `1.2.0`. The release then gets the image's
+SBOM as an asset, `{{ repo_name }}-1.2.0.spdx.json`: every package in the image, in SPDX
+2.3 JSON, written by the Syft that the `FROM ... AS syft` line of
+`.devcontainer/Dockerfile` names.
 {%- if repository_visibility == 'public' %}
-Once the repository is public, each image also gets a signed build provenance
-attestation, which shows the workflow run that built it:
+Once the repository is public, each image also gets signed attestations of its build
+provenance, which shows the workflow run that built it, and of that SBOM:
 {%- else %}
 A private repository's images count against the plan's package storage - 500 MB on
 GitHub Free, which an image soon outgrows.
@@ -282,6 +285,8 @@ GitHub Free, which an image soon outgrows.
 ```sh
 gh attestation verify oci://ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0 \
   --repo {{ target_name }}/{{ repo_name }}
+gh attestation verify oci://ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0 \
+  --repo {{ target_name }}/{{ repo_name }} --predicate-type https://spdx.dev/Document/v2.3
 ```
 {%- endif %}
 

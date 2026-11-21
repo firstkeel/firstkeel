@@ -223,4 +223,28 @@ compromised release, as Trivy had in March 2026, would read them. The socket wou
 it the runner.
 
 **Revisit when:** Not expected to change.
+
+## Each release attaches the image's SBOM, written by Syft
+
+**Decision:** After the scan and before the registry login, `publish-image.yml` runs the
+`FROM ... AS syft` image on a `docker save` archive of the release's image
+(`.github/actions/sbom-image`). Syft runs as Grype does, in a container of its own with
+none of the job's environment, and also with no network. It writes an SPDX 2.3 JSON
+SBOM. Once the push succeeds, the `sbom` job uploads it to the GitHub Release as
+`<repo>-<version>.spdx.json`. In a public repository, `actions/attest` also signs it and
+binds it to the pushed digest. It is not `docker buildx build --sbom`, and it is not
+uploaded from the publish job.
+
+**Why:** BuildKit attaches its SBOM only to an image it pushes itself, so the build
+would need the registry credential before the scan has run. The publish order, scan then
+login then push, would no longer hold. Syft reads the same archive Grype does, so the
+SBOM lists what ships. GitHub attestations need a public repository, short of Enterprise
+Cloud. A release asset doesn't, so a private repository's releases get the SBOM too.
+Uploading an asset needs `contents: write`. In a private repository on GitHub Free,
+where branch protection isn't available, that token could push to `main`. The publish
+job builds the image and runs Grype and Syft, two third-party binaries, so it never gets
+that token: a separate job with only `contents: write` gets the file as a workflow
+artifact.
+
+**Revisit when:** Not expected to change.
 {%- endif %}

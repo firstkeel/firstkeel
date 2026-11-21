@@ -16,6 +16,7 @@ SELF = "$/"
 SETUP_UV = f"{SELF}{ACTIONS}/setup-uv"
 LINT_TOOLS = f"{SELF}{ACTIONS}/lint-tools"
 SCAN_IMAGE = f"{SELF}{ACTIONS}/scan-image"
+SBOM_IMAGE = f"{SELF}{ACTIONS}/sbom-image"
 # The tools the lint-tools action copies out of their Dockerfile stages.
 IMAGE_TOOLS = ("hadolint", "shellcheck")
 SETUP_UV_VERSION = "${{ steps.uv.outputs.version }}"
@@ -25,6 +26,7 @@ BYPASSES = {
     SETUP_UV: ("astral-sh/setup-uv",),
     LINT_TOOLS: tuple(f"AS {tool}" for tool in IMAGE_TOOLS),
     SCAN_IMAGE: ("AS grype", "anchore/grype", "gate.py"),
+    SBOM_IMAGE: ("AS syft", "anchore/syft"),
 }
 
 
