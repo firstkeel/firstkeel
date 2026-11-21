@@ -4,7 +4,8 @@
 #
 # Derived from the specs, never declared: the workspace's depends_on, CI's
 # service containers, Dependabot's docker-compose entry and its hold on each
-# service's major, the compose `volumes:` list and the include_examples question.
+# stateful service's major, the compose `volumes:` list and the
+# include_examples question.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -40,6 +41,7 @@ class Category(StrEnum):
     WEB_AUTOMATION = "web_automation"
     NOTEBOOKS = "notebooks"
     DATAFRAMES = "dataframes"
+    OBSERVABILITY = "observability"
 
 
 # In the questionnaire's order.
@@ -49,28 +51,37 @@ ASKED: tuple[Category, ...] = (
     Category.WEB_AUTOMATION,
     Category.NOTEBOOKS,
     Category.DATAFRAMES,
+    Category.OBSERVABILITY,
 )
 
-# Must match the questions' `when:` in copier.yml: an answer given anyway
+# A category asked only once one of these (component or category names) is
+# chosen. copier.yml's `when:` asks is_asked(); an answer given anyway
 # (`--data`) fails the render.
-ASKED_WITH: Mapping[Category, frozenset[Category]] = {
+ASKED_WITH: Mapping[Category, frozenset[str]] = {
     Category.DATAFRAMES: frozenset({Category.DATABASES, Category.NOTEBOOKS}),
+    # Nothing to show without it - see docs/architecture/observability.md.
+    Category.OBSERVABILITY: frozenset({"opentelemetry"}),
 }
 
 
 @dataclass(frozen=True)
 class Service:
     """
-    A container of its own, in compose and as a CI service container.
+    A container of its own: in compose, and as a CI service container unless dev_only.
 
     Its image is the [docker.<component>] pin in pins.toml.
     """
 
     port: int
-    data_path: str
+    # Where its data volume mounts. None: no volume - the data goes when
+    # compose recreates the container.
+    data_path: str | None
     # Compose and CI both wrap it in double quotes, so it may hold neither
     # those nor backslashes; compose's `$$` comes from the template.
     healthcheck: str
+    # A development convenience the code and tests never need: CI doesn't
+    # start it and the workspace doesn't wait for it.
+    dev_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -106,6 +117,14 @@ class Port:
 
     number: int
     label: str
+    # The component's own compose service, when the port is on it rather than
+    # on the workspace.
+    service: str | None = None
+
+    @property
+    def forward(self) -> int | str:
+        """The forwardPorts entry: `service:port` reaches another service."""
+        return self.number if self.service is None else f"{self.service}:{self.number}"
 
 
 @dataclass(frozen=True)

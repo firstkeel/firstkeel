@@ -75,4 +75,4 @@ def test_dataframes_decide_the_setup(
 def test_dataframes_need_something_to_be_used_with(tmp_path: Path) -> None:
     result = render(tmp_path, 'dataframes=["pandas"]')
     assert result.returncode != 0
-    assert "pandas needs one of databases or notebooks" in result.stderr
+    assert "pandas is only used with databases or notebooks" in result.stderr

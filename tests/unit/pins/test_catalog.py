@@ -74,6 +74,7 @@ def test_shipped_images_and_actions() -> None:
         "qdrant",
         "neo4j",
         "redis",
+        "otel-lgtm",
     }
     assert set(SHIPPED[Datasource.GITHUB_TAGS]) == {
         "checkout",

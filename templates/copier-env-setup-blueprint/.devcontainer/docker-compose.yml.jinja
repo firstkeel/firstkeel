@@ -56,9 +56,9 @@ services:
       {{ env | indent(6) }}
       {%- endfor %}
       {%- endfor %}
-    {%- if stack.services %}
+    {%- if stack.test_services %}
     depends_on:
-      {%- for service in stack.services %}
+      {%- for service in stack.test_services %}
       {{ service.name }}:
         condition: service_healthy
       {%- endfor %}
@@ -86,8 +86,10 @@ services:
     environment:
       {{ env | indent(6) }}
     {%- endfor %}
+    {%- if server.data_path %}
     volumes:
       - {{ prefix }}-{{ component.name }}-data:{{ server.data_path }}
+    {%- endif %}
     healthcheck:
       test:
         - CMD-SHELL

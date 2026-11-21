@@ -3,7 +3,7 @@
 {#- Jobs append themselves where they are defined, for ci-success's `needs`. -#}
 {%- set gated_jobs = [] -%}
 {%- set stack = component_stack(components) -%}
-{%- set services = stack.services | map(attribute="name") | list -%}
+{%- set services = stack.test_services | map(attribute="name") | list -%}
 {#- Throwaway values; Neo4j wants a password of at least 8 characters. -#}
 {%- macro ci_credential(name) -%}
 {{ "ci-password" if name.endswith("_PASSWORD") else "ci" }}
@@ -94,7 +94,7 @@ jobs:
     # zizmor can't trace the images job's outputs back to pinned images, so
     # its unpinned-images audit is waived.
     services:
-{%- for component in stack.services %}
+{%- for component in stack.test_services %}
 {%- set server = component.service %}
       {{ component.name }}:
         image: {% raw %}${{ needs.images.outputs.{% endraw %}{{ component.name }}{% raw %} }}{% endraw %} # zizmor: ignore[unpinned-images]
