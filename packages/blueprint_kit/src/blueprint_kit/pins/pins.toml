@@ -59,6 +59,15 @@ floating = "stable"
 version = "v0.11.0"
 digest = "sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d"
 
+[docker.betterleaks]
+package = "ghcr.io/betterleaks/betterleaks"
+# v1 only: v2 changes the CLI and drops `[[allowlists]]` from .betterleaks.toml,
+# so moving to it is a change by hand. `v1`, not `latest`: that tag goes to v2.
+track = 'v1\.\d+\.\d+'
+floating = "v1"
+version = "v1.10.1"
+digest = "sha256:f345c1ac502abc51ec334c3d815ad18a79fb1509555fc4496b2cb88e760681b3"
+
 [docker.grype]
 package = "anchore/grype"
 track = 'v\d+\.\d+\.\d+'

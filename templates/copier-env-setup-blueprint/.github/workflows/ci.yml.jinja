@@ -35,10 +35,11 @@ jobs:
       - uses: {{ action("checkout") }}
         with:
           persist-credentials: false
-{%- if 'distributable' in features %}
-          # hatch-vcs reads the version from the tags.
+          # Every commit: scripts/lint scans the history for secrets
+{%- if 'distributable' in features %}, and hatch-vcs
+          # reads the version from the tags
+{%- endif %}.
           fetch-depth: 0
-{%- endif %}
       - uses: $/.github/actions/setup-uv
       - name: Install Python dev tools
         run: uv sync --locked

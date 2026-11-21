@@ -91,3 +91,24 @@ different bots, Dependabot and Renovate, and a patch release can change formatti
 
 **Revisit when:** `scripts/lint` gets an offline mode. Then the offline layer can call
 it.
+
+## CodeQL asks the API whether code scanning is available
+
+**Decision:** `codeql.yml`, here and in every generated project, starts with a
+`code-scanning` job, and `analyze` runs only when it says code scanning is available. A
+public repository needs no call. A private one asks
+`GET /repos/{repo}/code-scanning/analyses`: 200 or "no analysis found" (404) mean
+available, GitHub's 403 for a repository without Advanced Security means skip, with a
+notice saying why, and any other answer fails the run. The template always renders the
+workflow; `include_paid_github_features` no longer decides it.
+
+**Why:** Code scanning is free on public repositories and needs GitHub Code Security on
+private ones, so `visibility == 'public'` skipped a private repository that pays. No
+expression can see the plan: on 2026-11-21 a probe workflow found no security field in
+the event's repository, and `security_and_analysis` is `null` for `GITHUB_TOKEN`, which
+is never an admin. The API's 403 is the documented answer, and it checks what the upload
+needs, not a licence name. Not verified: the 200/404 answers of a repository that has
+code scanning - this repository is private without it, and personal accounts can't buy
+it.
+
+**Revisit when:** GitHub exposes the repository's security features to workflows.

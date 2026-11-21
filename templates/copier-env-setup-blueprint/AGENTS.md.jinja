@@ -55,11 +55,20 @@ ranks them by the days they were missed on. When asked to review it, propose the
 Dockerfile packages for the top entries, and `scripts/missing_commands --dismiss NAME`
 the ones the user turns down.
 
+## Secrets
+
+The pre-commit hook and `scripts/lint` scan for secrets with betterleaks. A finding is
+the user's to judge, never yours: don't add a `betterleaks:allow` comment, edit
+`.betterleaks.toml` or commit with `--no-verify` to get past it - stop and tell the user
+the file and rule it names. Its output is redacted; keep it that way, and never print a
+secret's value, such as `.devcontainer/.env`'s contents, into the conversation.
+
 ## Scratchpad
 
 `scratchpad/` is the developers' space for quick, dirty experiments - no linter,
-formatter, type checker or test applies to it. Write there when asked to experiment or
-prototype; never make code outside it import from it, and don't tidy it up unasked. See
+formatter, type checker or test applies to it, only the secret scan. Write there when
+asked to experiment or prototype; never make code outside it import from it, and don't
+tidy it up unasked. See
 [scratchpad/README.md](scratchpad/README.md).
 
 ## Starter code

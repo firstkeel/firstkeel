@@ -79,7 +79,7 @@ include_paid_github_features:
   type: bool
   help: >-
     Include features that need a paid GitHub plan on private repositories
-    (CodeQL code scanning, rulesets, CODEOWNERS)?
+    (rulesets, CODEOWNERS)?
   default: false
   when: "{{ repository_visibility == 'private' }}"
 

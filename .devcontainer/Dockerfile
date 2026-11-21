@@ -7,9 +7,11 @@ FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678
 # shared libraries. Major must match engines.node in package.json.
 FROM node:26-slim@sha256:5adad64f9a1fca2d51972caa65983634c8a774eb300d72b20f7f2a0f60368072 AS node
 
-# To prevent drift CI copies hadolint and shellcheck out of the images these lines name.
+# To prevent drift CI copies hadolint, shellcheck and betterleaks out of the
+# images these lines name.
 FROM hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d AS hadolint
 FROM koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d AS shellcheck
+FROM ghcr.io/betterleaks/betterleaks:v1.10.1@sha256:f345c1ac502abc51ec334c3d815ad18a79fb1509555fc4496b2cb88e760681b3 AS betterleaks
 
 # The release and weekly scans run the CLI image past the Grype this line
 # names - see .github/actions/scan-image. No stage builds from it.
@@ -125,6 +127,8 @@ RUN install -m 0755 -d /etc/apt/keyrings \
 
 COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 COPY --from=shellcheck /bin/shellcheck /usr/local/bin/shellcheck
+# Static, so it runs here though its image is Alpine.
+COPY --from=betterleaks /usr/bin/betterleaks /usr/local/bin/betterleaks
 
 # Not under /workspace, which the bind mount hides. .npmrc for its
 # strict-allow-scripts.

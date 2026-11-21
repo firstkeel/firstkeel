@@ -1,9 +1,9 @@
-# The one place CI installs hadolint and shellcheck: each copied out of the
-# image its namesake stage in the Dockerfile names, so CI lints with the
-# container's tools and Dependabot's bump of a FROM line reaches CI too. Call
-# it after actions/checkout: it reads the checked-out Dockerfile.
+# The one place CI installs hadolint, shellcheck and betterleaks: each copied
+# out of the image its namesake stage in the Dockerfile names, so CI lints with
+# the container's tools and Dependabot's bump of a FROM line reaches CI too.
+# Call it after actions/checkout: it reads the checked-out Dockerfile.
 name: Install the lint tools
-description: Put the hadolint and shellcheck the devcontainer's Dockerfile names on PATH.
+description: Put the hadolint, shellcheck and betterleaks the devcontainer's Dockerfile names on PATH.
 runs:
   using: composite
   steps:
@@ -12,7 +12,7 @@ runs:
       id: images
       shell: bash
       run: |
-        for tool in hadolint shellcheck; do
+        for tool in hadolint shellcheck betterleaks; do
           image=$(sed -n "s/^FROM \(.*\) AS $tool\$/\1/p" .devcontainer/Dockerfile)
           if [ -z "$image" ]; then
             echo "::error file=.devcontainer/Dockerfile::no 'FROM <image> AS $tool' stage - CI copies $tool out of the image that stage names"
@@ -28,13 +28,15 @@ runs:
       env:
         HADOLINT_IMAGE: ${{ steps.images.outputs.hadolint }}
         SHELLCHECK_IMAGE: ${{ steps.images.outputs.shellcheck }}
+        BETTERLEAKS_IMAGE: ${{ steps.images.outputs.betterleaks }}
       run: | # zizmor: ignore[github-env]
         mkdir -p "$RUNNER_TEMP/bin"
         copy_out() {
           container=$(docker create "$2")
-          docker cp "$container:/bin/$1" "$RUNNER_TEMP/bin/$1"
+          docker cp "$container:$3" "$RUNNER_TEMP/bin/$1"
           docker rm "$container"
         }
-        copy_out hadolint "$HADOLINT_IMAGE"
-        copy_out shellcheck "$SHELLCHECK_IMAGE"
+        copy_out hadolint "$HADOLINT_IMAGE" /bin/hadolint
+        copy_out shellcheck "$SHELLCHECK_IMAGE" /bin/shellcheck
+        copy_out betterleaks "$BETTERLEAKS_IMAGE" /usr/bin/betterleaks
         echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

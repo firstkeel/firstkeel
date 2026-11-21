@@ -187,9 +187,9 @@ def test_ci_installs_the_containers_lint_tools(rendered: Rendered, lock: str) ->
     # and by CI's lint job alike.
     project_dir = rendered(f"docker_image_lock={lock}")
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
-    for tool in IMAGE_TOOLS:
+    for tool, path in IMAGE_TOOLS.items():
         assert f"\nFROM {docker_image(tool, lock)} AS {tool}\n" in dockerfile
-        copy = f"\nCOPY --from={tool} /bin/{tool} /usr/local/bin/{tool}\n"
+        copy = f"\nCOPY --from={tool} {path} /usr/local/bin/{tool}\n"
         assert copy in dockerfile
     assert lint_tool_images(project_dir) == {
         tool: docker_image(tool, lock) for tool in IMAGE_TOOLS

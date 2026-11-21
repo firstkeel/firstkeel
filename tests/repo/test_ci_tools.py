@@ -1,5 +1,5 @@
 """
-CI installs the uv, hadolint and shellcheck the devcontainer's Dockerfile names.
+CI installs the uv and lint tools the devcontainer's Dockerfile names.
 
 Without a `version`, setup-uv installs the newest uv, so CI would drift from
 the container - and a new uv release could break CI with no change here.
@@ -38,9 +38,12 @@ def test_ci_installs_the_containers_lint_tools() -> None:
     found = re.findall(r"^FROM (\S+) AS (\S+)$", dockerfile, re.MULTILINE)
     stages = {stage: image for image, stage in found}
     assert lint_tool_images(ROOT) == {tool: stages[tool] for tool in IMAGE_TOOLS}
-    for tool in IMAGE_TOOLS:
-        copy = f"\nCOPY --from={tool} /bin/{tool} /usr/local/bin/{tool}\n"
+    action = (ROOT / LINT_TOOLS.removeprefix(SELF) / "action.yml").read_text()
+    for tool, path in IMAGE_TOOLS.items():
+        copy = f"\nCOPY --from={tool} {path} /usr/local/bin/{tool}\n"
         assert copy in dockerfile
+        # CI copies the same file the image build does.
+        assert f'copy_out {tool} "${tool.upper()}_IMAGE" {path}\n' in action
     assert action_callers(ROOT, LINT_TOOLS) == {"ci.yml:lint", "ci.yml:test"}
 
 

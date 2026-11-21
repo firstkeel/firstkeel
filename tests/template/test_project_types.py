@@ -281,9 +281,9 @@ def test_rendered_application_contracts(rendered: Rendered) -> None:
     assert project["tool"]["uv"] == {"package": False}
     ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
     assert set(ci["jobs"]) == {"lint", "test", "ci-success"}
-    # No version from git tags, so no history to fetch.
-    for job in ("lint", "test"):
-        assert "fetch-depth" not in ci["jobs"][job]["steps"][0]["with"]
+    # No version from git tags, so only the secret scan fetches the history.
+    assert ci["jobs"]["lint"]["steps"][0]["with"]["fetch-depth"] == 0
+    assert "fetch-depth" not in ci["jobs"]["test"]["steps"][0]["with"]
     init = (project_dir / "src/sample_project/__init__.py").read_text()
     assert "importlib.metadata" not in init
     # Nothing installs an application, so its CLI runs as a module - the

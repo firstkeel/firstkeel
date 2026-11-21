@@ -36,7 +36,7 @@ require_npm_tools() {
 # names, as CI does.
 require_image_tools() {
   missing=""
-  for tool in hadolint shellcheck; do
+  for tool in hadolint shellcheck betterleaks; do
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
   done
   if [ -n "$missing" ]; then
@@ -78,6 +78,37 @@ shellcheck_scripts() {
 $scripts
 EOF
   shellcheck "$@"
+}
+
+# betterleaks over git, never the directory: that would read .devcontainer/.env
+# and whatever else .gitignore keeps out. --redact keeps a found secret out of
+# the terminal and CI logs. The config by name: betterleaks loads a
+# repository's own only when told to. A leak exits 3, since betterleaks' own
+# errors exit 1 and name their cause.
+scan_secrets() {
+  betterleaks git --config .betterleaks.toml --redact --verbose --no-banner \
+    --exit-code 3 "$@" .
+  scan_status=$?
+  if [ "$scan_status" -eq 3 ]; then
+    echo "$script_name: betterleaks found a secret - see above. Revoke it, then" \
+      "remove it; a committed one stays in the history until that is" \
+      "rewritten. A false positive: end its line with a 'betterleaks:allow'" \
+      "comment, or allow the value in .betterleaks.toml." >&2
+  fi
+  return "$scan_status"
+}
+
+# Every commit, not just the checkout: a secret stays in the history after a
+# later commit deletes it. A shallow clone fails rather than pass on the few
+# commits it has.
+scan_secret_history() {
+  if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+    echo "$script_name: shallow clone - betterleaks can't see the commits it" \
+      "lacks. Run 'git fetch --unshallow' (in CI: actions/checkout's" \
+      "fetch-depth: 0)." >&2
+    return 1
+  fi
+  scan_secrets "$@"
 }
 
 # typos honours .gitignore only inside a git repository.

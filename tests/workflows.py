@@ -17,8 +17,13 @@ SETUP_UV = f"{SELF}{ACTIONS}/setup-uv"
 LINT_TOOLS = f"{SELF}{ACTIONS}/lint-tools"
 SCAN_IMAGE = f"{SELF}{ACTIONS}/scan-image"
 SBOM_IMAGE = f"{SELF}{ACTIONS}/sbom-image"
-# The tools the lint-tools action copies out of their Dockerfile stages.
-IMAGE_TOOLS = ("hadolint", "shellcheck")
+# The tools the lint-tools action copies out of their Dockerfile stages, each
+# with its path in its image.
+IMAGE_TOOLS = {
+    "hadolint": "/bin/hadolint",
+    "shellcheck": "/bin/shellcheck",
+    "betterleaks": "/usr/bin/betterleaks",
+}
 SETUP_UV_VERSION = "${{ steps.uv.outputs.version }}"
 # What a job doing an action's work itself would contain - it would skip the
 # Dockerfile's pin.
