@@ -130,6 +130,15 @@ def test_extra_cannot_shadow_a_standard_field() -> None:
     assert payload["extra"] == shadows
 
 
+def test_context_fields_are_top_level_not_extra() -> None:
+    record = make_record(extra={"trace_id": "0af7", "span_id": "b7ad", "attempt": 2})
+
+    payload = render(record)
+
+    assert (payload["trace_id"], payload["span_id"]) == ("0af7", "b7ad")
+    assert payload["extra"] == {"attempt": 2}
+
+
 def test_unencodable_extra_falls_back_to_its_string_form() -> None:
     record = make_record(extra={"opaque": object.__new__(object)})
 
@@ -177,6 +186,23 @@ def test_unknown_level_warns_and_falls_back(
     stderr = capsys.readouterr().err
     assert "unknown LOG_LEVEL 'VERBOSE' - using INFO" in stderr
     assert "dropped at INFO" not in stderr
+
+
+class _StampTraceId(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        record.__dict__["trace_id"] = "0af7"
+        return True
+
+
+def test_filters_see_records_propagated_from_any_logger(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    configure_logging(filters=[_StampTraceId()])
+    logging.getLogger("tests.example.child").info("stamped")
+
+    assert json.loads(capsys.readouterr().err)["trace_id"] == "0af7"
 
 
 def test_reconfiguring_replaces_only_our_own_handler() -> None:

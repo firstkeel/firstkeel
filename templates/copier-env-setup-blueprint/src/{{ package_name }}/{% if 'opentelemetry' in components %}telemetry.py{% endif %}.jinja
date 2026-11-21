@@ -1,0 +1,223 @@
+"""
+OpenTelemetry: a trace ID on every log line of a request, export on demand.
+
+`configure_telemetry` installs the SDK once per process. Its trace IDs reach
+the logs through `TraceContextFilter` whether or not anything is exported, so
+filtering the logs on one `trace_id` finds every line a request wrote. Spans
+and metrics leave the process only when OTEL_EXPORTER_OTLP_ENDPOINT, or a
+per-signal OTEL_EXPORTER_OTLP_<SIGNAL>_ENDPOINT, names an OTLP collector.
+
+Everything else - headers, timeouts, sampling, resource attributes - is
+OpenTelemetry's own OTEL_* variable, read by the SDK. Kubernetes' OpenTelemetry
+Operator and Azure Container Apps' OpenTelemetry agent set those for you, so
+the same image runs anywhere. Logs are not exported: they go to stderr
+(LOG_FORMAT=json in the image), where the platform collects them.
+"""
+
+import logging
+import os
+from collections.abc import Mapping
+from typing import Final
+from urllib.parse import urlsplit, urlunsplit
+
+from opentelemetry import metrics, trace
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.resources import SERVICE_NAME, OTELResourceDetector, Resource
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+from {{ package_name }}.environment import (
+    EnvironmentVariableError,
+)
+
+# What the telemetry is filed under unless OTEL_SERVICE_NAME or
+# OTEL_RESOURCE_ATTRIBUTES say otherwise. Tell deployments of one image apart
+# with OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=staging, not by
+# renaming the service.
+DEFAULT_SERVICE_NAME: Final = {{ repo_name | python_string }}
+
+# The only OTLP transport installed: the gRPC exporter would pull grpcio into
+# the image. A deployment asking for gRPC fails at startup rather than send
+# HTTP to a port that speaks gRPC and lose every span.
+SUPPORTED_PROTOCOL: Final = "http/protobuf"
+
+SIGNALS: Final = ("traces", "metrics")
+
+logger = logging.getLogger(__name__)
+
+
+def _env(name: str) -> str:
+    # Empty counts as unset, as in environment.py.
+    return os.environ.get(name, "").strip()
+
+
+def _otlp_chosen(signal: str) -> bool:
+    """Read OTEL_<SIGNAL>_EXPORTER: unset or `otlp` exports, `none` doesn't."""
+    variable = f"OTEL_{signal.upper()}_EXPORTER"
+    raw = _env(variable)
+    chosen = {name.strip().lower() for name in raw.split(",") if name.strip()}
+    if chosen <= {"otlp"}:
+        return True
+    if chosen == {"none"}:
+        return False
+    raise EnvironmentVariableError(
+        f"{variable}={raw!r} is not supported - only the OTLP exporter is "
+        f"installed. Set it to 'otlp', or 'none' to stop exporting {signal}."
+    )
+
+
+def _endpoint(signal: str) -> str:
+    """Read the signal's endpoint: its own variable first, then the shared one."""
+    for variable in (
+        f"OTEL_EXPORTER_OTLP_{signal.upper()}_ENDPOINT",
+        "OTEL_EXPORTER_OTLP_ENDPOINT",
+    ):
+        endpoint = _env(variable)
+        if not endpoint:
+            continue
+        url = urlsplit(endpoint)
+        if url.scheme not in {"http", "https"} or not url.hostname:
+            # Otherwise every export fails, one warning at a time.
+            raise EnvironmentVariableError(
+                f"{variable}={endpoint!r} is not an absolute http:// or "
+                "https:// URL - name the collector's OTLP/HTTP port, e.g. "
+                "http://otel-collector:4318."
+            )
+        return endpoint
+    return ""
+
+
+def export_endpoints() -> dict[str, str]:
+    """
+    Read where each signal goes, from OpenTelemetry's standard variables.
+
+    Returns:
+        dict[str, str]: The endpoint of each exported signal, by name. Empty
+            when no endpoint is set: nothing leaves the process.
+
+    Raises:
+        EnvironmentVariableError: If a variable asks for an exporter or a
+            protocol this service doesn't install, or names no URL.
+    """
+    for variable in (
+        "OTEL_EXPORTER_OTLP_PROTOCOL",
+        *(f"OTEL_EXPORTER_OTLP_{signal.upper()}_PROTOCOL" for signal in SIGNALS),
+    ):
+        protocol = _env(variable)
+        if protocol and protocol != SUPPORTED_PROTOCOL:
+            raise EnvironmentVariableError(
+                f"{variable}={protocol!r} is not supported - only the "
+                f"{SUPPORTED_PROTOCOL} exporter is installed. Unset it, or set "
+                f"it to {SUPPORTED_PROTOCOL!r} and point the endpoint at the "
+                "collector's HTTP port (4318 by default)."
+            )
+    endpoints = {}
+    for signal in SIGNALS:
+        # Both checked first, so a typo fails even while nothing is exported.
+        chosen, endpoint = _otlp_chosen(signal), _endpoint(signal)
+        if chosen and endpoint:
+            endpoints[signal] = endpoint
+    return endpoints
+
+
+def export_summary(endpoints: Mapping[str, str]) -> str:
+    """
+    Say what is exported where, for the startup log.
+
+    Returns:
+        str: One line, without any credentials an endpoint URL holds.
+    """
+    if not endpoints:
+        return (
+            "telemetry: exporting nothing - set OTEL_EXPORTER_OTLP_ENDPOINT to "
+            "send traces and metrics to an OTLP collector"
+        )
+    exported = []
+    for signal, endpoint in endpoints.items():
+        url = urlsplit(endpoint)
+        # rpartition: a password may itself contain "@".
+        safe = urlunsplit(url._replace(netloc=url.netloc.rpartition("@")[2]))
+        exported.append(f"{signal} to {safe}")
+    return f"telemetry: exporting {', '.join(exported)}"
+
+
+def create_providers(
+    endpoints: Mapping[str, str],
+) -> tuple[TracerProvider, MeterProvider]:
+    """
+    Build the SDK's providers, exporting the signals `endpoints` names.
+
+    A signal that isn't exported still gets its provider: the tracer's is what
+    mints the trace IDs the logs carry. The exporters read the endpoint and
+    the rest of their settings from the environment themselves.
+
+    Returns:
+        tuple[TracerProvider, MeterProvider]: Both, sharing one resource.
+    """
+    named = SERVICE_NAME in OTELResourceDetector().detect().attributes
+    resource = Resource.create(None if named else {SERVICE_NAME: DEFAULT_SERVICE_NAME})
+    tracer_provider = TracerProvider(resource=resource)
+    if "traces" in endpoints:
+        # Batched: a span exported inline would put a network round trip on
+        # the request that produced it.
+        tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    readers = (
+        [PeriodicExportingMetricReader(OTLPMetricExporter())]
+        if "metrics" in endpoints
+        else []
+    )
+    return tracer_provider, MeterProvider(resource=resource, metric_readers=readers)
+
+
+def configure_telemetry() -> None:
+    """
+    Install the SDK's providers for this process, once.
+
+    Safe to call more than once: OpenTelemetry's providers are process-wide and
+    can be set only once, so later calls - a second `create_app()`, every test
+    - keep the first call's. OTEL_SDK_DISABLED=true leaves OpenTelemetry's
+    no-op API in place: no trace IDs, no spans, no export.
+
+    Raises:
+        EnvironmentVariableError: If an OTEL_* variable asks for something
+            this service doesn't install - at startup, not at the first export.
+    """
+    if _env("OTEL_SDK_DISABLED").lower() == "true":
+        logger.info("telemetry: off - OTEL_SDK_DISABLED is true")
+        return
+    logs_exporter = _env("OTEL_LOGS_EXPORTER")
+    if logs_exporter and logs_exporter.lower() != "none":
+        logger.warning(
+            "telemetry: OTEL_LOGS_EXPORTER=%r is ignored - logs go to stderr; "
+            "set LOG_FORMAT=json for the platform's log collector",
+            logs_exporter,
+        )
+    if isinstance(trace.get_tracer_provider(), TracerProvider):
+        return
+    endpoints = export_endpoints()
+    tracer_provider, meter_provider = create_providers(endpoints)
+    trace.set_tracer_provider(tracer_provider)
+    metrics.set_meter_provider(meter_provider)
+    logger.info(export_summary(endpoints))
+
+
+class TraceContextFilter(logging.Filter):
+    """Stamp the current span's `trace_id` and `span_id` on each record."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """
+        Add the IDs when a span is current; leave them off otherwise.
+
+        Returns:
+            bool: Always True - the record is kept.
+        """
+        context = trace.get_current_span().get_span_context()
+        # Outside a span the context is all zeros: a value a backend would
+        # happily index and join every unrelated record on.
+        if context.is_valid:
+            record.__dict__["trace_id"] = trace.format_trace_id(context.trace_id)
+            record.__dict__["span_id"] = trace.format_span_id(context.span_id)
+        return True
