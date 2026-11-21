@@ -12,7 +12,8 @@
 {%- endif %}
 #
 # A release can tag any commit, so verify checks the tagged commit is on main
-# with ci-success green before publish can push anything.
+# with ci-success green before publish can push anything. sbom then attaches
+# the image's SBOM to the release.
 name: Publish image
 
 on:
@@ -40,7 +41,7 @@ jobs:
       contents: read
       packages: write
 {%- if repository_visibility == 'public' %}
-      # Signs the build provenance attestation and stores it.
+      # Signs the provenance and SBOM attestations and stores them.
       id-token: write
       attestations: write
 {%- endif %}
@@ -55,7 +56,14 @@ jobs:
       - uses: $/.github/actions/scan-image
         with:
           image: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
-      {{ login_step("After the scan: Grype never runs while a credential is stored.") | indent(6) }}
+      # From the image the scan let through, before any credential is stored.
+      - uses: $/.github/actions/sbom-image
+        id: sbom
+        with:
+          image: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
+          name: {% raw %}${{ steps.name.outputs.image }}{% endraw %}
+          version: {% raw %}${{ steps.name.outputs.version }}{% endraw %}
+      {{ login_step("Last before the push: Grype and Syft never run while a credential is stored.") | indent(6) }}
       - name: Push the image
         id: push
         env:
@@ -104,5 +112,49 @@ jobs:
           push-to-registry: true
           # Storage records exist for organization repositories only.
           create-storage-record: false
+      # The same SBOM the release gets, signed and bound to the image's digest,
+      # for `gh attestation verify ... --predicate-type https://spdx.dev/Document/v2.3`.
+      - name: Attest the image's SBOM
+        if: github.event.repository.visibility == 'public'
+        uses: {{ action("attest") }}
+        with:
+          subject-name: {% raw %}${{ steps.name.outputs.image }}{% endraw %}
+          subject-digest: {% raw %}${{ steps.push.outputs.digest }}{% endraw %}
+          sbom-path: {% raw %}${{ steps.sbom.outputs.path }}{% endraw %}
+          push-to-registry: true
+          create-storage-record: false
 {%- endif %}
+      # Only once the push succeeded: a release gets the SBOM of the image it
+      # published, never of one that failed. The artifact only carries it to
+      # the sbom job.
+      - name: Hand the SBOM to the sbom job
+        uses: {{ action("upload-artifact") }}
+        with:
+          name: sbom
+          path: {% raw %}${{ steps.sbom.outputs.path }}{% endraw %}
+          if-no-files-found: error
+          retention-days: 1
+          # A re-run rebuilds the image; its SBOM replaces the last attempt's.
+          overwrite: true
       {{ logout_step() | indent(6) }}
+
+  # A job of its own: uploading to the release needs contents: write, which
+  # publish - running the build, Grype and Syft beside a package-write token -
+  # never holds.
+  sbom:
+    needs: [publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: {{ action("download-artifact") }}
+        with:
+          name: sbom
+          path: {% raw %}${{ runner.temp }}{% endraw %}/sbom
+      # --clobber: a re-run's SBOM describes the image it pushed last.
+      - name: Attach the SBOM to the release
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          TAG: {% raw %}${{ github.event.release.tag_name }}{% endraw %}
+        run: gh release upload "$TAG" "$RUNNER_TEMP"/sbom/*.spdx.json --clobber --repo "$GITHUB_REPOSITORY"

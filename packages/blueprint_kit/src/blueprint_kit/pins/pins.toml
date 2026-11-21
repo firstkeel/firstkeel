@@ -66,12 +66,19 @@ floating = "latest"
 version = "v0.122.1"
 digest = "sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
 
+[docker.syft]
+package = "anchore/syft"
+track = 'v\d+\.\d+\.\d+'
+floating = "latest"
+version = "v1.57.2"
+digest = "sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
+
 [docker.duckdb]
 package = "duckdb/duckdb"
 track = '\d+\.\d+\.\d+'
 floating = "latest"
-version = "2.0.0"
-digest = "sha256:453caf4f1c445ee8363acaa6cd383751396d2eae0d02f362ada64d87267a4221"
+version = "2.0.1"
+digest = "sha256:bea79f93bb3af272364f74739bf14348d12cc7f998e743258c9bbbd0915b2f95"
 
 # One per `python_version` answer: must match ../python/versions.toml, so it
 # moves by hand. Only the newest line can float on `slim`.
@@ -98,7 +105,7 @@ package = "postgres"
 track = '18\.\d+-trixie'
 floating = "{major}-trixie"
 version = "18.7-trixie"
-digest = "sha256:2ea8630df176ad090ec92136dee850397c5af8781e4bcf2e4162593691c61bbc"
+digest = "sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
 
 [docker.mongodb]
 package = "mongo"
@@ -119,7 +126,7 @@ package = "neo4j"
 track = '2026\.\d+\.\d+-community-trixie'
 floating = "{major}-community-trixie"
 version = "2026.10.2-community-trixie"
-digest = "sha256:4a2fd4f41ce384aa7d6a74b399f22c202e154f3966119c28a18ed9a500904f5e"
+digest = "sha256:88458a76de0704f543bab66b7df1984b36ac3f24de3c2e2d74c8fa1972ebb8cf"
 
 [docker.redis]
 package = "redis"
@@ -147,21 +154,33 @@ package = "astral-sh/setup-uv"
 track = 'v\d+\.\d+\.\d+'
 # No floating major tags after v7: releases are immutable.
 floating = false
-version = "v10.3.3"
-digest = "68559e99cc807c1eb7e9238fd43a15bba460eec2"
+version = "v10.4.0"
+digest = "1db35dd8eee11c5894872e0b383ae6c406cf738d"
 
 [github-tags.codeql]
 package = "github/codeql-action"
 # Not the `codeql-bundle-*` tags the repository also carries.
 track = 'v\d+\.\d+\.\d+'
-version = "v4.39.3"
-digest = "33d7b85da1a04171e211befe2c739303b9a4c066"
+version = "v4.39.4"
+digest = "1bd86f2fdb4b86187fa4059f16f31a3202acc9ea"
 
 [github-tags.attest]
 package = "actions/attest"
 track = 'v\d+\.\d+\.\d+'
 version = "v4.2.2"
 digest = "1e69f48acb82d1966a394da916b4c1698aa569d6"
+
+[github-tags.upload-artifact]
+package = "actions/upload-artifact"
+track = 'v\d+\.\d+\.\d+'
+version = "v7.0.2"
+digest = "cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+
+[github-tags.download-artifact]
+package = "actions/download-artifact"
+track = 'v\d+\.\d+\.\d+'
+version = "v8.0.2"
+digest = "9000827ccba6bdab643e8b6fd33ac0654aef8333"
 
 [github-tags.pypi-publish]
 package = "pypa/gh-action-pypi-publish"
@@ -174,12 +193,12 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 # Managed by the refresh. Package notes go in package_sets.toml.
 [pypi]
 crawlee = { version = "1.11.2" }
-duckdb = { version = "2.0.0" }
+duckdb = { version = "2.0.1" }
 fastapi = { version = "0.165.0" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
 httpx2 = { version = "2.16.2" }
-hypothesis = { version = "6.170.15" }
+hypothesis = { version = "6.170.17" }
 marimo = { version = "0.25.2" }
 mypy = { version = "2.4.1" }
 neo4j = { version = "6.4.1" }
@@ -190,14 +209,14 @@ playwright = { version = "1.65.2" }
 polars = { version = "2.1.0" }
 psycopg = { version = "3.3.9" }
 pyarrow = { version = "26.0.1" }
-pydantic = { version = "2.14.3" }
-pymongo = { version = "4.20.0" }
+pydantic = { version = "2.14.4" }
+pymongo = { version = "4.20.1" }
 pytest = { version = "9.2.0" }
 pytest-cov = { version = "7.1.0" }
 pytest-xdist = { version = "3.8.0" }
 qdrant-client = { version = "1.20.0" }
 redis = { version = "8.1.0" }
-ruff = { version = "0.17.5" }
+ruff = { version = "0.17.6" }
 rumdl = { version = "0.3.5" }
 sqlalchemy = { version = "2.1.9" }
 tombi = { version = "1.11.3" }
@@ -207,8 +226,8 @@ validate-pyproject = { version = "0.27" }
 zizmor = { version = "1.32.0" }
 
 [npm]
-"@anthropic-ai/claude-code" = { version = "2.1.327" }
-"@openai/codex" = { version = "0.170.0" }
+"@anthropic-ai/claude-code" = { version = "2.1.330" }
+"@openai/codex" = { version = "0.171.0" }
 "@opencode/cli" = { version = "2.3.2" }
 "@playwright/cli" = { version = "0.1.25" }
 prettier = { version = "3.10.1" }

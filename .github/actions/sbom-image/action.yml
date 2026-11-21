@@ -1,0 +1,71 @@
+# The one place a release's SBOM is written: with the Syft the Dockerfile's
+# `FROM ... AS syft` stage names, so Dependabot's bump of that line reaches it.
+# Call it after actions/checkout, once the image is built and scanned, and
+# before the registry login.
+name: Write the production image's SBOM
+description: Catalog a local image with the Dockerfile's Syft into an SPDX JSON SBOM.
+inputs:
+  image:
+    description: The local image to catalog, such as `ghcr.io/owner/repo:1.2.0`.
+    required: true
+  name:
+    description: >-
+      The name the SBOM gives the image, without a tag, such as
+      `ghcr.io/owner/repo`. Its last segment names the file.
+    required: true
+  version:
+    description: The version the SBOM gives the image, such as `1.2.0`.
+    required: true
+outputs:
+  path:
+    description: The SBOM, `<repo>-<version>.spdx.json` under the runner's temp directory.
+    value: ${{ steps.syft.outputs.path }}
+runs:
+  using: composite
+  steps:
+    # From the image the Dockerfile names: Dependabot can't bump a run step.
+    - name: Read Syft's image from the Dockerfile
+      id: image
+      shell: bash
+      run: |
+        image=$(sed -n "s/^FROM \(.*\) AS syft\$/\1/p" .devcontainer/Dockerfile)
+        if [ -z "$image" ]; then
+          echo "::error file=.devcontainer/Dockerfile::no 'FROM <image> AS syft' stage - the release's SBOM is written by the Syft that stage names"
+          exit 1
+        fi
+        echo "image=$image" >> "$GITHUB_OUTPUT"
+    # Run as scan-image runs Grype: in a container of its own, given none of
+    # the job's environment, the image as a saved archive rather than the
+    # Docker socket. Syft reads the archive offline, so it gets no network.
+    - name: Catalog with Syft
+      id: syft
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        NAME: ${{ inputs.name }}
+        VERSION: ${{ inputs.version }}
+        SYFT_IMAGE: ${{ steps.image.outputs.image }}
+      run: |
+        sbom="$RUNNER_TEMP/sbom-image"
+        file="${NAME##*/}-$VERSION.spdx.json"
+        mkdir -p "$sbom/out"
+        docker save --output "$sbom/image.tar" "$IMAGE"
+        status=0
+        docker run --rm --network none \
+          --env SYFT_CHECK_FOR_APP_UPDATE=false \
+          --volume "$sbom/out:/out" \
+          --volume "$sbom/image.tar:/image.tar:ro" \
+          "$SYFT_IMAGE" scan docker-archive:/image.tar \
+          --source-name "$NAME" --source-version "$VERSION" \
+          --output "spdx-json=/out/$file" \
+          || status=$?
+        rm -f "$sbom/image.tar"
+        if [ "$status" -ne 0 ]; then
+          echo "::error::Syft stopped with exit code $status before it wrote the SBOM of $IMAGE - the log above names the cause"
+          exit 1
+        fi
+        if [ ! -s "$sbom/out/$file" ]; then
+          echo "::error::Syft exited cleanly but wrote no $file for $IMAGE - check the --output option in .github/actions/sbom-image/action.yml still matches the Syft release the Dockerfile names"
+          exit 1
+        fi
+        echo "path=$sbom/out/$file" >> "$GITHUB_OUTPUT"

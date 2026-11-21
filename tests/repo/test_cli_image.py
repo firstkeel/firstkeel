@@ -18,12 +18,22 @@ import yaml
 from tests.dockerfile import UV_MOUNT, stages, uv_copies
 from tests.paths import PARTIALS_ROOT, ROOT, TEMPLATE
 from tests.rendering import render
-from tests.workflows import SCAN_IMAGE, action_callers, action_steps, run_step
+from tests.workflows import (
+    SBOM_IMAGE,
+    SCAN_IMAGE,
+    action_callers,
+    action_steps,
+    run_step,
+)
 
 SCAN_FILES = ["action.yml", "gate.py"]
 TEMPLATE_SCAN = (
     TEMPLATE
     / ".github/actions/{% if component_stack(components).service_image %}scan-image{% endif %}"
+)
+TEMPLATE_SBOM = (
+    TEMPLATE
+    / ".github/actions/{% if component_stack(components).service_image %}sbom-image{% endif %}"
 )
 BUILD_STEP = "Build the CLI image"
 ENTRYPOINT = ROOT / ".devcontainer/cli-entrypoint.sh"
@@ -69,6 +79,19 @@ def test_the_scan_is_the_templates(name: str) -> None:
     # No answer reaches it, so the template ships it verbatim: one text.
     path = ROOT / SCAN_IMAGE.removeprefix("$/") / name
     assert path.read_bytes() == (TEMPLATE_SCAN / name).read_bytes()
+
+
+def test_the_sbom_action_is_the_templates() -> None:
+    path = ROOT / SBOM_IMAGE.removeprefix("$/") / "action.yml"
+    assert path.read_bytes() == (TEMPLATE_SBOM / "action.yml").read_bytes()
+
+
+def test_the_sbom_comes_from_the_syft_the_dockerfile_names() -> None:
+    dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
+    (image,) = re.findall(r"^FROM (\S+) AS syft$", dockerfile, re.MULTILINE)
+    steps = action_steps(ROOT, SBOM_IMAGE)
+    assert run_step(steps, "image", ROOT) == {"image": image}
+    assert action_callers(ROOT, SBOM_IMAGE) == {"publish-image.yml:publish"}
 
 
 def test_the_scan_runs_the_grype_the_dockerfile_names() -> None:
@@ -131,7 +154,9 @@ def test_a_release_publishes_as_a_generated_project_does(
     theirs = workflow(service_project, "publish-image.yml")
     for key in [True, "concurrency", "permissions"]:  # PyYAML reads `on` as True.
         assert ours[key] == theirs[key], key
-    assert unpinned(ours["jobs"]["verify"]) == unpinned(theirs["jobs"]["verify"])
+    assert ours["jobs"].keys() == theirs["jobs"].keys()
+    for job in ["verify", "sbom"]:
+        assert unpinned(ours["jobs"][job]) == unpinned(theirs["jobs"][job]), job
 
     def without_build(job: dict[str, Any]) -> dict[str, Any]:
         steps = [s for s in job["steps"] if not s.get("name", "").startswith("Build")]
