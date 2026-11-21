@@ -19,6 +19,7 @@ check uv run zizmor --offline .
 check hadolint .devcontainer/Dockerfile
 check shellcheck_scripts git ls-files --cached --others --exclude-standard \
   -- ':(exclude)scratchpad/'
+check scan_secret_history
 check uv run mypy
 
 summary

@@ -1,0 +1,17 @@
+# betterleaks' config: its built-in rules, plus the values that only look like
+# secrets. scripts/lib.sh passes it by name; betterleaks loads a repository's
+# own config only when told to.
+#
+# A false positive in one place: end its line with a `betterleaks:allow`
+# comment instead. One already committed stays in the history, so allow its
+# value here.
+
+[extend]
+useDefault = true
+
+# `[[allowlists]]` rather than a top-level `filter`: in betterleaks 1.x a
+# `filter` replaces the built-in one instead of adding to it, and allowlists
+# add. Exact values only, so a real secret on the same line still fails.
+[[allowlists]]
+description = "Throwaway database passwords: .devcontainer/.env.example's and CI's"
+regexes = ['''^(?:dev-only-password|ci-password)$''']

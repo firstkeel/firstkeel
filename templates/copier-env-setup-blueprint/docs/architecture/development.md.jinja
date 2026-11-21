@@ -85,6 +85,39 @@ scripts are the gates, so a quoting bug in one weakens every check it runs.
 
 **Revisit when:** Not expected to change.
 
+## Secrets are scanned in every commit, with Betterleaks
+
+**Decision:** The pre-commit hook scans what a commit adds for secrets, and
+`scripts/lint` - so pre-push and CI - every commit in the history, with the Betterleaks
+the `FROM ... AS betterleaks` line of `.devcontainer/Dockerfile` names. CI's lint job
+clones the whole history, and a shallow clone fails rather than scan part of it. Always
+`betterleaks git`, never `betterleaks dir`. `.betterleaks.toml` extends the built-in
+rules and allows the throwaway database passwords `.devcontainer/.env.example` and CI
+use, by exact value.
+
+**Why:** GitHub's push protection needs paid Secret Protection on a private repository.
+A secret a later commit deletes is still in every clone, and a hook skipped with
+`--no-verify` is caught at the push or in CI. `dir` would read `.devcontainer/.env` and
+everything else git ignores. The allowlist is `[[allowlists]]`, not a top-level
+`filter`: in Betterleaks 1.x a `filter` replaces the built-in one instead of adding to
+it.
+
+**Revisit when:** Betterleaks 2 is stable: it drops `[[allowlists]]`, so the allowlist
+moves to a `filter`.
+
+## CodeQL runs wherever code scanning is available
+
+**Decision:** `codeql.yml`'s `code-scanning` job decides whether `analyze` runs: always
+on a public repository, and on a private one when the code-scanning API doesn't turn it
+away with a 403. Any other answer fails the run.
+
+**Why:** Code scanning is free on public repositories and needs GitHub Code Security on
+private ones, and no workflow expression can see the plan - the event carries none, and
+`GITHUB_TOKEN` can't read the repository's security settings. Asking the API checks
+exactly what the upload needs.
+
+**Revisit when:** GitHub exposes the repository's security features to workflows.
+
 ## A `__main__` guard only calls `main()`
 
 **Decision:** A module runnable with `python -m` puts its work in a `main()` with a
@@ -101,9 +134,9 @@ two-line `main()` is not ceremony.
 ## `scratchpad/` is exempt from every check
 
 **Decision:** No linter, formatter, type checker or test applies to `scratchpad/`, and
-nothing outside it may import from it. Ruff's `TID251` (`banned-api` in
-`pyproject.toml`) refuses `import scratchpad` and `from scratchpad... import` everywhere
-else.
+nothing outside it may import from it. The secret scan is the exception: a secret
+committed there leaks like any other. Ruff's `TID251` (`banned-api` in `pyproject.toml`)
+refuses `import scratchpad` and `from scratchpad... import` everywhere else.
 
 **Why:** Experiments should be quick to try. The import rule keeps that safe: the folder
 is not part of anything the project ships, so an import from it breaks at runtime. A

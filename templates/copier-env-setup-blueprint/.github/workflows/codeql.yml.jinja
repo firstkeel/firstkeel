@@ -1,0 +1,83 @@
+{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
+# Advisory, not a merge gate. Runs where code scanning is available - see the
+# code-scanning job.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # New queries can find issues in unchanged code.
+    - cron: "22 3 * * 1"
+
+# Scheduled runs share the default branch's group, so exempt them from cancelling.
+concurrency:
+  group: {% raw %}${{ github.workflow }}{% endraw %}-{% raw %}${{ github.ref }}{% endraw %}
+  cancel-in-progress: {% raw %}${{ github.event_name != 'schedule' }}{% endraw %}
+
+permissions: {}
+
+jobs:
+  # Free on public repositories; a private one needs GitHub Code Security (part
+  # of Advanced Security), or the upload fails. No expression can tell which:
+  # the event names no plan, and the repository's security_and_analysis is
+  # shown to admins only, which GITHUB_TOKEN never is. So this asks the
+  # code-scanning API, which turns away a repository without it with a 403.
+  code-scanning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      security-events: read # ask the code-scanning API
+    outputs:
+      available: {% raw %}${{ steps.check.outputs.available }}{% endraw %}
+    steps:
+      # A public repository skips the call, so an API outage can't fail it.
+      # Every trigger above, schedule too, carries the full repository object.
+      # Anything but the two known answers fails: a skip must have its reason.
+      - name: Check that code scanning is available
+        id: check
+        env:
+          GH_TOKEN: {% raw %}${{ github.token }}{% endraw %}
+          VISIBILITY: {% raw %}${{ github.event.repository.visibility }}{% endraw %}
+        run: |
+          available=true
+          if [ "$VISIBILITY" != public ]; then
+            answer="$RUNNER_TEMP/code-scanning"
+            if ! gh api "repos/$GITHUB_REPOSITORY/code-scanning/analyses?per_page=1" >"$answer" 2>&1; then
+              case "$(cat "$answer")" in
+                # Available, before the first upload.
+                *"no analysis found"*) ;;
+                *"Code scanning is not enabled"* | *"Advanced Security must be enabled"*)
+                  available=false
+                  echo "::notice title=CodeQL skipped::Code scanning isn't available on this private repository, so CodeQL's upload would fail. To run it, enable GitHub Code Security in the repository's settings, or make the repository public."
+                  ;;
+                *)
+                  echo "::error title=CodeQL::Couldn't tell whether code scanning is available - the code-scanning API answered: $(tr '\n' ' ' <"$answer")"
+                  exit 1
+                  ;;
+              esac
+            fi
+          fi
+          echo "available=$available" >> "$GITHUB_OUTPUT"
+
+  analyze:
+    needs: code-scanning
+    if: needs.code-scanning.outputs.available == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # checkout
+      security-events: write # upload the analysis results
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    steps:
+      - uses: {{ action("checkout") }}
+        with:
+          persist-credentials: false
+      - uses: {{ action("codeql", "init") }}
+        with:
+          languages: {% raw %}${{ matrix.language }}{% endraw %}
+      - uses: {{ action("codeql", "analyze") }}

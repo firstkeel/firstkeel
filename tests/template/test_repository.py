@@ -10,6 +10,7 @@ import yaml
 
 from blueprint_kit.components.catalog import component
 from blueprint_kit.project_types.catalog import Feature, project_types
+from tests.paths import ROOT
 from tests.rendering import PINNED_VERSIONS, PROJECT_TYPES, Rendered
 
 # What each license_type answer renders: LICENSE's first line, the SPDX
@@ -23,8 +24,8 @@ LICENSES = {
 # features free on public repositories but paid on private ones, and private
 # vulnerability reporting, which private repositories lack altogether. The
 # `production` environment stays: its deployment branches and tags are free.
+# CodeQL stays too: it asks at run time whether code scanning is available.
 PAID_GITHUB_FEATURE_MENTIONS = (
-    "codeql",
     "ruleset",
     "codeowners",
     "branch protection",
@@ -135,17 +136,13 @@ def test_paid_github_features_follow_the_visibility(
     assert answers.get("include_paid_github_features") is recorded
     assert "use_paid_github_features" not in answers
     included = visibility == "public" or paid == "true"
-    codeql = project_dir / ".github/workflows/codeql.yml"
-    assert codeql.exists() is included
-    if included:
-        # setup_git creates every repository private: a public answer skips
-        # CodeQL until the repository goes public, a paid private one runs it.
-        analyze = yaml.safe_load(codeql.read_text())["jobs"]["analyze"]
-        assert analyze.get("if") == (
-            "github.event.repository.visibility == 'public'"
-            if visibility == "public"
-            else None
-        )
+    # Every answer: CodeQL asks at run time whether code scanning is available,
+    # with the job tests/repo/test_codeql.py tests on this repository's copy.
+    codeql = yaml.safe_load((project_dir / ".github/workflows/codeql.yml").read_text())
+    root = yaml.safe_load((ROOT / ".github/workflows/codeql.yml").read_text())
+    assert codeql["jobs"]["code-scanning"] == root["jobs"]["code-scanning"]
+    for key in ("needs", "if"):
+        assert codeql["jobs"]["analyze"][key] == root["jobs"]["analyze"][key]
     assert (project_dir / ".github/rulesets").exists() is included
     assert (project_dir / ".github/CODEOWNERS").exists() is included
     publish = (project_dir / ".github/workflows/publish.yml").read_text()

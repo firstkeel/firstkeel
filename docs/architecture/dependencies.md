@@ -101,11 +101,11 @@ into the workflow.
 **Why:** Without a `version`, setup-uv installs the newest uv, so CI drifts from the
 container and a uv release can break CI with no change in the project. Dependabot bumps
 the `FROM` line but neither a workflow input nor `required-version`, so either would be
-a second pin left behind on every bump. hadolint and shellcheck are read from their
-stages the same way, by `.github/actions/lint-tools/action.yml` - one text in both,
-which a test holds equal. shellcheck's image floats on `stable`, not `latest`, which
-follows its master branch. With `docker_image_lock = latest` the tag is `latest`, which
-setup-uv also floats on. `tests/workflows.py` runs the step against the rendered
+a second pin left behind on every bump. hadolint, shellcheck and betterleaks are read
+from their stages the same way, by `.github/actions/lint-tools/action.yml` - one text in
+both, which a test holds equal. shellcheck's image floats on `stable`, not `latest`,
+which follows its master branch. With `docker_image_lock = latest` the tag is `latest`,
+which setup-uv also floats on. `tests/workflows.py` runs the step against the rendered
 Dockerfile.
 
 A composite action. Dependabot's `directories` adds `/.github/actions/*`, because its
@@ -131,3 +131,33 @@ Playwright's Chromium, a standalone download no package database describes, so
 Chromium's fixes still arrive only with Dependabot's `playwright` bumps.
 
 **Revisit when:** A scanner learns to identify Playwright's Chromium.
+
+## Secrets are scanned with Betterleaks, in git, every commit
+
+**Decision:** This repository and every generated project scan for secrets with
+Betterleaks, pinned like hadolint as a `FROM ... AS betterleaks` stage and configured by
+`.betterleaks.toml` (one text in both, which a test holds equal). The pre-commit hook
+scans what the commit adds, and `scripts/lint` (so pre-push and CI) every commit in the
+history; CI's lint job clones it whole, and a shallow clone fails rather than scan part
+of it. Always `betterleaks git`, never `betterleaks dir`. Not gitleaks, and not GitHub's
+secret scanning.
+
+**Why:** GitHub's push protection needs paid Secret Protection on a private repository.
+gitleaks is free, but its GitHub Action wants a licence key on an organisation's
+repositories, and its original author, who lost control of it, now maintains Betterleaks
+as its successor (MIT, same rule format). The history, not the checkout: a secret a
+later commit deletes is still in every clone, and a hook skipped with `--no-verify` is
+caught at the push or in CI. `dir` reads files git ignores, `.devcontainer/.env` among
+them, while git mode sees only what could leak.
+
+The throwaway database passwords the template renders (`dev-only-password`,
+`ci-password`) are allowed by exact value in `[[allowlists]]`. Not a top-level `filter`:
+in 1.x it replaces the built-in global filter rather than adding to it, which brought
+back findings like `/usr/...` paths when tried. Not a `betterleaks:allow` comment: the
+`ci-password` lines come from macros `docker-compose.yml` shares, and a comment can't
+reach this repository's history, where both values sit in old commits. The pin tracks
+`v1` only.
+
+**Revisit when:** Betterleaks 2 is stable. It drops `[[allowlists]]`, adds global
+filters up, and lets `.betterleaksignore` match exact values: move the allowlist to
+either, then let the pin track v2.

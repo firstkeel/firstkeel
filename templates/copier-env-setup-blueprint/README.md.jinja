@@ -329,14 +329,16 @@ is nothing to update to. The error names the fixes. To ship with a CVE anyway, a
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
 committing them does not activate branch or tag protection. Enable private vulnerability
-reporting in repository settings. CodeQL skips its analysis while the repository is
-private and runs once it is public; see its workflow comments.
+reporting in repository settings.
 {%- elif use_paid_github_features %}
 
 The files in `.github/rulesets/` are definitions to import in GitHub settings;
-committing them does not activate branch or tag protection. CodeQL requires the
-appropriate GitHub security plan; see its workflow comments.
+committing them does not activate branch or tag protection.
 {%- endif %}
+
+CodeQL analyses the code wherever code scanning is available: on a public repository, or
+a private one with GitHub Code Security. Elsewhere the run skips it with a notice saying
+why, so making the repository public or buying the plan turns it on with no change here.
 
 ## GitHub PAT for Agents
 

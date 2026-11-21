@@ -70,6 +70,7 @@ def test_pinned_images_render_for_each_lock(
         "node",
         "hadolint",
         "shellcheck",
+        "betterleaks",
         python_version_spec(python_version).image,
     ]
     images = PINS[Datasource.DOCKER]
