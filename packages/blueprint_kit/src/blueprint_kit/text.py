@@ -1,8 +1,34 @@
 import re
 
+from wcwidth import wcswidth
+
 # The generated project's line length: ruff's default, and rumdl's in its
 # pyproject.toml.
 LINE_LENGTH = 88
+
+
+def display_width(text: str) -> int:
+    """
+    The columns text takes, as rumdl and ruff count a line's length.
+
+    Not len(): a wide character - CJK, most emoji - takes two columns, and a
+    combining mark none, so a line of either would wrap where the linters
+    don't expect it.
+
+    Returns:
+        int: The width in columns.
+
+    Raises:
+        ValueError: If the text holds a control character, which has no width.
+    """
+    width = wcswidth(text)
+    if width < 0:
+        raise ValueError(
+            f"{text!r} holds a control character, which has no display width - "
+            "the questions' validators keep them out of every answer."
+        )
+    return width
+
 
 # A word that would turn the line it starts into a list item, quote, heading,
 # table row or setext underline - so a break must not land before it.
@@ -13,9 +39,11 @@ _BLOCK_MARKER = re.compile(r"[-+*>#|]|\d+[.)]|=+|-+")
 # the source, and the breaks match rumdl's, which never splits a link or an
 # emphasis either. A code span closes on a backtick run as long as the one that
 # opened it, as in CommonMark. An unmatched backtick or asterisk is a plain
-# character.
+# character, and so is a backslash-escaped one - as markdown_text writes an
+# answer - so it never opens a span that runs past a space.
 _WORD = re.compile(
-    r"(?:(?P<ticks>`+)[^`].*?(?<!`)(?P=ticks)(?!`)"
+    r"(?:\\\S"
+    r"|(?P<ticks>`+)[^`].*?(?<!`)(?P=ticks)(?!`)"
     r"|\[[^\]]*\]\([^)\s]*\)"
     r"|(?P<stars>\*\*?)(?=[^\s*])[^*]+?(?<=[^\s*])(?P=stars)"
     r"|[^\s`])+"
@@ -48,8 +76,8 @@ def reflow_text(
     lines: list[list[str]] = []
     for match in _WORD.finditer(text):
         word = " ".join(match[0].split())
-        room = width - len(first if len(lines) == 1 else prefix)
-        if lines and len(" ".join([*lines[-1], word])) <= room:
+        room = width - display_width(first if len(lines) == 1 else prefix)
+        if lines and display_width(" ".join([*lines[-1], word])) <= room:
             lines[-1].append(word)
         else:
             line = [word]

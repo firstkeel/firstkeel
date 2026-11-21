@@ -11,8 +11,9 @@ with app.setup:
 
 @app.cell
 def _():
+    {#- Escaped for Markdown, then for the Python string around it. #}
     mo.md("""
-    # Explore {{ project_name }}
+    # Explore {{ project_name | markdown_text | python_text }}
 
     A starter notebook: change the name and the greeting below follows. Run
     `uv run marimo edit notebooks` to edit it, and replace it with your own.

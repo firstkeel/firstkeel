@@ -1,6 +1,6 @@
 {%- set stack = component_stack(components) -%}
 {
-  "name": "{{ project_name }}",
+  "name": {{ project_name | tojson }},
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "workspaceFolder": "/workspace",

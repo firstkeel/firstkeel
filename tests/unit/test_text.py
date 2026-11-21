@@ -2,7 +2,7 @@
 
 import pytest
 
-from blueprint_kit.text import LINE_LENGTH, reflow_text
+from blueprint_kit.text import LINE_LENGTH, display_width, reflow_text
 
 PROSE = (
     "Each database comes with a small connection module in `src/my_package/` "
@@ -122,3 +122,27 @@ def test_first_prefix_hangs_over_the_continuation_lines() -> None:
 
 def test_first_prefix_counts_towards_the_first_line() -> None:
     assert reflow_text("aaaa bbbb cccc", 12, "", "10. ") == "10. aaaa\nbbbb cccc"
+
+
+def test_escaped_asterisks_are_plain_characters() -> None:
+    # markdown_text's escapes: `\*a b\*` is text, not emphasis to keep whole.
+    assert reflow_text(r"\*a b\*", 4) == "\\*a\nb\\*"
+
+
+@pytest.mark.parametrize(
+    ("value", "width"),
+    [("abc", 3), ("", 0), ("亁亁", 4), ("\U0001f680", 2), ("Cafe\u0301", 4)],
+)
+def test_display_width_counts_columns(value: str, width: int) -> None:
+    assert display_width(value) == width
+
+
+def test_display_width_names_a_control_character() -> None:
+    with pytest.raises(ValueError, match="control character"):
+        display_width("a\x07")
+
+
+def test_wide_characters_count_two_columns() -> None:
+    # Four code points but eight columns, as rumdl measures the line.
+    assert reflow_text("亁亁 亁亁", 8) == "亁亁\n亁亁"
+    assert reflow_text("亁亁 亁", 7) == "亁亁 亁"

@@ -9,6 +9,7 @@ from blueprint_kit import (
 from blueprint_kit import (
     dates,
     executables,
+    quoting,
     releases,
     slug,
     text,
@@ -54,6 +55,12 @@ class CopierExtension(Extension):
         # For answers rendered into shell scripts: is_email lets quotes and `$`
         # through, so an answer must never reach the shell unquoted.
         environment.filters["shell_quote"] = shlex.quote
+        # The same for the other formats a free-text answer lands in: JSON
+        # takes Jinja's own `tojson`, which suits neither Python nor TOML.
+        environment.filters["markdown_text"] = quoting.markdown_text
+        environment.filters["python_string"] = quoting.python_string
+        environment.filters["python_text"] = quoting.python_text
+        environment.filters["toml_string"] = quoting.toml_string
         environment.globals["executable_paths"] = executables.executable_paths
         environment.globals["release_workflows"] = releases.release_workflows
         environment.globals["FIRST_RELEASE_TAG"] = releases.FIRST_RELEASE_TAG
@@ -70,8 +77,11 @@ class CopierExtension(Extension):
         environment.globals["PACKAGE_NAME_MAX_LENGTH"] = (
             validation.PACKAGE_NAME_MAX_LENGTH
         )
-        environment.globals["is_short_text"] = validation.is_short_text
-        environment.globals["text_help"] = validation.text_help
+        environment.globals["is_project_name"] = validation.is_project_name
+        environment.globals["PROJECT_NAME_HELP"] = validation.PROJECT_NAME_HELP
+        environment.globals["is_project_description"] = (
+            validation.is_project_description
+        )
         environment.globals["PROJECT_DESCRIPTION_HELP"] = (
             validation.PROJECT_DESCRIPTION_HELP
         )

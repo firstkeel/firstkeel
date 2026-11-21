@@ -112,8 +112,8 @@ def create_app() -> FastAPI:
     configure_logging()
     _route_uvicorn_logs_to_root()
     app = FastAPI(
-        title={{ project_name | tojson }},
-        description={{ project_description | tojson }},
+        title={{ project_name | python_string }},
+        description={{ project_description | python_string }},
     )
     app.include_router(router)
     return app

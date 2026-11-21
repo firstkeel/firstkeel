@@ -31,12 +31,12 @@ _tasks:
 project_name:
   type: str
   help: >-
-    Human-readable project name (at most {{ PROJECT_NAME_MAX_LENGTH }}
-    characters).
+    Human-readable project name (letters, digits, spaces and simple
+    punctuation; at most {{ PROJECT_NAME_MAX_LENGTH }} characters).
   default: Paradox Specifier
   validator: >-
-    {% if not is_short_text(project_name, PROJECT_NAME_MAX_LENGTH) %}
-    project_name {{ text_help(PROJECT_NAME_MAX_LENGTH) }}
+    {% if not is_project_name(project_name) %}
+    project_name {{ PROJECT_NAME_HELP }}
     {% endif %}
 
 target_name:
@@ -107,11 +107,11 @@ features:
 project_description:
   type: str
   help: >-
-    Short project description (at most {{ PROJECT_DESCRIPTION_MAX_LENGTH }}
-    characters).
+    Short, one-line project description (at most
+    {{ PROJECT_DESCRIPTION_MAX_LENGTH }} characters).
   default: "{{ project_type_spec(project_type).description }}"
   validator: >-
-    {% if not is_short_text(project_description, PROJECT_DESCRIPTION_MAX_LENGTH) %}
+    {% if not is_project_description(project_description) %}
     project_description {{ PROJECT_DESCRIPTION_HELP }}
     {% endif %}
 
