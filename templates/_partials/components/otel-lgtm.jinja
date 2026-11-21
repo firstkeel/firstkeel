@@ -10,10 +10,11 @@ OTEL_EXPORTER_OTLP_ENDPOINT: http://{{ host }}:{{ server.port }}
 {%- endmacro %}
 
 {%- macro service_env(credential) -%}
-# Nothing leaves the machine: Grafana's usage reports, update checks, news
-# feed, Gravatar avatars, external snapshots and plugin downloads are off, as
-# are Tempo's, Loki's and Pyroscope's usage reports. Without the downloads,
-# only what the pinned image contains runs - Explore, not the Drilldown apps.
+# Kept local where the image allows: Grafana's usage reports, update checks,
+# news feed, Gravatar avatars, external snapshots and plugin downloads are off,
+# as are Tempo's, Loki's and Pyroscope's usage reports. A newer image may add
+# one these don't cover. Without the downloads, only what the pinned image
+# contains runs - Explore, not the Drilldown apps.
 GF_ANALYTICS_REPORTING_ENABLED: "false"
 GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
 GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
@@ -61,9 +62,10 @@ minute, the SDK's default export interval.
 
 {% filter reflow_text %}
 Logs are not sent there: they stay in the dev server's terminal, so Grafana's "Logs
-for this span" stays empty. Search the terminal for a trace's ID instead. Nothing
-leaves the machine: the service turns off the image's usage reports, update checks and
-plugin downloads. The telemetry lasts until the container is rebuilt. The service
+for this span" stays empty. Search the terminal for a trace's ID instead. The
+traces and metrics stay on the machine, and the service turns off the image's usage
+reports, update checks and plugin downloads - as far as the pinned image goes: a newer
+one may add a report these settings don't cover. The telemetry lasts until the container is rebuilt. The service
 takes about a gigabyte of RAM; to drop it, answer `observability` with nothing on
 `copier update`.
 {% endfilter %}

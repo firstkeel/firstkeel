@@ -242,14 +242,13 @@ def check_selection(selected: list[Component]) -> None:
 
     Raises:
         ComponentError: If two of them conflict, claim what only one can have,
-            or lack the category they are asked with - the message names them
-            and the fix.
+            or lack what they are asked with - the message names them and the
+            fix.
     """
     names = {spec.name for spec in selected}
-    present = names | {str(spec.category) for spec in selected}
     for spec in selected:
         needed = ASKED_WITH.get(spec.category, frozenset())
-        if needed and not needed & present:
+        if needed and not any(_holds(trigger, names) for trigger in needed):
             raise ComponentError(
                 f"{spec.name} is only used with {' or '.join(sorted(needed))}, "
                 f"which this project lacks - add one, or leave {spec.category} empty"

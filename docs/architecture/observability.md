@@ -139,14 +139,23 @@ everything to that address.
 **Revisit when:** A dev-only service holds data worth keeping. Then it gets a
 `data_path`, and its major is held like the databases'.
 
-## Nothing the viewer runs leaves the machine
+## The viewer is local, and its phone-home is off where we know of it
 
-**Decision:** The service's environment turns off Grafana's usage reports, update and
-plugin-update checks, news feed, Gravatar avatars, external snapshots, plugin preinstall
-and signing-key download. It also passes `-reporting.enabled=false` to Tempo and Loki,
-and `-usage-stats.enabled=false` to Pyroscope, through the image's `*_EXTRA_ARGS`.
+**Decision:** The viewer runs on the machine and needs no account. Its traces and
+metrics go nowhere else: the service gets no `OTEL_EXPORTER_OTLP_ENDPOINT`. Its
+environment also turns off Grafana's usage reports, update and plugin-update checks,
+news feed, Gravatar avatars, external snapshots, plugin preinstall and signing-key
+download, and passes `-reporting.enabled=false` to Tempo and Loki and
+`-usage-stats.enabled=false` to Pyroscope through the image's `*_EXTRA_ARGS`. That part
+is best effort: Dependabot bumps the image in a generated project with no one rechecking
+it. We turned down Grafana Cloud's free tier as the dev default.
 
-**Why:** Development stays local. The image phones home in more places than Grafana's
+**Why:** A local tool is preferred when one does the job: it works without an account or
+a connection, and dev data stays on the machine. Here one does, at the cost of RAM. A
+hosted backend is still one variable away: point the workspace's
+`OTEL_EXPORTER_OTLP_ENDPOINT` (and `OTEL_EXPORTER_OTLP_HEADERS`) at it instead. A usage
+report a newer image adds before these settings cover it is a minor slip, not worth
+holding every bump back for review. The image phones home in more places than Grafana's
 three analytics settings. Tempo, Loki and Pyroscope each report usage to
 `stats.grafana.org` by default (their `-help`, 2026-11). The Drilldown apps aren't in
 the image: on its first start Grafana 13 downloaded 12 plugins from grafana.com. Six
@@ -160,9 +169,11 @@ they opened no connection outside the machine in four minutes. With the image's
 defaults, Grafana reached grafana.com and storage.googleapis.com within seconds.
 Prometheus and the collector have no phone-home.
 
-**Revisit when:** An image upgrade adds a component, or a new Grafana adds an outbound
-default. Grep the binaries for `stats.grafana.org` and watch the connections again. Also
-revisit if the image starts bundling the Drilldown apps.
+**Revisit when:** A hosted viewer does clearly more for development than a local one, or
+the RAM matters more than staying local. When the template's pin moves and the image
+adds a component, or a new Grafana adds an outbound default, grep the binaries for
+`stats.grafana.org` and watch the connections again. Also revisit if the image starts
+bundling the Drilldown apps.
 
 ## Development logs stay in the terminal
 
