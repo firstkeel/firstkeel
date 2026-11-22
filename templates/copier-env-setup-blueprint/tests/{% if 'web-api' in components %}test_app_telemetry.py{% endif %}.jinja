@@ -1,0 +1,172 @@
+"""Tests for how {{ package_name }}.app ties requests to their traces."""
+
+import functools
+import json
+import logging
+from collections.abc import Iterator
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.responses import StreamingResponse
+from fastapi.testclient import TestClient
+from opentelemetry import trace
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
+from opentelemetry.trace import SpanKind, StatusCode
+
+from {{ package_name }}.app import create_app
+from {{ package_name }}.telemetry import configure_telemetry
+
+
+@functools.cache
+def _attach_exporter() -> InMemorySpanExporter:
+    """Add one in-memory exporter to the process's provider, once."""
+    provider = trace.get_tracer_provider()
+    assert isinstance(provider, TracerProvider)
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return exporter
+
+
+@pytest.fixture
+def spans() -> InMemorySpanExporter:
+    """
+    Collect the spans this test ends.
+
+    Not session-scoped: configure_telemetry must run after conftest has
+    cleared the developer's OTEL_* variables.
+    """
+    configure_telemetry()
+    exporter = _attach_exporter()
+    exporter.clear()
+    return exporter
+
+
+def app_with_test_routes() -> FastAPI:
+    """
+    The app, with routes that log and fail.
+
+    Built in the test body by the tests that read its logs: the handler binds
+    the `sys.stderr` of the moment, and capsys swaps that in for the test's
+    call only.
+    """
+    app = create_app()
+
+    @app.get("/log")
+    def log_something() -> None:
+        logging.getLogger("tests.telemetry").info("inside")
+
+    @app.get("/boom")
+    def fail() -> None:
+        raise RuntimeError("boom")
+
+    @app.get("/late-boom")
+    def fail_mid_response() -> StreamingResponse:
+        def chunks() -> Iterator[bytes]:
+            yield b"partial"
+            raise RuntimeError("late boom")
+
+        return StreamingResponse(chunks())
+
+    return app
+
+
+@pytest.fixture
+def client() -> Iterator[TestClient]:
+    with TestClient(app_with_test_routes()) as client:
+        yield client
+
+
+def server_span(spans: InMemorySpanExporter) -> ReadableSpan:
+    """The one request span; FastAPI's operation spans are its children."""
+    (span,) = [s for s in spans.get_finished_spans() if s.kind is SpanKind.SERVER]
+    return span
+
+
+def ids(span: ReadableSpan) -> tuple[str, str]:
+    assert span.context is not None
+    return (
+        trace.format_trace_id(span.context.trace_id),
+        trace.format_span_id(span.context.span_id),
+    )
+
+
+def json_lines(stderr: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in stderr.splitlines()]
+
+
+def test_request_logs_carry_the_trace_id(
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    with TestClient(app_with_test_routes()) as client:
+        client.get("/log")
+
+    (record,) = [
+        r for r in json_lines(capsys.readouterr().err) if r["message"] == "inside"
+    ]
+    assert record["trace_id"] == ids(server_span(spans))[0]
+    # The endpoint's own span, one of FastAPI's operation spans.
+    assert record["span_id"] in {ids(span)[1] for span in spans.get_finished_spans()}
+
+
+def test_the_trace_id_is_handed_back_to_the_client(
+    spans: InMemorySpanExporter, client: TestClient
+) -> None:
+    response = client.get("/greetings/Ada")
+
+    span = server_span(spans)
+    trace_id, span_id = ids(span)
+    assert span.context is not None
+    flags = f"{span.context.trace_flags:02x}"
+    assert response.headers["traceresponse"] == f"00-{trace_id}-{span_id}-{flags}"
+
+
+def test_health_probes_are_not_traced(
+    spans: InMemorySpanExporter, client: TestClient
+) -> None:
+    response = client.get("/health")
+    assert spans.get_finished_spans() == ()
+    assert "traceresponse" not in response.headers
+
+    client.get("/greetings/health")
+    assert server_span(spans).name == "GET /greetings/{name}"
+
+
+def test_an_unhandled_error_is_logged_once_inside_its_span(
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    with TestClient(app_with_test_routes()) as client:
+        response = client.get("/boom")
+
+    assert response.status_code == 500
+    assert response.text == "Internal Server Error"
+    (record,) = [
+        r for r in json_lines(capsys.readouterr().err) if r["level"] == "ERROR"
+    ]
+    assert record["message"] == "unhandled error in GET '/boom'"
+    assert "RuntimeError: boom" in record["exception"]
+    span = server_span(spans)
+    assert (record["trace_id"], record["span_id"]) == ids(span)
+    assert span.status.status_code is StatusCode.ERROR
+    assert [event.name for event in span.events] == ["exception"]
+
+
+def test_an_error_after_the_response_started_reaches_the_server(
+    spans: InMemorySpanExporter, client: TestClient
+) -> None:
+    with pytest.raises(RuntimeError, match="late boom"):
+        client.get("/late-boom")
+
+    assert server_span(spans).status.status_code is StatusCode.ERROR

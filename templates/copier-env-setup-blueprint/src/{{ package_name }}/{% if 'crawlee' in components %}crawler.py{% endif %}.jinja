@@ -20,8 +20,16 @@ restart needs Crawlee's FileSystemStorageClient and a named RequestQueue
 instead - they live under CRAWLEE_STORAGE_DIR, which the devcontainer points
 into the data folder.
 
+{% if 'crawler-service' in components -%}
+The service runs it traced - printing one JSON line per page it reached, and
+sending the crawl's trace and metrics wherever OTEL_EXPORTER_OTLP_ENDPOINT
+points: `uv run python -m {{ package_name }}.crawler_service https://example.com`.
+`python -m {{ package_name }}.crawler` runs the same crawl untraced, for a
+quick look without the service's set-up.
+{%- else -%}
 Run it - `uv run python -m {{ package_name }}.crawler https://example.com` - to
 print one JSON line per page it reached.
+{%- endif %}
 """
 
 import argparse
@@ -34,10 +42,12 @@ from urllib.parse import urlsplit
 
 from crawlee import ConcurrencySettings
 from crawlee.crawlers import ParselCrawler, ParselCrawlingContext
+from crawlee.http_clients import HttpClient, ImpitHttpClient
 from crawlee.request_loaders import ThrottlingRequestManager
+from crawlee.statistics import FinalStatistics
 from crawlee.storage_clients import MemoryStorageClient
 from crawlee.storages import RequestQueue
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from {{ package_name }}.logging_config import configure_logging
 
@@ -51,9 +61,23 @@ class Page(BaseModel):
     title: str | None
 
 
+class CrawlResult(BaseModel):
+    """What a crawl brought back: the pages, and Crawlee's count of the requests."""
+
+    model_config = ConfigDict(frozen=True)
+
+    pages: list[Page]
+    # Requests finished and failed, and how often they were retried: a crawl
+    # that reached no page may have failed every request, or found none.
+    statistics: FinalStatistics
+
+
 @asynccontextmanager
 async def open_crawler(
-    start_urls: Sequence[str], *, max_requests: int = 50
+    start_urls: Sequence[str],
+    *,
+    max_requests: int = 50,
+    http_client: HttpClient | None = None,
 ) -> AsyncIterator[ParselCrawler]:
     """
     Set up a polite crawler for the hosts of the start pages.
@@ -67,6 +91,8 @@ async def open_crawler(
             throttles.
         max_requests: How many pages to fetch at most - a crawl that follows
             links needs a bound.
+        http_client: What fetches the pages, robots.txt included. None:
+            Crawlee's default client, ImpitHttpClient.
 
     Yields:
         ParselCrawler: The crawler - add its handlers to `crawler.router`,
@@ -92,6 +118,7 @@ async def open_crawler(
         yield ParselCrawler(
             storage_client=storage_client,
             request_manager=requests,
+            http_client=http_client or ImpitHttpClient(),
             max_requests_per_crawl=max_requests,
             respect_robots_txt_file=True,
             concurrency_settings=ConcurrencySettings(
@@ -104,19 +131,28 @@ async def open_crawler(
         await requests.drop()
 
 
-async def crawl(start_urls: Sequence[str], *, max_requests: int = 50) -> list[Page]:
+async def crawl(
+    start_urls: Sequence[str],
+    *,
+    max_requests: int = 50,
+    http_client: HttpClient | None = None,
+) -> CrawlResult:
     """
     Visit the start pages and the same-host pages they link to.
 
     Args:
         start_urls: Where the crawl begins.
         max_requests: How many pages to fetch at most.
+        http_client: What fetches the pages. None: Crawlee's default client.
 
     Returns:
-        list[Page]: Every page reached, in the order they were crawled.
+        CrawlResult: Every page reached, in the order they were crawled, and
+            the statistics of the requests behind them.
     """
     pages: list[Page] = []
-    async with open_crawler(start_urls, max_requests=max_requests) as crawler:
+    async with open_crawler(
+        start_urls, max_requests=max_requests, http_client=http_client
+    ) as crawler:
 
         @crawler.router.default_handler
         async def record_page(context: ParselCrawlingContext) -> None:
@@ -124,26 +160,41 @@ async def crawl(start_urls: Sequence[str], *, max_requests: int = 50) -> list[Pa
             pages.append(Page(url=context.request.url, title=title))
             await context.enqueue_links(strategy="same-hostname")
 
-        await crawler.run(list(start_urls))
-    return pages
+        statistics = await crawler.run(list(start_urls))
+    return CrawlResult(pages=pages, statistics=statistics)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
-    """Crawl from the URLs the command line names; print each page as JSON."""
+def argument_parser(prog: str) -> argparse.ArgumentParser:
+    """
+    Describe the command line: the start URLs, and how many pages at most.
+
+    Returns:
+        argparse.ArgumentParser: The parser, named `prog` in its help.
+    """
     parser = argparse.ArgumentParser(
-        prog="python -m {{ package_name }}.crawler",
+        prog=prog,
         description="Crawl a site over HTTP and print one JSON line per page.",
     )
     parser.add_argument("urls", nargs="+", metavar="url", help="where to start")
     parser.add_argument(
         "--max-requests", type=int, default=50, help="pages to fetch at most"
     )
-    arguments = parser.parse_args(argv)
-    configure_logging()
-    pages = asyncio.run(crawl(arguments.urls, max_requests=arguments.max_requests))
-    for page in pages:
+    return parser
+
+
+def report(result: CrawlResult) -> None:
+    """Print each page as one JSON line, and log how many there were."""
+    for page in result.pages:
         print(page.model_dump_json())  # noqa: T201 - the command's output
-    logger.info("Crawled %d pages", len(pages))
+    logger.info("Crawled %d pages", len(result.pages))
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """Crawl from the URLs the command line names; print each page as JSON."""
+    prog = "python -m {{ package_name }}.crawler"
+    arguments = argument_parser(prog).parse_args(argv)
+    configure_logging()
+    report(asyncio.run(crawl(arguments.urls, max_requests=arguments.max_requests)))
 
 
 if __name__ == "__main__":

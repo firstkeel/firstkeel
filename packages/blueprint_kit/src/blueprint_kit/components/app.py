@@ -33,9 +33,12 @@ COMPONENTS: tuple[Component, ...] = (
         name="crawler-service",
         category=Category.APP,
         label="Crawler service - Crawlee, shipped as a container image",
-        requires=("crawlee",),
+        # crawler.py stays free of OpenTelemetry - the python-project type
+        # shares it. crawler_service.py runs it traced - see
+        # docs/architecture/observability.md.
+        requires=("crawlee", "opentelemetry"),
         service_image=ServiceImage(
-            command=("python", "-m", "{package}.crawler"),
+            command=("python", "-m", "{package}.crawler_service"),
             takes_arguments=True,
             example_arguments=("https://example.com",),
         ),

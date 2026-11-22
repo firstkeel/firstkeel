@@ -16,6 +16,8 @@ include_examples: true
 license_type: mit
 notebooks:
   - marimo
+observability:
+  - otel-lgtm
 package_name: crawler_test
 project_description: A web crawler service.
 project_name: Crawler Test

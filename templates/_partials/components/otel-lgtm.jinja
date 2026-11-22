@@ -3,17 +3,18 @@
 {%- macro workspace_env(host, credential) -%}
 {% filter reflow_text(width=82, prefix="# ") %}
 {#- docker-compose.yml indents this by 6; CI never gets it, a dev-only service. #}
-The dev server exports its traces and metrics to the otel-lgtm service. The tests
-export nothing: tests/conftest.py clears every OTEL_* variable.
+What runs in the workspace exports its traces and metrics to the otel-lgtm
+service. The tests export nothing: tests/conftest.py clears every OTEL_* variable.
 {% endfilter %}
 OTEL_EXPORTER_OTLP_ENDPOINT: http://{{ host }}:{{ server.port }}
 {%- endmacro %}
 
 {%- macro service_env(credential) -%}
-# Nothing leaves the machine: Grafana's usage reports, update checks, news
-# feed, Gravatar avatars, external snapshots and plugin downloads are off, as
-# are Tempo's, Loki's and Pyroscope's usage reports. Without the downloads,
-# only what the pinned image contains runs - Explore, not the Drilldown apps.
+# Kept local where the image allows: Grafana's usage reports, update checks,
+# news feed, Gravatar avatars, external snapshots and plugin downloads are off,
+# as are Tempo's, Loki's and Pyroscope's usage reports. A newer image may add
+# one these don't cover. Without the downloads, only what the pinned image
+# contains runs - Explore, not the Drilldown apps.
 GF_ANALYTICS_REPORTING_ENABLED: "false"
 GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
 GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
@@ -47,23 +48,26 @@ forwarded port on localhost do.
 The `otel-lgtm` service runs Grafana's
 [otel-lgtm](https://github.com/grafana/docker-otel-lgtm) image: an OpenTelemetry
 collector, Tempo for traces, Prometheus for metrics and Grafana to look at them. The
-workspace's `OTEL_EXPORTER_OTLP_ENDPOINT` points at it, so the dev server exports its
-traces and metrics there. The tests export nothing.
+workspace's `OTEL_EXPORTER_OTLP_ENDPOINT` points at it, so what you run in the workspace
+exports its traces and metrics there. The tests export nothing.
 {% endfilter %}
 
 {% filter reflow_text %}
 Open Grafana on the port VS Code forwards as "Grafana" (usually
 <http://localhost:3000>); it lets you in as admin without a password. In Explore,
-Tempo finds each request's trace, with an unhandled exception's stack trace on its
-span, and Prometheus has `http_server_request_duration_seconds`. Metrics arrive once a
-minute, the SDK's default export interval.
+Tempo finds each trace - an API request's, a crawl's - with an unhandled exception's
+stack trace on its span. Prometheus has the HTTP duration metrics:
+`http_server_request_duration_seconds` for requests served,
+`http_client_request_duration_seconds` for requests made. Metrics arrive once a minute,
+the SDK's default export interval, and when a process exits.
 {% endfilter %}
 
 {% filter reflow_text %}
-Logs are not sent there: they stay in the dev server's terminal, so Grafana's "Logs
-for this span" stays empty. Search the terminal for a trace's ID instead. Nothing
-leaves the machine: the service turns off the image's usage reports, update checks and
-plugin downloads. The telemetry lasts until the container is rebuilt. The service
+Logs are not sent there: they stay in the terminal that ran the process, so Grafana's
+"Logs for this span" stays empty. Search the terminal for a trace's ID instead. The
+traces and metrics stay on the machine, and the service turns off the image's usage
+reports, update checks and plugin downloads - as far as the pinned image goes: a newer
+one may add a report these settings don't cover. The telemetry lasts until the container is rebuilt. The service
 takes about a gigabyte of RAM; to drop it, answer `observability` with nothing on
 `copier update`.
 {% endfilter %}

@@ -224,6 +224,22 @@ def test_full_chromium_decides_the_install(
     assert answers["full_chromium"] is full
 
 
+def test_a_plain_project_crawls_without_opentelemetry(rendered: Rendered) -> None:
+    # crawler.py is shared with the crawler service, which traces it from
+    # crawler_service.py: a project without an image gets neither the SDK nor
+    # the API, and is told to run the module itself.
+    project_dir = rendered('web_automation=["crawlee"]', "harnesses=[]")
+    assert not (project_dir / "src/sample_project/crawler_service.py").exists()
+    assert not (project_dir / "src/sample_project/telemetry.py").exists()
+    assert "opentelemetry" not in (project_dir / "pyproject.toml").read_text()
+    crawler = (project_dir / "src/sample_project/crawler.py").read_text()
+    assert "opentelemetry" not in crawler
+    assert "crawler_service" not in crawler
+    readme = (project_dir / "README.md").read_text()
+    assert "| `uv run python -m sample_project.crawler https://example.com` |" in readme
+    assert "crawler_service" not in readme
+
+
 def test_full_chromium_is_asked_only_with_playwright(rendered: Rendered) -> None:
     project_dir = rendered('web_automation=["crawlee"]', "harnesses=[]")
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
@@ -246,7 +262,10 @@ def test_the_crawler_service_ships_the_crawler(
     stage = "runtime" if playwright else "base"
     assert f"\nFROM {stage} AS service\n" in dockerfile
     service = dockerfile[dockerfile.index("AS service\n") : dockerfile.index("AS dev")]
-    assert '\nENTRYPOINT ["python", "-m", "sample_project.crawler"]\n' in service
+    # The traced entry point - crawler.py itself has no OpenTelemetry.
+    assert (
+        '\nENTRYPOINT ["python", "-m", "sample_project.crawler_service"]\n' in service
+    )
     assert "\nUSER 10001\n" in service
     assert "ENV CRAWLEE_STORAGE_DIR=/data/crawlee\n" in service
     assert "EXPOSE" not in service
@@ -267,7 +286,17 @@ def test_the_crawler_service_ships_the_crawler(
 
     readme = (project_dir / "README.md").read_text()
     assert "- `crawlee`, needed by `crawler-service`\n" in readme
-    assert "\npython -m sample_project.crawler\n" in readme
+    assert "- `opentelemetry`, needed by `crawler-service`" in readme
+    assert "\npython -m sample_project.crawler_service\n" in readme
+    # Every command a developer is told to run is the traced one: the
+    # untraced module would show nothing in the trace viewer.
+    run = "uv run python -m sample_project.crawler_service https://example.com"
+    assert f"| `{run}` |" in readme
+    assert "uv run python -m sample_project.crawler " not in readme
+    assert "uv run python -m sample_project.crawler https" not in readme
+    crawler = (project_dir / "src/sample_project/crawler.py").read_text()
+    assert run in crawler
+    assert "opentelemetry" not in crawler
     security = (project_dir / "SECURITY.md").read_text()
     assert "production image" in security
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())

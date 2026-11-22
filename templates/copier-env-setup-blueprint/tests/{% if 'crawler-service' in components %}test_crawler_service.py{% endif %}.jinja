@@ -1,0 +1,692 @@
+"""
+Tests for {{ package_name }}.crawler_service - a crawl as one trace.
+
+The site is served on localhost and remembers the headers each request came
+with. The tests of what reaches a collector run the service as a process of
+its own, as the image does, against a local OTLP/HTTP receiver: an in-memory
+exporter can't show that the export happens before the process exits.
+"""
+
+import asyncio
+import functools
+import inspect
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+import pytest
+from crawlee import Request
+from crawlee.http_clients import HttpClient, ImpitHttpClient
+from crawlee.statistics import FinalStatistics
+from opentelemetry import trace
+from opentelemetry.proto.collector.metrics.v1.metrics_service_pb2 import (
+    ExportMetricsServiceRequest,
+)
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+    ExportTraceServiceRequest,
+)
+from opentelemetry.proto.common.v1.common_pb2 import KeyValue
+from opentelemetry.proto.metrics.v1.metrics_pb2 import Metric
+from opentelemetry.proto.trace.v1.trace_pb2 import Span, Status
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
+from opentelemetry.trace import SpanKind, StatusCode
+
+from {{ package_name }} import crawler_service
+from {{ package_name }}.crawler import (
+    CrawlResult,
+    Page,
+)
+from {{ package_name }}.crawler_service import (
+    STOPPED,
+    TracedHttpClient,
+    fetch_attributes,
+    main,
+    outcome_counts,
+    redact_url,
+)
+from {{ package_name }}.telemetry import configure_telemetry
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+
+# What an instrumented HTTP client would add: none may reach a crawled site.
+TRACE_HEADERS = frozenset({"traceparent", "tracestate", "baggage"})
+
+# Long enough to SIGTERM the crawl mid-fetch, short enough for Crawlee to let
+# the fetch finish within the stop grace.
+SLOW_SECONDS = 2
+
+PAGES = {
+    "/robots.txt": (200, "User-agent: *\n"),
+    "/index.html": (200, '<title>Home</title><a href="/about.html">About</a>'),
+    "/about.html": (200, "<title>About</title>"),
+    "/fail.html": (500, "<title>Down</title>"),
+    "/slow.html": (200, "<title>Slow</title>"),
+}
+
+
+@dataclass
+class Site:
+    """A site on localhost, and what each request to it looked like."""
+
+    url: str = ""
+    paths: list[str] = field(default_factory=list)
+    headers: list[dict[str, str]] = field(default_factory=list)
+
+
+@pytest.fixture
+def site() -> Iterator[Site]:
+    """Serve PAGES on a free port - yields the site, its URL ending in `/`."""
+    seen = Site()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.headers.append({k.lower(): v for k, v in self.headers.items()})
+            seen.paths.append(self.path)
+            if self.path == "/slow.html":
+                time.sleep(SLOW_SECONDS)
+            status, body = PAGES.get(self.path, (404, ""))
+            content = body.encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            """Keep the access log out of the test output."""
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        seen.url = f"http://127.0.0.1:{server.server_port}/"
+        yield seen
+        server.shutdown()
+        thread.join()
+
+
+@functools.cache
+def _attach_exporter() -> InMemorySpanExporter:
+    """Add one in-memory exporter to the process's provider, once."""
+    provider = trace.get_tracer_provider()
+    assert isinstance(provider, TracerProvider)
+    exporter = InMemorySpanExporter()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    return exporter
+
+
+@pytest.fixture
+def spans() -> InMemorySpanExporter:
+    """Collect the spans this test ends - after conftest cleared OTEL_*."""
+    configure_telemetry()
+    exporter = _attach_exporter()
+    exporter.clear()
+    return exporter
+
+
+@pytest.fixture(autouse=True)
+def flushes(monkeypatch: pytest.MonkeyPatch) -> list[bool]:
+    """
+    Count main()'s calls to shutdown_telemetry, and keep the SDK running.
+
+    Shut down, the process's providers would drop the spans of every later
+    test in this worker. The tests that run the service as a process check
+    the real shutdown.
+    """
+    calls: list[bool] = []
+    monkeypatch.setattr(
+        crawler_service, "shutdown_telemetry", lambda: calls.append(True)
+    )
+    return calls
+
+
+def run_main(*argv: str) -> int | str | None:
+    """Call main() in-process; return the exit status it would end with."""
+    try:
+        main(list(argv))
+    except SystemExit as exit_:
+        return exit_.code
+    return 0
+
+
+def json_lines(stderr: str) -> list[dict[str, Any]]:
+    return [json.loads(line) for line in stderr.splitlines()]
+
+
+def the_root(spans: InMemorySpanExporter) -> ReadableSpan:
+    (root,) = [span for span in spans.get_finished_spans() if span.name == "crawl"]
+    assert root.parent is None
+    return root
+
+
+def fetches(spans: InMemorySpanExporter) -> list[ReadableSpan]:
+    return [s for s in spans.get_finished_spans() if s.kind is SpanKind.CLIENT]
+
+
+def full_url(span: ReadableSpan) -> object:
+    return (span.attributes or {}).get("url.full")
+
+
+def trace_id(span: ReadableSpan) -> str:
+    assert span.context is not None
+    return trace.format_trace_id(span.context.trace_id)
+
+
+def statistics(**counts: Any) -> FinalStatistics:
+    """Crawlee's statistics of a run - zero, but for `counts`."""
+    fields: dict[str, Any] = {
+        "requests_finished": 0,
+        "requests_failed": 0,
+        "retry_histogram": [0],
+        "request_avg_failed_duration": None,
+        "request_avg_finished_duration": None,
+        "requests_finished_per_minute": 0.0,
+        "requests_failed_per_minute": 0.0,
+        "request_total_duration": timedelta(),
+        "requests_total": 0,
+        "crawler_runtime": timedelta(),
+    }
+    return FinalStatistics(**(fields | counts))
+
+
+def test_a_crawl_is_one_trace(
+    site: Site, spans: InMemorySpanExporter, flushes: list[bool]
+) -> None:
+    assert run_main(f"{site.url}index.html") == 0
+
+    root = the_root(spans)
+    assert root.context is not None
+    # robots.txt is fetched through the same client, so it is traced too.
+    assert sorted(str(full_url(span)) for span in fetches(spans)) == [
+        f"{site.url}about.html",
+        f"{site.url}index.html",
+        f"{site.url}robots.txt",
+    ]
+    for span in fetches(spans):
+        assert span.name == "GET"
+        assert span.parent is not None
+        assert span.parent.span_id == root.context.span_id
+        assert span.status.status_code is StatusCode.UNSET
+        assert span.attributes is not None
+        assert span.attributes["http.response.status_code"] == 200
+        assert span.attributes["server.address"] == "127.0.0.1"
+    assert root.attributes is not None
+    assert root.attributes["crawler.request.finished_count"] == 2
+    assert root.attributes["crawler.request.failed_count"] == 0
+    assert flushes == [True]
+
+
+def test_every_log_line_of_the_run_carries_its_trace_id(
+    site: Site,
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    run_main(f"{site.url}index.html")
+
+    records = [
+        record
+        for record in json_lines(capsys.readouterr().err)
+        # Written while telemetry is set up, before the crawl.
+        if record["logger"] != "{{ package_name }}.telemetry"
+    ]
+    assert {record.get("trace_id") for record in records} == {trace_id(the_root(spans))}
+    # Crawlee's own lines among them.
+    assert any(record["logger"] == "ParselCrawler" for record in records)
+
+
+def test_no_trace_context_reaches_the_crawled_site(
+    site: Site, spans: InMemorySpanExporter
+) -> None:
+    run_main(f"{site.url}index.html")
+
+    # Every request the site saw was made inside a span...
+    assert len(site.headers) == len(fetches(spans)) == 3
+    # ...and none of them said so.
+    for headers in site.headers:
+        assert not TRACE_HEADERS & headers.keys(), headers
+
+
+def test_each_failed_attempt_is_an_error_span(
+    site: Site, spans: InMemorySpanExporter
+) -> None:
+    # The crawl ran, though a page failed: no reason to fail the job.
+    assert run_main(f"{site.url}fail.html") == 0
+
+    attempts = [
+        span for span in fetches(spans) if full_url(span) == f"{site.url}fail.html"
+    ]
+    # Crawlee's default: the first attempt and three retries.
+    assert [
+        (span.attributes or {}).get("http.request.resend_count") for span in attempts
+    ] == [None, 1, 2, 3]
+    for span in attempts:
+        assert span.status.status_code is StatusCode.ERROR
+        assert span.attributes is not None
+        assert span.attributes["error.type"] == "500"
+    root = the_root(spans)
+    assert root.attributes is not None
+    assert root.attributes["crawler.request.failed_count"] == 1
+    assert root.attributes["crawler.request.retry_count"] == 3
+
+
+def test_send_request_and_stream_are_traced(
+    site: Site, spans: InMemorySpanExporter
+) -> None:
+    async def fetch_both() -> bytes:
+        async with TracedHttpClient() as client:
+            await client.send_request(f"{site.url}robots.txt")
+            async with client.stream(f"{site.url}about.html") as response:
+                return b"".join([chunk async for chunk in response.read_stream()])
+
+    assert asyncio.run(fetch_both()) == b"<title>About</title>"
+
+    assert [full_url(span) for span in fetches(spans)] == [
+        f"{site.url}robots.txt",
+        f"{site.url}about.html",
+    ]
+    assert not TRACE_HEADERS & {key for headers in site.headers for key in headers}
+
+
+def test_a_fetch_that_raises_is_an_error_span(spans: InMemorySpanExporter) -> None:
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        closed = f"http://127.0.0.1:{unused.getsockname()[1]}/"
+
+    async def fetch() -> None:
+        async with TracedHttpClient() as client:
+            await client.crawl(Request.from_url(closed))
+
+    with pytest.raises(Exception) as raised:  # noqa: PT011 - the client's own type
+        asyncio.run(fetch())
+
+    (span,) = fetches(spans)
+    error = type(raised.value)
+    assert span.status.status_code is StatusCode.ERROR
+    assert span.attributes is not None
+    assert span.attributes["error.type"] == f"{error.__module__}.{error.__qualname__}"
+    assert [event.name for event in span.events] == ["exception"]
+
+
+def interface(client: type) -> set[str]:
+    """The methods and properties of Crawlee's client interface a crawler calls."""
+    return {
+        name
+        for name, member in inspect.getmembers(client)
+        if (callable(member) or isinstance(member, property))
+        and (not name.startswith("_") or name in {"__aenter__", "__aexit__"})
+    }
+
+
+def test_the_wrapper_overrides_every_method_of_crawlees_client() -> None:
+    # A method Crawlee adds to HttpClient would otherwise run the base class's
+    # code on the wrapper - untraced, or not reaching the wrapped client.
+    missing = interface(HttpClient) - set(vars(TracedHttpClient))
+
+    assert not missing, f"TracedHttpClient doesn't forward {sorted(missing)}"
+    assert {"crawl", "send_request", "stream", "cleanup", "active"} <= interface(
+        HttpClient
+    )
+
+
+def test_the_wrapper_opens_and_closes_the_wrapped_client() -> None:
+    async def lifecycle() -> tuple[bool, bool]:
+        async with TracedHttpClient() as client:
+            during = client.active
+        return during, client.active
+
+    assert asyncio.run(lifecycle()) == (True, False)
+
+
+def test_cleanup_reaches_the_wrapped_client(monkeypatch: pytest.MonkeyPatch) -> None:
+    wrapped = ImpitHttpClient()
+    released: list[bool] = []
+
+    async def cleanup() -> None:
+        released.append(True)
+
+    monkeypatch.setattr(wrapped, "cleanup", cleanup)
+
+    asyncio.run(TracedHttpClient(wrapped).cleanup())
+
+    assert released == [True]
+
+
+@pytest.mark.parametrize(
+    ("url", "redacted"),
+    [
+        ("https://example.com/a?page=2", "https://example.com/a?page=2"),
+        (
+            "https://user:p@ss@example.com/a",
+            "https://REDACTED:REDACTED@example.com/a",
+        ),
+        (
+            "https://example.com/f?X-Goog-Signature=abc&sig=def&id=1",
+            "https://example.com/f?X-Goog-Signature=REDACTED&sig=REDACTED&id=1",
+        ),
+        # No value to hide.
+        ("https://example.com/f?Signature", "https://example.com/f?Signature"),
+    ],
+)
+def test_url_full_hides_credentials_and_signatures(url: str, redacted: str) -> None:
+    assert redact_url(url) == redacted
+
+
+@pytest.mark.parametrize(
+    ("url", "port"),
+    [
+        ("https://example.com/a", 443),
+        ("http://example.com/a", 80),
+        ("http://example.com:8080/a", 8080),
+        ("ftp://example.com/a", None),
+    ],
+)
+def test_fetch_attributes_name_the_server(url: str, port: int | None) -> None:
+    attributes = fetch_attributes("GET", url)
+
+    assert attributes["server.address"] == "example.com"
+    assert attributes.get("server.port") == port
+    # No path: the duration metric carries these too.
+    assert "url.full" not in attributes
+
+
+def test_the_retries_are_summed_from_crawlees_histogram() -> None:
+    # Three requests never retried, two retried once, one three times.
+    counts = outcome_counts(
+        statistics(requests_finished=5, requests_failed=1, retry_histogram=[3, 2, 0, 1])
+    )
+
+    assert counts == {"finished": 5, "failed": 1, "retries": 5}
+
+
+def test_a_crash_is_logged_once_inside_the_crawl_span(
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flushes: list[bool],
+) -> None:
+    async def crash(*_: object, **__: object) -> CrawlResult:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(crawler_service, "crawl", crash)
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    assert run_main("https://example.com/") == 1
+
+    # Every line is JSON: no second, ID-less traceback from Python itself.
+    records = json_lines(capsys.readouterr().err)
+    (record,) = [r for r in records if r["level"] == "ERROR"]
+    assert record["message"] == "crawl failed"
+    assert "RuntimeError: boom" in record["exception"]
+    root = the_root(spans)
+    assert record["trace_id"] == trace_id(root)
+    assert root.status.status_code is StatusCode.ERROR
+    assert [event.name for event in root.events] == ["exception"]
+    assert flushes == [True]
+
+
+def test_sigterm_stops_the_crawl_and_reports_its_pages(
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def stoppable(*_: object, **__: object) -> CrawlResult:
+        # As Crawlee does: the first cancel ends the run with what it has.
+        signal.raise_signal(signal.SIGTERM)
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            return CrawlResult(
+                pages=[Page(url="https://example.com/", title="Home")],
+                statistics=statistics(requests_finished=1),
+            )
+        raise AssertionError("the signal didn't stop the crawl")
+
+    monkeypatch.setattr(crawler_service, "crawl", stoppable)
+    monkeypatch.setenv("LOG_FORMAT", "json")
+
+    assert run_main("https://example.com/") == STOPPED == 143
+
+    captured = capsys.readouterr()
+    assert json_lines(captured.out) == [
+        {"url": "https://example.com/", "title": "Home"}
+    ]
+    root = the_root(spans)
+    (record,) = [r for r in json_lines(captured.err) if r["level"] == "ERROR"]
+    assert record["message"] == "crawl stopped by SIGTERM before it finished"
+    assert record["trace_id"] == trace_id(root)
+    assert root.status.status_code is StatusCode.ERROR
+    assert root.status.description == "stopped by SIGTERM"
+    assert root.attributes is not None
+    assert root.attributes["crawler.request.finished_count"] == 1
+
+
+def test_a_crawl_still_running_after_the_grace_is_cancelled(
+    spans: InMemorySpanExporter,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def slow_to_stop(*_: object, **__: object) -> CrawlResult:
+        signal.raise_signal(signal.SIGTERM)
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            # A fetch under way that Crawlee waits for.
+            await asyncio.sleep(30)
+        raise AssertionError("the grace didn't cancel the crawl")
+
+    monkeypatch.setattr(crawler_service, "crawl", slow_to_stop)
+    monkeypatch.setattr(crawler_service, "STOP_GRACE_SECONDS", 0.05)
+
+    assert run_main("https://example.com/") == STOPPED
+
+    assert capsys.readouterr().out == ""
+    assert the_root(spans).status.description == "stopped by SIGTERM"
+
+
+def test_a_cancel_that_is_not_ours_goes_on(
+    spans: InMemorySpanExporter, monkeypatch: pytest.MonkeyPatch, flushes: list[bool]
+) -> None:
+    async def cancelled(*_: object, **__: object) -> CrawlResult:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(crawler_service, "crawl", cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        main(["https://example.com/"])
+
+    assert flushes == [True]
+
+
+@dataclass
+class Collector:
+    """A local OTLP/HTTP endpoint, and what was exported to it."""
+
+    url: str = ""
+    spans: list[Span] = field(default_factory=list)
+    metrics: list[Metric] = field(default_factory=list)
+
+    def points(self, name: str) -> list[tuple[dict[str, object], int]]:
+        """The last export of one metric: each point's attributes and value."""
+        (*_, metric) = [m for m in self.metrics if m.name == name]
+        if metric.HasField("histogram"):
+            return [
+                (values(p.attributes), p.count) for p in metric.histogram.data_points
+            ]
+        return [(values(p.attributes), p.as_int) for p in metric.sum.data_points]
+
+
+def values(attributes: Any) -> dict[str, object]:
+    """Decode OTLP attributes into plain values."""
+    decoded: dict[str, object] = {}
+    for item in attributes:
+        assert isinstance(item, KeyValue)
+        kind = item.value.WhichOneof("value")
+        assert kind is not None
+        decoded[item.key] = getattr(item.value, kind)
+    return decoded
+
+
+@pytest.fixture
+def collector() -> Iterator[Collector]:
+    received = Collector()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            if self.path == "/v1/traces":
+                traces = ExportTraceServiceRequest.FromString(body)
+                received.spans.extend(
+                    span
+                    for resource in traces.resource_spans
+                    for scope in resource.scope_spans
+                    for span in scope.spans
+                )
+            else:
+                metrics = ExportMetricsServiceRequest.FromString(body)
+                received.metrics.extend(
+                    metric
+                    for resource in metrics.resource_metrics
+                    for scope in resource.scope_metrics
+                    for metric in scope.metrics
+                )
+            self.send_response(200)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+            """Keep the request lines out of the test output."""
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        received.url = f"http://127.0.0.1:{server.server_port}"
+        yield received
+        server.shutdown()
+        thread.join()
+
+
+def service(*argv: str) -> list[str]:
+    """The image's command, run by the test's interpreter."""
+    return [
+        sys.executable,
+        "-m",
+        "{{ package_name }}.crawler_service",
+        *argv,
+    ]
+
+
+def service_env(**env: str) -> dict[str, str]:
+    """The test's environment - OTEL_* cleared by conftest - plus `env`."""
+    return {**os.environ, "PYTHONPATH": str(SRC), "LOG_FORMAT": "json", **env}
+
+
+def test_a_short_crawl_exports_before_it_exits(
+    site: Site, collector: Collector
+) -> None:
+    started = time.monotonic()
+    result = subprocess.run(
+        service(f"{site.url}index.html"),
+        env=service_env(OTEL_EXPORTER_OTLP_ENDPOINT=collector.url),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    # Long before the periodic reader's first export at 60 s: shutdown sent them.
+    assert time.monotonic() - started < 30
+    assert sorted(span.name for span in collector.spans) == [
+        "GET",
+        "GET",
+        "GET",
+        "crawl",
+    ]
+    ((attributes, fetched),) = collector.points("http.client.request.duration")
+    assert fetched == 3
+    assert attributes["http.response.status_code"] == 200
+    assert sorted(collector.points("crawler.requests"), key=str) == sorted(
+        [
+            ({"crawler.request.outcome": "finished"}, 2),
+            ({"crawler.request.outcome": "failed"}, 0),
+        ],
+        key=str,
+    )
+    assert collector.points("crawler.request.retries") == [({}, 0)]
+
+
+def test_an_unreachable_collector_is_loud_but_not_fatal(site: Site) -> None:
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        port = unused.getsockname()[1]
+
+    result = subprocess.run(
+        service(f"{site.url}about.html"),
+        env=service_env(
+            OTEL_EXPORTER_OTLP_ENDPOINT=f"http://127.0.0.1:{port}",
+            # The default 10 s per signal, cut short for the test.
+            OTEL_EXPORTER_OTLP_TIMEOUT="1",
+        ),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+    # The crawl itself succeeded: the job did its work.
+    assert result.returncode == 0, result.stderr
+    assert json_lines(result.stdout) == [
+        {"url": f"{site.url}about.html", "title": "About"}
+    ]
+    # Every line JSON, the export's failure among them, naming the endpoint.
+    telemetry = "{{ package_name }}.telemetry"
+    lost = [
+        record["message"]
+        for record in json_lines(result.stderr)
+        if record["level"] == "ERROR" and record["logger"] == telemetry
+    ]
+    assert len(lost) == 2, result.stderr
+    for message in lost:
+        assert f"not exported to http://127.0.0.1:{port} " in message
+
+
+def test_sigterm_ends_the_run_with_its_trace_exported(
+    site: Site, collector: Collector
+) -> None:
+    with subprocess.Popen(
+        service(f"{site.url}slow.html"),
+        env=service_env(OTEL_EXPORTER_OTLP_ENDPOINT=collector.url),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as process:
+        deadline = time.monotonic() + 30
+        while "/slow.html" not in site.paths:
+            assert time.monotonic() < deadline, "the crawl never reached the page"
+            time.sleep(0.05)
+        process.send_signal(signal.SIGTERM)
+        stdout, stderr = process.communicate(timeout=30)
+
+    assert process.returncode == STOPPED, stderr
+    # The fetch under way finished: its page is reported.
+    assert json_lines(stdout) == [{"url": f"{site.url}slow.html", "title": "Slow"}]
+    (root,) = [span for span in collector.spans if span.name == "crawl"]
+    assert root.status.code == Status.STATUS_CODE_ERROR
+    assert root.status.message == "stopped by SIGTERM"

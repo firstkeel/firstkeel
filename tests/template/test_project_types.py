@@ -42,9 +42,18 @@ APP_FILES = {
         "src/sample_project/cli.py",
         "tests/test_cli.py",
     ),
-    "web-api": ("src/sample_project/app.py", "tests/test_app.py"),
-    # Crawlee's crawler, which it requires.
-    "crawler-service": ("src/sample_project/crawler.py", "tests/test_crawler.py"),
+    "web-api": (
+        "src/sample_project/app.py",
+        "tests/test_app.py",
+        "tests/test_app_telemetry.py",
+    ),
+    # Crawlee's crawler, which it requires, and the traced entry point.
+    "crawler-service": (
+        "src/sample_project/crawler.py",
+        "tests/test_crawler.py",
+        "src/sample_project/crawler_service.py",
+        "tests/test_crawler_service.py",
+    ),
 }
 HARNESSES = list(component_choices("harnesses").values())
 

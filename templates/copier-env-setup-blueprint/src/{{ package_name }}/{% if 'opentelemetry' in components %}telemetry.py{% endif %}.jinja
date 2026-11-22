@@ -1,11 +1,14 @@
 """
-OpenTelemetry: a trace ID on every log line of a request, export on demand.
+OpenTelemetry: a trace ID on every log line written in a span, export on demand.
 
 `configure_telemetry` installs the SDK once per process. Its trace IDs reach
 the logs through `TraceContextFilter` whether or not anything is exported, so
-filtering the logs on one `trace_id` finds every line a request wrote. Spans
-and metrics leave the process only when OTEL_EXPORTER_OTLP_ENDPOINT, or a
-per-signal OTEL_EXPORTER_OTLP_<SIGNAL>_ENDPOINT, names an OTLP collector.
+filtering the logs on one `trace_id` finds every line one trace wrote - a
+request to an API, a crawler's run. Spans and metrics leave the process only
+when OTEL_EXPORTER_OTLP_ENDPOINT, or a per-signal
+OTEL_EXPORTER_OTLP_<SIGNAL>_ENDPOINT, names an OTLP collector.
+`shutdown_telemetry` sends what is still buffered before a process that is
+about to end exits.
 
 Everything else - headers, timeouts, sampling, resource attributes - is
 OpenTelemetry's own OTEL_* variable, read by the SDK. Kubernetes' OpenTelemetry
@@ -16,18 +19,22 @@ the same image runs anywhere. Logs are not exported: they go to stderr
 
 import logging
 import os
-from collections.abc import Mapping
-from typing import Final
+from collections.abc import Mapping, Sequence
+from typing import Any, Final
 from urllib.parse import urlsplit, urlunsplit
 
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.export import (
+    MetricExportResult,
+    MetricsData,
+    PeriodicExportingMetricReader,
+)
 from opentelemetry.sdk.resources import SERVICE_NAME, OTELResourceDetector, Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
+from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
+from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExportResult
 
 from {{ package_name }}.environment import (
     EnvironmentVariableError,
@@ -45,6 +52,13 @@ DEFAULT_SERVICE_NAME: Final = {{ repo_name | python_string }}
 SUPPORTED_PROTOCOL: Final = "http/protobuf"
 
 SIGNALS: Final = ("traces", "metrics")
+
+# Python's OTLP exporter reads OTEL_EXPORTER_OTLP_*TIMEOUT in seconds, where
+# the specification and the other SDKs read milliseconds. A value copied from
+# their docs - the specification's default is 10000 - would wait hours for a
+# collector that is down, holding up every exit. Longer than this is taken
+# for that mistake.
+MAX_EXPORT_TIMEOUT_SECONDS: Final = 120
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +104,25 @@ def _endpoint(signal: str) -> str:
     return ""
 
 
+def _check_timeout(variable: str) -> None:
+    """Refuse an export timeout that isn't a sensible number of seconds."""
+    raw = _env(variable)
+    if not raw:
+        return
+    try:
+        seconds = float(raw)
+    except ValueError:
+        seconds = -1.0
+    # Written so that NaN fails too.
+    if not 0 < seconds <= MAX_EXPORT_TIMEOUT_SECONDS:
+        raise EnvironmentVariableError(
+            f"{variable}={raw!r} is not a number of seconds between 0 and "
+            f"{MAX_EXPORT_TIMEOUT_SECONDS} - Python's OTLP exporter reads seconds, "
+            "not the specification's milliseconds. Unset it for the default of "
+            "10 s, or set e.g. 5."
+        )
+
+
 def export_endpoints() -> dict[str, str]:
     """
     Read where each signal goes, from OpenTelemetry's standard variables.
@@ -100,7 +133,8 @@ def export_endpoints() -> dict[str, str]:
 
     Raises:
         EnvironmentVariableError: If a variable asks for an exporter or a
-            protocol this service doesn't install, or names no URL.
+            protocol this service doesn't install, names no URL, or sets a
+            timeout in milliseconds.
     """
     for variable in (
         "OTEL_EXPORTER_OTLP_PROTOCOL",
@@ -114,6 +148,11 @@ def export_endpoints() -> dict[str, str]:
                 f"it to {SUPPORTED_PROTOCOL!r} and point the endpoint at the "
                 "collector's HTTP port (4318 by default)."
             )
+    for variable in (
+        "OTEL_EXPORTER_OTLP_TIMEOUT",
+        *(f"OTEL_EXPORTER_OTLP_{signal.upper()}_TIMEOUT" for signal in SIGNALS),
+    ):
+        _check_timeout(variable)
     endpoints = {}
     for signal in SIGNALS:
         # Both checked first, so a typo fails even while nothing is exported.
@@ -135,13 +174,81 @@ def export_summary(endpoints: Mapping[str, str]) -> str:
             "telemetry: exporting nothing - set OTEL_EXPORTER_OTLP_ENDPOINT to "
             "send traces and metrics to an OTLP collector"
         )
-    exported = []
-    for signal, endpoint in endpoints.items():
-        url = urlsplit(endpoint)
-        # rpartition: a password may itself contain "@".
-        safe = urlunsplit(url._replace(netloc=url.netloc.rpartition("@")[2]))
-        exported.append(f"{signal} to {safe}")
+    exported = [
+        f"{signal} to {without_credentials(endpoint)}"
+        for signal, endpoint in endpoints.items()
+    ]
     return f"telemetry: exporting {', '.join(exported)}"
+
+
+def without_credentials(endpoint: str) -> str:
+    """
+    Drop the user and password an endpoint URL may hold, for a log line.
+
+    Returns:
+        str: The URL without them.
+    """
+    url = urlsplit(endpoint)
+    # rpartition: a password may itself contain "@".
+    return urlunsplit(url._replace(netloc=url.netloc.rpartition("@")[2]))
+
+
+def _report_lost(signal: str, endpoint: str) -> None:
+    # The SDK's own error says only "Failed to export ... batch" when the
+    # timeout ran out before a retry - an unreachable host, say.
+    logger.error(
+        "telemetry: %s were not exported to %s and are lost - check that the "
+        "collector is reachable from here",
+        signal,
+        endpoint,
+    )
+
+
+class NamedSpanExporter(OTLPSpanExporter):
+    """The OTLP/HTTP span exporter, naming its endpoint when an export fails."""
+
+    def __init__(self, endpoint: str) -> None:
+        """Read the settings from OTEL_*, as the SDK's; `endpoint` is for the log."""
+        super().__init__()
+        self._target = without_credentials(endpoint)
+
+    def export(self, spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        """
+        Export as the SDK's exporter does, and log a failure with the endpoint.
+
+        Returns:
+            SpanExportResult: The SDK exporter's result.
+        """
+        result = super().export(spans)
+        if result is not SpanExportResult.SUCCESS:
+            _report_lost("spans", self._target)
+        return result
+
+
+class NamedMetricExporter(OTLPMetricExporter):
+    """The OTLP/HTTP metric exporter, naming its endpoint when an export fails."""
+
+    def __init__(self, endpoint: str) -> None:
+        """Read the settings from OTEL_*, as the SDK's; `endpoint` is for the log."""
+        super().__init__()
+        self._target = without_credentials(endpoint)
+
+    def export(
+        self,
+        metrics_data: MetricsData,
+        timeout_millis: float | None = 10_000,
+        **kwargs: Any,
+    ) -> MetricExportResult:
+        """
+        Export as the SDK's exporter does, and log a failure with the endpoint.
+
+        Returns:
+            MetricExportResult: The SDK exporter's result.
+        """
+        result = super().export(metrics_data, timeout_millis, **kwargs)
+        if result is not MetricExportResult.SUCCESS:
+            _report_lost("metrics", self._target)
+        return result
 
 
 def create_providers(
@@ -163,9 +270,11 @@ def create_providers(
     if "traces" in endpoints:
         # Batched: a span exported inline would put a network round trip on
         # the request that produced it.
-        tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+        tracer_provider.add_span_processor(
+            BatchSpanProcessor(NamedSpanExporter(endpoints["traces"]))
+        )
     readers = (
-        [PeriodicExportingMetricReader(OTLPMetricExporter())]
+        [PeriodicExportingMetricReader(NamedMetricExporter(endpoints["metrics"]))]
         if "metrics" in endpoints
         else []
     )
@@ -177,8 +286,8 @@ def configure_telemetry() -> None:
     Install the SDK's providers for this process, once.
 
     Safe to call more than once: OpenTelemetry's providers are process-wide and
-    can be set only once, so later calls - a second `create_app()`, every test
-    - keep the first call's. OTEL_SDK_DISABLED=true leaves OpenTelemetry's
+    can be set only once, so later calls - a second set-up in one process,
+    every test - keep the first call's. OTEL_SDK_DISABLED=true leaves OpenTelemetry's
     no-op API in place: no trace IDs, no spans, no export.
 
     Raises:
@@ -202,6 +311,25 @@ def configure_telemetry() -> None:
     trace.set_tracer_provider(tracer_provider)
     metrics.set_meter_provider(meter_provider)
     logger.info(export_summary(endpoints))
+
+
+def shutdown_telemetry() -> None:
+    """
+    Export what the SDK still buffers, then stop it.
+
+    The batch's spans and the metrics since the last periodic export (every
+    60 s) would otherwise be lost to a process that ends sooner. Each exporter
+    gives up after OTEL_EXPORTER_OTLP_TIMEOUT (10 s by default), retrying until
+    then, and logs an error naming the endpoint it couldn't reach - a
+    collector that is down delays the exit, never fails it. Does nothing when
+    the SDK isn't installed.
+    """
+    tracer_provider = trace.get_tracer_provider()
+    if isinstance(tracer_provider, TracerProvider):
+        tracer_provider.shutdown()
+    meter_provider = metrics.get_meter_provider()
+    if isinstance(meter_provider, MeterProvider):
+        meter_provider.shutdown()
 
 
 class TraceContextFilter(logging.Filter):
