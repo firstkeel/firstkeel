@@ -11,6 +11,8 @@ from typing import ClassVar
 
 import pytest
 from opentelemetry import metrics, trace
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
+from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import (
     ConsoleMetricExporter,
@@ -179,6 +181,18 @@ def test_a_timeout_in_seconds_is_accepted(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "2.5")
 
     assert export_endpoints() == {}
+
+
+def test_the_sdk_reads_the_timeout_in_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The assumption the check above rests on: an SDK that read the
+    # specification's milliseconds would make its 120-second limit wrong.
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "2.5")
+
+    exporters = (OTLPSpanExporter(), OTLPMetricExporter())
+
+    # Private: the SDK has no public way to read the timeout back. A release
+    # that moves it fails here too, and needs the same look as a new unit.
+    assert [exporter._client._timeout for exporter in exporters] == [2.5, 2.5]
 
 
 def test_the_summary_names_the_fix_when_nothing_is_exported() -> None:

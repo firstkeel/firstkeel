@@ -13,8 +13,11 @@ should show up in the trace viewer:
 - Metrics: `http.client.request.duration` for every fetch, and once the run
   has ended, `crawler.requests` by outcome and `crawler.request.retries`.
 - An exit that keeps them: a crash is logged inside the `crawl` span, SIGTERM
-  and SIGINT stop the crawl the same way, and what the SDK still buffers is
-  exported before the process ends.
+  stops the crawl with exit status 143 and marks the span as stopped, and what
+  the SDK still buffers is exported before the process ends. Ctrl-C is left
+  to Crawlee's own SIGINT handler: Crawlee ends the crawl and the pages so far
+  are printed, but the run exits 0 and its `crawl` span is not marked as
+  stopped.
 
 No trace context leaves with a request. The crawled sites are third parties:
 a `traceparent` header would hand them our trace IDs and set our requests
