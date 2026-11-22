@@ -159,3 +159,25 @@ def test_openapi_documents_every_route(client: TestClient) -> None:
     paths = client.get("/openapi.json").json()["paths"]
 
     assert set(paths) == {"/health", "/greetings/{name}", "/greetings"}
+
+
+def test_openapi_says_a_build_without_a_version_is_unreleased(
+    client: TestClient,
+) -> None:
+    # Not FastAPI's 0.1.0, which would read as a release.
+    assert client.get("/openapi.json").json()["info"]["version"] == "unreleased"
+
+
+def test_openapi_shows_the_release_but_not_its_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commit = "9d59409acf479dfa0df1aa568182e43e43df8bbe"
+    monkeypatch.setenv("IMAGE_VERSION", "1.2.3")
+    monkeypatch.setenv("IMAGE_REVISION", commit)
+
+    with TestClient(create_app()) as client:
+        document = client.get("/openapi.json").text
+
+    assert json.loads(document)["info"]["version"] == "1.2.3"
+    # The document is public: the commit stays out of it.
+    assert commit not in document

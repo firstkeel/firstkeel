@@ -1,25 +1,52 @@
 {#- The production image's steps, one text for every workflow that builds,
     names or publishes it: ci.yml, audit.yml and publish-image.yml. -#}
 
-{#- `release`: labels that tie the image to its repository, commit and
-    version - the name step's outputs, so call that first. -#}
+{#- `release`: build the release's version and commit into the image, and
+    label it with its repository - the name step's outputs, so call that
+    first. Otherwise test values, so a pull request proves the wiring a
+    release relies on. Neither leaves CI: the CI image is never pushed and
+    exports nothing. -#}
+{%- macro build_env(release) -%}
+{%- if release -%}
+REF: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
+VERSION: {% raw %}${{ steps.name.outputs.version }}{% endraw %}
+{%- else -%}
+VERSION: 0.0.0+ci
+{%- endif %}
+{%- endmacro %}
+
 {%- macro build_step(tag, release=false) -%}
 # No layer cache: it would keep stale system packages, and pull requests
-# would write the cache main builds from.
+# would write the cache main builds from. IMAGE_VERSION and IMAGE_REVISION
+# become both the OCI labels and what the service reports - see the
+# Dockerfile's service stage.
 - name: Build the service image
-{%- if release %}
   env:
-    REF: {% raw %}${{ steps.name.outputs.ref }}{% endraw %}
-    VERSION: {% raw %}${{ steps.name.outputs.version }}{% endraw %}
-{%- endif %}
+    {{ build_env(release) | indent(4) }}
   run: |
     docker build --file .devcontainer/Dockerfile --target service \
+      --build-arg "IMAGE_VERSION=$VERSION" \
+      --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
 {%- if release %}
       --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-      --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-      --label "org.opencontainers.image.version=$VERSION" \
 {%- endif %}
       --tag {{ tag }} .
+# The labels and the variables the process reads must hold what was passed:
+# an ARG in the wrong stage would leave both empty without an error.
+- name: Verify the image carries its version and commit
+  env:
+    {{ build_env(release) | indent(4) }}
+  run: |
+    config=$(docker image inspect --format '{% raw %}{{ json .Config }}{% endraw %}' {{ tag }})
+    if ! jq --exit-status --arg version "$VERSION" --arg revision "$GITHUB_SHA" '
+        .Labels["org.opencontainers.image.version"] == $version
+        and .Labels["org.opencontainers.image.revision"] == $revision
+        and any((.Env // [])[]; . == "IMAGE_VERSION=" + $version)
+        and any((.Env // [])[]; . == "IMAGE_REVISION=" + $revision)' <<< "$config" > /dev/null; then
+      echo "::error::The image doesn't carry IMAGE_VERSION=$VERSION and IMAGE_REVISION=$GITHUB_SHA in both its labels and its environment - the image's stage in .devcontainer/Dockerfile must set the org.opencontainers.image.version and .revision labels, and ENV IMAGE_VERSION and IMAGE_REVISION, from its ARGs. It has:"
+      jq '{Labels, Env: [(.Env // [])[] | select(startswith("IMAGE_"))]}' <<< "$config"
+      exit 1
+    fi
 {%- endmacro %}
 
 {#- Names the image a release tag publishes. -#}

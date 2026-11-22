@@ -75,10 +75,32 @@ jobs:
           persist-credentials: false
       # No layer cache: it would keep stale system packages, and pull requests
       # would write the cache main builds from.
+      # Test values, so a pull request proves the wiring a release relies on.
+      # Neither leaves CI: this image is never pushed.
       - name: Build the CLI image
+        env:
+          VERSION: 0.0.0+ci
         run: |
           docker build --file .devcontainer/Dockerfile --target cli \
+            --build-arg "IMAGE_VERSION=$VERSION" \
+            --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
             --tag copier-env-setup-blueprint:ci .
+      # The labels and the variables the process reads must hold what was passed:
+      # an ARG in the wrong stage would leave both empty without an error.
+      - name: Verify the image carries its version and commit
+        env:
+          VERSION: 0.0.0+ci
+        run: |
+          config=$(docker image inspect --format '{{ json .Config }}' copier-env-setup-blueprint:ci)
+          if ! jq --exit-status --arg version "$VERSION" --arg revision "$GITHUB_SHA" '
+              .Labels["org.opencontainers.image.version"] == $version
+              and .Labels["org.opencontainers.image.revision"] == $revision
+              and any((.Env // [])[]; . == "IMAGE_VERSION=" + $version)
+              and any((.Env // [])[]; . == "IMAGE_REVISION=" + $revision)' <<< "$config" > /dev/null; then
+            echo "::error::The image doesn't carry IMAGE_VERSION=$VERSION and IMAGE_REVISION=$GITHUB_SHA in both its labels and its environment - the image's stage in .devcontainer/Dockerfile must set the org.opencontainers.image.version and .revision labels, and ENV IMAGE_VERSION and IMAGE_REVISION, from its ARGs. It has:"
+            jq '{Labels, Env: [(.Env // [])[] | select(startswith("IMAGE_"))]}' <<< "$config"
+            exit 1
+          fi
       # The runner's UID has no account in the image, like a host user's
       # `--user "$(id -u):$(id -g)"`.
       - name: Render a project in the image

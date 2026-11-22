@@ -11,7 +11,8 @@ OTEL_EXPORTER_OTLP_<SIGNAL>_ENDPOINT, names an OTLP collector.
 about to end exits.
 
 Everything else - headers, timeouts, sampling, resource attributes - is
-OpenTelemetry's own OTEL_* variable, read by the SDK. Kubernetes' OpenTelemetry
+OpenTelemetry's own OTEL_* variable, read by the SDK. The image adds what its
+build recorded, from build_info: `service.version` and `vcs.ref.head.revision`. Kubernetes' OpenTelemetry
 Operator and Azure Container Apps' OpenTelemetry agent set those for you, so
 the same image runs anywhere. Logs are not exported: they go to stderr
 (LOG_FORMAT=json in the image), where the platform collects them.
@@ -19,6 +20,7 @@ the same image runs anywhere. Logs are not exported: they go to stderr
 
 import logging
 import os
+import re
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 from urllib.parse import urlsplit, urlunsplit
@@ -32,10 +34,19 @@ from opentelemetry.sdk.metrics.export import (
     MetricsData,
     PeriodicExportingMetricReader,
 )
-from opentelemetry.sdk.resources import SERVICE_NAME, OTELResourceDetector, Resource
+from opentelemetry.sdk.resources import (
+    SERVICE_NAME,
+    SERVICE_VERSION,
+    OTELResourceDetector,
+    Resource,
+)
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExportResult
 
+from {{ package_name }}.build_info import (
+    describe,
+    read_build,
+)
 from {{ package_name }}.environment import (
     EnvironmentVariableError,
 )
@@ -45,6 +56,17 @@ from {{ package_name }}.environment import (
 # with OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=staging, not by
 # renaming the service.
 DEFAULT_SERVICE_NAME: Final = {{ repo_name | python_string }}
+
+# The commit the image was built from. The semantic conventions have no
+# attribute for a service's commit: this is their VCS one, a release candidate
+# as of 2026-11. Spelled out rather than imported from
+# opentelemetry.semconv._incubating, a private module.
+VCS_REF_HEAD_REVISION: Final = "vcs.ref.head.revision"
+
+# An OCI digest, e.g. sha256:9d59... Kubernetes' OpenTelemetry Operator sets
+# service.version from the image reference: the tag, `<tag>@<digest>` or, for
+# an image named by digest alone, the digest.
+_DIGEST: Final = re.compile(r"[a-z0-9]+(?:[+._-][a-z0-9]+)*:[0-9a-fA-F]{32,}")
 
 # The only OTLP transport installed: the gRPC exporter would pull grpcio into
 # the image. A deployment asking for gRPC fails at startup rather than send
@@ -162,23 +184,37 @@ def export_endpoints() -> dict[str, str]:
     return endpoints
 
 
-def export_summary(endpoints: Mapping[str, str]) -> str:
+def export_summary(endpoints: Mapping[str, str], resource: Resource) -> str:
     """
-    Say what is exported where, for the startup log.
+    Say what is exported where, and as which service and build, for the startup log.
+
+    The version and commit are the ones the telemetry reports - the build's,
+    or the platform's where the build named none.
 
     Returns:
         str: One line, without any credentials an endpoint URL holds.
     """
-    if not endpoints:
-        return (
-            "telemetry: exporting nothing - set OTEL_EXPORTER_OTLP_ENDPOINT to "
-            "send traces and metrics to an OTLP collector"
+    if endpoints:
+        exported = ", ".join(
+            f"{signal} to {without_credentials(endpoint)}"
+            for signal, endpoint in endpoints.items()
         )
-    exported = [
-        f"{signal} to {without_credentials(endpoint)}"
-        for signal, endpoint in endpoints.items()
-    ]
-    return f"telemetry: exporting {', '.join(exported)}"
+    else:
+        exported = (
+            "nothing - set OTEL_EXPORTER_OTLP_ENDPOINT to send traces and "
+            "metrics to an OTLP collector"
+        )
+    attributes = resource.attributes
+    version = attributes.get(SERVICE_VERSION)
+    revision = attributes.get(VCS_REF_HEAD_REVISION)
+    build = describe(
+        None if version is None else str(version),
+        None if revision is None else str(revision),
+    )
+    return (
+        f"telemetry: exporting {exported}; "
+        f"service {attributes.get(SERVICE_NAME)}, {build}"
+    )
 
 
 def without_credentials(endpoint: str) -> str:
@@ -251,6 +287,67 @@ class NamedMetricExporter(OTLPMetricExporter):
         return result
 
 
+def _platform_agrees(attribute: str, claimed: str, built: str) -> bool:
+    """Tell whether the platform's value names the same build as the image's."""
+    if claimed == built:
+        return True
+    if attribute != SERVICE_VERSION:
+        return False
+    # The Operator's value for an image named by digest. A digest alone can't
+    # be checked: the image doesn't know its own.
+    tag, at, digest = claimed.rpartition("@")
+    if at:
+        return tag == built and _DIGEST.fullmatch(digest) is not None
+    return _DIGEST.fullmatch(claimed) is not None
+
+
+def resource_attributes() -> dict[str, str]:
+    """
+    Choose the attributes the image sets on top of OTEL_RESOURCE_ATTRIBUTES.
+
+    The service name is a guess, the repository's name: a deployment that
+    names the service wins. The version and commit are what the build
+    recorded: they win over the platform's, which on Kubernetes the
+    OpenTelemetry Operator derives from the image's reference. A platform
+    value that disagrees is logged as a warning, never dropped silently. Where
+    the build recorded none, the platform's - if any - is reported.
+
+    Returns:
+        dict[str, str]: The attributes to pass to `Resource.create`, which
+            puts them over the environment's.
+
+    Raises:
+        EnvironmentVariableError: If the build's version or commit is
+            malformed (see build_info).
+    """
+    platform = OTELResourceDetector().detect().attributes
+    attributes = {}
+    if SERVICE_NAME not in platform:
+        attributes[SERVICE_NAME] = DEFAULT_SERVICE_NAME
+    build = read_build()
+    for attribute, built in (
+        (SERVICE_VERSION, build.version),
+        (VCS_REF_HEAD_REVISION, build.revision),
+    ):
+        if built is None:
+            continue
+        attributes[attribute] = built
+        claimed = platform.get(attribute)
+        if claimed is not None and not _platform_agrees(attribute, str(claimed), built):
+            logger.warning(
+                "telemetry: OTEL_RESOURCE_ATTRIBUTES sets %s=%r, but this image "
+                "was built as %r - reporting the build's. On Kubernetes the "
+                "OpenTelemetry Operator takes it from the image's tag, or from a "
+                "resource.opentelemetry.io/%s annotation: deploy the image by "
+                "its release tag, or drop the annotation.",
+                attribute,
+                str(claimed),
+                built,
+                attribute,
+            )
+    return attributes
+
+
 def create_providers(
     endpoints: Mapping[str, str],
 ) -> tuple[TracerProvider, MeterProvider]:
@@ -263,9 +360,12 @@ def create_providers(
 
     Returns:
         tuple[TracerProvider, MeterProvider]: Both, sharing one resource.
+
+    Raises:
+        EnvironmentVariableError: If the build's version or commit is
+            malformed.
     """
-    named = SERVICE_NAME in OTELResourceDetector().detect().attributes
-    resource = Resource.create(None if named else {SERVICE_NAME: DEFAULT_SERVICE_NAME})
+    resource = Resource.create(resource_attributes())
     tracer_provider = TracerProvider(resource=resource)
     if "traces" in endpoints:
         # Batched: a span exported inline would put a network round trip on
@@ -292,10 +392,15 @@ def configure_telemetry() -> None:
 
     Raises:
         EnvironmentVariableError: If an OTEL_* variable asks for something
-            this service doesn't install - at startup, not at the first export.
+            this service doesn't install, or the build's version or commit is
+            malformed - at startup, not at the first export.
     """
     if _env("OTEL_SDK_DISABLED").lower() == "true":
-        logger.info("telemetry: off - OTEL_SDK_DISABLED is true")
+        build = read_build()
+        logger.info(
+            "telemetry: off - OTEL_SDK_DISABLED is true; %s",
+            describe(build.version, build.revision),
+        )
         return
     logs_exporter = _env("OTEL_LOGS_EXPORTER")
     if logs_exporter and logs_exporter.lower() != "none":
@@ -310,7 +415,7 @@ def configure_telemetry() -> None:
     tracer_provider, meter_provider = create_providers(endpoints)
     trace.set_tracer_provider(tracer_provider)
     metrics.set_meter_provider(meter_provider)
-    logger.info(export_summary(endpoints))
+    logger.info(export_summary(endpoints, tracer_provider.resource))
 
 
 def shutdown_telemetry() -> None:

@@ -18,6 +18,9 @@ from pydantic import BaseModel
 from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from {{ package_name }}.build_info import (
+    read_build,
+)
 from {{ package_name }}.logging_config import configure_logging
 from {{ package_name }}.starter_sample import (
     Person,
@@ -31,6 +34,10 @@ from {{ package_name }}.telemetry import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# The OpenAPI document's version where the image's build recorded none.
+# OpenAPI requires one, and FastAPI's default, 0.1.0, would read as a release.
+UNRELEASED_VERSION: Final = "unreleased"
 
 
 class Health(BaseModel):
@@ -189,7 +196,8 @@ def create_app() -> FastAPI:
     nothing. Telemetry is set up here for the same reason: each uvicorn
     worker builds its own app, and with it its own exporter. FastAPI traces
     its own requests once a provider is installed - no instrumentation
-    package needed.
+    package needed. The OpenAPI document's version is the release's, from
+    the image's build. The commit stays out of it: the document is public.
 
     Returns:
         FastAPI: The app, with every router included.
@@ -200,6 +208,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title={{ project_name | python_string }},
         description={{ project_description | python_string }},
+        version=read_build().version or UNRELEASED_VERSION,
         telemetry={"exclude": _untraced},
     )
     app.include_router(router)

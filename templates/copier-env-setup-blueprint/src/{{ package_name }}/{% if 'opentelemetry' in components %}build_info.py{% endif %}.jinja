@@ -1,0 +1,89 @@
+"""
+Which build this process runs: the release's version and commit, or none.
+
+A release builds the production image with `--build-arg IMAGE_VERSION=<the
+tag without its v>` and `--build-arg IMAGE_REVISION=<the commit>`. The
+Dockerfile's service stage turns each into an OCI label and into a variable of
+the same name, so what `docker image inspect` shows and what the process reads
+come from one input. Any other build - the devcontainer, a `docker build`
+without the arguments - has neither, and `read_build()` reports none rather
+than invent one. Nothing here asks git: the code a process runs need not be
+any commit.
+
+They are facts about the build, not settings: a deployment doesn't set them.
+"""
+
+import os
+import re
+from dataclasses import dataclass
+from typing import Final
+
+from {{ package_name }}.environment import (
+    EnvironmentVariableError,
+)
+
+VERSION_VARIABLE: Final = "IMAGE_VERSION"
+REVISION_VARIABLE: Final = "IMAGE_REVISION"
+
+# A full commit ID, from a SHA-1 or a SHA-256 repository. A short hash stops
+# being unique as the history grows, and a branch name moves.
+_COMMIT_ID: Final = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+
+@dataclass(frozen=True)
+class Build:
+    """The release version and commit the image was built from, where known."""
+
+    version: str | None
+    revision: str | None
+
+
+def describe(version: str | None, revision: str | None) -> str:
+    """
+    Name a version and a commit, or say that there is none, for the startup log.
+
+    Returns:
+        str: e.g. "version 1.2.3, commit 9d59409a...", or "no version (not a
+            release build), no commit".
+    """
+    shown = f"version {version}" if version else "no version (not a release build)"
+    return f"{shown}, commit {revision}" if revision else f"{shown}, no commit"
+
+
+def _read(name: str) -> str | None:
+    # Empty is what a build without the argument leaves: the ARG has no
+    # default, and ENV copies it as it is.
+    return os.environ.get(name) or None
+
+
+def read_build() -> Build:
+    """
+    Read the version and commit the image was built with.
+
+    Returns:
+        Build: Each value, or None where the build named none.
+
+    Raises:
+        EnvironmentVariableError: If IMAGE_VERSION holds whitespace or a
+            control character, or IMAGE_REVISION isn't a full commit ID - a
+            build mistake, so it stops the service rather than report it.
+    """
+    version = _read(VERSION_VARIABLE)
+    if version is not None and not (
+        version.isprintable() and not any(char.isspace() for char in version)
+    ):
+        raise EnvironmentVariableError(
+            f"{VERSION_VARIABLE}={version!r} is not a version. The image's build "
+            f"sets it, not a deployment: rebuild with --build-arg "
+            f"{VERSION_VARIABLE}=1.2.3, or without the argument for an image "
+            "that reports none."
+        )
+    revision = _read(REVISION_VARIABLE)
+    if revision is not None and not _COMMIT_ID.fullmatch(revision):
+        raise EnvironmentVariableError(
+            f"{REVISION_VARIABLE}={revision!r} is not a full commit ID. The "
+            f"image's build sets it, not a deployment: rebuild with "
+            f'--build-arg {REVISION_VARIABLE}="$(git rev-parse HEAD)", or without '
+            "the argument for an image that reports none."
+        )
+    return Build(version=version, revision=revision)

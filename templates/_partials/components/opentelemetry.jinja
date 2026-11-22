@@ -22,6 +22,29 @@ configured through OpenTelemetry's own variables, so the image needs no rebuild:
 | `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` | `none` stops one signal |
 | `OTEL_EXPORTER_OTLP_TIMEOUT` | How long each export may wait for the collector, in seconds - not the specification's milliseconds. Default: `10` |
 | `OTEL_SDK_DISABLED` | `true` turns OpenTelemetry off, trace IDs included |
+| `IMAGE_VERSION`, `IMAGE_REVISION` | Set by the image's build, never by a deployment: a release's version and commit, reported as `service.version` and `vcs.ref.head.revision`. Empty in any other build, which reports neither |
+
+{% filter reflow_text %}
+A release builds its version (the tag without its `v`) and commit into the image as build
+arguments, which become both its OCI labels and the two variables above, so `docker image
+inspect` and the telemetry can't disagree. The startup log line names both, or says the
+build has none. They win over a `service.version` in `OTEL_RESOURCE_ATTRIBUTES`, which
+Kubernetes' OpenTelemetry Operator derives from the image's tag: a value that names
+another build is logged as a warning.
+{%- if 'web-api' in components %} The OpenAPI document shows the version too, or
+`unreleased`.{% endif %} The commit stays out of everything the service serves. To build
+an image that reports a version by hand:
+{% endfilter %}
+
+```bash
+docker build --file .devcontainer/Dockerfile --target service \
+  --build-arg IMAGE_VERSION=1.2.3 --build-arg IMAGE_REVISION="$(git rev-parse HEAD)" \
+  --tag {{ repo_name }} .
+```
+
+{% filter reflow_text %}
+`git rev-parse HEAD` names the last commit, not changes you haven't committed.
+{% endfilter %}
 
 {% filter reflow_text %}
 Only the HTTP exporter is installed: `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, an exporter other
