@@ -1,27 +1,28 @@
-"""Tests for {{ package_name }}.telemetry - and how the app wires it in."""
+"""Tests for {{ package_name }}.telemetry - the SDK set-up every service shares."""
 
 import functools
-import json
+import io
 import logging
+import socket
 import threading
 from collections.abc import Iterator
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, ClassVar
+from typing import ClassVar
 
 import pytest
-from fastapi import FastAPI
-from fastapi.responses import StreamingResponse
-from fastapi.testclient import TestClient
-from opentelemetry import trace
+from opentelemetry import metrics, trace
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import (
+    ConsoleMetricExporter,
+    PeriodicExportingMetricReader,
+)
 from opentelemetry.sdk.resources import SERVICE_NAME
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
-from opentelemetry.trace import SpanKind, StatusCode
 
-from {{ package_name }}.app import create_app
 from {{ package_name }}.environment import (
     EnvironmentVariableError,
 )
@@ -32,6 +33,7 @@ from {{ package_name }}.telemetry import (
     create_providers,
     export_endpoints,
     export_summary,
+    shutdown_telemetry,
 )
 
 COLLECTOR = "http://collector:4318"
@@ -61,130 +63,12 @@ def spans() -> InMemorySpanExporter:
     return exporter
 
 
-def app_with_test_routes() -> FastAPI:
-    """
-    The app, with routes that log and fail.
-
-    Built in the test body by the tests that read its logs: the handler binds
-    the `sys.stderr` of the moment, and capsys swaps that in for the test's
-    call only.
-    """
-    app = create_app()
-
-    @app.get("/log")
-    def log_something() -> None:
-        logging.getLogger("tests.telemetry").info("inside")
-
-    @app.get("/boom")
-    def fail() -> None:
-        raise RuntimeError("boom")
-
-    @app.get("/late-boom")
-    def fail_mid_response() -> StreamingResponse:
-        def chunks() -> Iterator[bytes]:
-            yield b"partial"
-            raise RuntimeError("late boom")
-
-        return StreamingResponse(chunks())
-
-    return app
-
-
-@pytest.fixture
-def client() -> Iterator[TestClient]:
-    with TestClient(app_with_test_routes()) as client:
-        yield client
-
-
-def server_span(spans: InMemorySpanExporter) -> ReadableSpan:
-    """The one request span; FastAPI's operation spans are its children."""
-    (span,) = [s for s in spans.get_finished_spans() if s.kind is SpanKind.SERVER]
-    return span
-
-
 def ids(span: ReadableSpan) -> tuple[str, str]:
     assert span.context is not None
     return (
         trace.format_trace_id(span.context.trace_id),
         trace.format_span_id(span.context.span_id),
     )
-
-
-def json_lines(stderr: str) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in stderr.splitlines()]
-
-
-def test_request_logs_carry_the_trace_id(
-    spans: InMemorySpanExporter,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    monkeypatch.setenv("LOG_FORMAT", "json")
-
-    with TestClient(app_with_test_routes()) as client:
-        client.get("/log")
-
-    (record,) = [
-        r for r in json_lines(capsys.readouterr().err) if r["message"] == "inside"
-    ]
-    assert record["trace_id"] == ids(server_span(spans))[0]
-    # The endpoint's own span, one of FastAPI's operation spans.
-    assert record["span_id"] in {ids(span)[1] for span in spans.get_finished_spans()}
-
-
-def test_the_trace_id_is_handed_back_to_the_client(
-    spans: InMemorySpanExporter, client: TestClient
-) -> None:
-    response = client.get("/greetings/Ada")
-
-    span = server_span(spans)
-    trace_id, span_id = ids(span)
-    assert span.context is not None
-    flags = f"{span.context.trace_flags:02x}"
-    assert response.headers["traceresponse"] == f"00-{trace_id}-{span_id}-{flags}"
-
-
-def test_health_probes_are_not_traced(
-    spans: InMemorySpanExporter, client: TestClient
-) -> None:
-    response = client.get("/health")
-    assert spans.get_finished_spans() == ()
-    assert "traceresponse" not in response.headers
-
-    client.get("/greetings/health")
-    assert server_span(spans).name == "GET /greetings/{name}"
-
-
-def test_an_unhandled_error_is_logged_once_inside_its_span(
-    spans: InMemorySpanExporter,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    monkeypatch.setenv("LOG_FORMAT", "json")
-
-    with TestClient(app_with_test_routes()) as client:
-        response = client.get("/boom")
-
-    assert response.status_code == 500
-    assert response.text == "Internal Server Error"
-    (record,) = [
-        r for r in json_lines(capsys.readouterr().err) if r["level"] == "ERROR"
-    ]
-    assert record["message"] == "unhandled error in GET '/boom'"
-    assert "RuntimeError: boom" in record["exception"]
-    span = server_span(spans)
-    assert (record["trace_id"], record["span_id"]) == ids(span)
-    assert span.status.status_code is StatusCode.ERROR
-    assert [event.name for event in span.events] == ["exception"]
-
-
-def test_an_error_after_the_response_started_reaches_the_server(
-    spans: InMemorySpanExporter, client: TestClient
-) -> None:
-    with pytest.raises(RuntimeError, match="late boom"):
-        client.get("/late-boom")
-
-    assert server_span(spans).status.status_code is StatusCode.ERROR
 
 
 def test_the_filter_stamps_the_current_span(spans: InMemorySpanExporter) -> None:
@@ -268,6 +152,31 @@ def test_the_grpc_protocol_fails_with_the_fix(
 
 def test_the_supported_protocol_may_be_named(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+
+    assert export_endpoints() == {}
+
+
+@pytest.mark.parametrize(
+    "variable",
+    [
+        "OTEL_EXPORTER_OTLP_TIMEOUT",
+        "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT",
+        "OTEL_EXPORTER_OTLP_METRICS_TIMEOUT",
+    ],
+)
+@pytest.mark.parametrize("value", ["10000", "0", "-1", "ten", "nan"])
+def test_a_timeout_that_is_no_number_of_seconds_fails(
+    monkeypatch: pytest.MonkeyPatch, variable: str, value: str
+) -> None:
+    # 10000: the specification's milliseconds, which Python reads as seconds.
+    monkeypatch.setenv(variable, value)
+
+    with pytest.raises(EnvironmentVariableError, match=f"{variable}=.*reads seconds"):
+        export_endpoints()
+
+
+def test_a_timeout_in_seconds_is_accepted(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "2.5")
 
     assert export_endpoints() == {}
 
@@ -365,6 +274,38 @@ def test_both_signals_reach_the_collector(
     assert set(_Collector.paths) == {"/v1/metrics", "/v1/traces"}
 
 
+def test_a_failed_export_names_its_endpoint(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        port = unused.getsockname()[1]
+    monkeypatch.setenv(
+        "OTEL_EXPORTER_OTLP_ENDPOINT", f"http://user:pw@127.0.0.1:{port}"
+    )
+    # Over before the exporter's first retry, as for a host that never answers:
+    # the SDK's own error then names no endpoint.
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "0.2")
+    tracer_provider, meter_provider = create_providers(export_endpoints())
+    with tracer_provider.get_tracer(__name__).start_as_current_span("work"):
+        meter_provider.get_meter(__name__).create_counter("work").add(1)
+
+    tracer_provider.shutdown()
+    meter_provider.shutdown()
+
+    telemetry = "{{ package_name }}.telemetry"
+    lost = [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == telemetry and record.levelname == "ERROR"
+    ]
+    reachable = "and are lost - check that the collector is reachable from here"
+    assert lost == [
+        f"telemetry: spans were not exported to http://127.0.0.1:{port} {reachable}",
+        f"telemetry: metrics were not exported to http://127.0.0.1:{port} {reachable}",
+    ]
+
+
 def test_disabling_the_sdk_says_so(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -384,3 +325,36 @@ def test_a_logs_exporter_is_reported_as_ignored(
     configure_telemetry()
 
     assert "OTEL_LOGS_EXPORTER='otlp' is ignored" in caplog.text
+
+
+def test_shutdown_exports_what_is_buffered(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Providers of the test's own: shutting the process's down would end
+    # tracing for every later test in this worker.
+    exporter = InMemorySpanExporter()
+    tracer_provider = TracerProvider()
+    tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
+    # The reader's own schedule would export a minute from now.
+    exported = io.StringIO()
+    meter_provider = MeterProvider(
+        metric_readers=[
+            PeriodicExportingMetricReader(
+                ConsoleMetricExporter(out=exported), export_interval_millis=60_000
+            )
+        ]
+    )
+    monkeypatch.setattr(trace, "get_tracer_provider", lambda: tracer_provider)
+    monkeypatch.setattr(metrics, "get_meter_provider", lambda: meter_provider)
+    with tracer_provider.get_tracer(__name__).start_as_current_span("work"):
+        meter_provider.get_meter(__name__).create_counter("work.done").add(1)
+
+    shutdown_telemetry()
+
+    assert [span.name for span in exporter.get_finished_spans()] == ["work"]
+    assert '"name": "work.done"' in exported.getvalue()
+
+
+def test_shutdown_without_the_sdk_does_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(trace, "get_tracer_provider", trace.NoOpTracerProvider)
+    monkeypatch.setattr(metrics, "get_meter_provider", metrics.NoOpMeterProvider)
+
+    shutdown_telemetry()

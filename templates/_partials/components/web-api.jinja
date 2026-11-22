@@ -1,6 +1,8 @@
 {%- macro readme_development() -%}
 `app.py` is the FastAPI application - thin routes over plain functions.
 While the dev server runs, the interactive API docs are at <http://localhost:8000/docs>.
+Each request is a trace: FastAPI makes its spans, the response hands the trace ID back in
+a `traceresponse` header, and `/health` is never traced.
 {%- endmacro %}
 
 {%- macro readme_commands() -%}

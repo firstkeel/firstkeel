@@ -3,12 +3,15 @@
 CRAWLEE_STORAGE_DIR: ${DATA_PATH_DOCKER}/crawlee
 {%- endmacro %}
 
+{#- A crawler service runs its crawls traced, through its own module. #}
+{%- set crawl_module = "crawler_service" if 'crawler-service' in components else "crawler" %}
+
 {%- macro readme_row() -%}
-| Crawlee | Over plain HTTP, parsing the HTML with parsel | `{{ package_name }}.crawler.crawl()`, or `uv run python -m {{ package_name }}.crawler <url>` |
+| Crawlee | Over plain HTTP, parsing the HTML with parsel | `{{ package_name }}.crawler.crawl()`, or `uv run python -m {{ package_name }}.{{ crawl_module }} <url>` |
 {%- endmacro %}
 
 {%- macro readme_commands() -%}
-| `uv run python -m {{ package_name }}.crawler https://example.com` | Crawl a site, one JSON line per page |
+| `uv run python -m {{ package_name }}.{{ crawl_module }} https://example.com` | Crawl a site, one JSON line per page |
 {%- endmacro %}
 
 {%- macro readme_note() -%}

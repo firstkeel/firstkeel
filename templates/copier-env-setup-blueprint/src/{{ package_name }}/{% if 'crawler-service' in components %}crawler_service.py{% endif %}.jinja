@@ -1,0 +1,461 @@
+"""
+The crawler service - one crawl per run, traced with OpenTelemetry.
+
+The production image runs this module, and so does development when a crawl
+should show up in the trace viewer:
+`uv run python -m {{ package_name }}.crawler_service https://example.com`. It runs
+`crawler.crawl` with what a deployed batch job needs on top:
+
+- One trace per run: a `crawl` span around the whole run, and a client span
+  per HTTP fetch - robots.txt and sitemaps included, each retry a span of its
+  own. Every log line written during the run carries its `trace_id`,
+  Crawlee's own lines too.
+- Metrics: `http.client.request.duration` for every fetch, and once the run
+  has ended, `crawler.requests` by outcome and `crawler.request.retries`.
+- An exit that keeps them: a crash is logged inside the `crawl` span, SIGTERM
+  and SIGINT stop the crawl the same way, and what the SDK still buffers is
+  exported before the process ends.
+
+No trace context leaves with a request. The crawled sites are third parties:
+a `traceparent` header would hand them our trace IDs and set our requests
+apart from a browser's. That is why the spans are made here, around Crawlee's
+client, and not by an instrumented HTTP library, which adds the header.
+
+crawler.py itself stays free of OpenTelemetry:
+`python -m {{ package_name }}.crawler` runs the same crawl untraced.
+"""
+
+import asyncio
+import logging
+import signal
+import time
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from contextlib import asynccontextmanager, contextmanager
+from datetime import timedelta
+from types import TracebackType
+from typing import Final, Self
+from urllib.parse import urlsplit, urlunsplit
+
+from crawlee import HttpHeaders, Request
+
+# Private, but what Crawlee's own HttpClient signatures are written in: the
+# overrides below must accept exactly those.
+from crawlee._types import HttpMethod, HttpPayload
+from crawlee.http_clients import (
+    HttpClient,
+    HttpCrawlingResult,
+    HttpResponse,
+    ImpitHttpClient,
+)
+from crawlee.proxy_configuration import ProxyInfo
+from crawlee.sessions import Session
+from crawlee.statistics import FinalStatistics, Statistics
+from opentelemetry import metrics, trace
+from opentelemetry.trace import Span, SpanKind, StatusCode
+
+from {{ package_name }}.crawler import (
+    argument_parser,
+    crawl,
+    report,
+)
+from {{ package_name }}.logging_config import configure_logging
+from {{ package_name }}.telemetry import (
+    TraceContextFilter,
+    configure_telemetry,
+    shutdown_telemetry,
+)
+
+logger = logging.getLogger(__name__)
+
+# Proxies until configure_telemetry installs the SDK, then bound to it.
+tracer = trace.get_tracer(__name__)
+meter = metrics.get_meter(__name__)
+
+# The stable HTTP client metric, with the buckets its semantic convention
+# advises.
+fetch_duration = meter.create_histogram(
+    "http.client.request.duration",
+    unit="s",
+    description="Duration of HTTP client requests.",
+    explicit_bucket_boundaries_advisory=[
+        *(0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75),
+        *(1, 2.5, 5, 7.5, 10),
+    ],
+)
+# No semantic convention covers a crawl's outcome: these are the crawler's own,
+# counted from Crawlee's statistics when a run ends.
+OUTCOME: Final = "crawler.request.outcome"
+finished_requests = meter.create_counter(
+    "crawler.requests",
+    unit="{request}",
+    description="Requests a crawl finished, or gave up on after its retries.",
+)
+retries = meter.create_counter(
+    "crawler.request.retries",
+    unit="{retry}",
+    description="Times a crawl retried a request.",
+)
+
+_DEFAULT_PORTS: Final = {"http": 80, "https": 443}
+
+# Query parameters whose values the HTTP semantic conventions redact from
+# url.full: request signatures that would let anyone replay the request.
+_SENSITIVE_QUERY_KEYS: Final = frozenset(
+    {"AWSAccessKeyId", "Signature", "sig", "X-Goog-Signature"}
+)
+REDACTED: Final = "REDACTED"
+
+
+def redact_url(url: str) -> str:
+    """
+    Strip the secrets a URL may carry, for `url.full`.
+
+    Credentials become `REDACTED:REDACTED`, and so do the values of signature
+    query parameters, as the HTTP semantic conventions ask. Everything else
+    is kept as written.
+
+    Returns:
+        str: The URL, safe to export.
+    """
+    parts = urlsplit(url)
+    netloc = parts.netloc
+    if "@" in netloc:
+        # rpartition: a password may itself contain "@".
+        netloc = f"{REDACTED}:{REDACTED}@{netloc.rpartition('@')[2]}"
+    pairs = []
+    for pair in parts.query.split("&"):
+        key, separator, _ = pair.partition("=")
+        secret = separator and key in _SENSITIVE_QUERY_KEYS
+        pairs.append(f"{key}={REDACTED}" if secret else pair)
+    return urlunsplit(parts._replace(netloc=netloc, query="&".join(pairs)))
+
+
+def fetch_attributes(method: str, url: str) -> dict[str, str | int]:
+    """
+    Describe a fetch the way the HTTP client semantic conventions do.
+
+    Low-cardinality only - no path, no query - so the duration metric can
+    carry them too.
+
+    Returns:
+        dict[str, str | int]: The method, scheme, host and port.
+    """
+    parts = urlsplit(url)
+    attributes: dict[str, str | int] = {
+        "http.request.method": method,
+        "url.scheme": parts.scheme,
+        "server.address": parts.hostname or "",
+    }
+    port = parts.port or _DEFAULT_PORTS.get(parts.scheme)
+    if port is not None:
+        attributes["server.port"] = port
+    return attributes
+
+
+class _Fetch:
+    """One fetch under way: its span, and the attributes its duration gets."""
+
+    def __init__(self, span: Span, attributes: dict[str, str | int]) -> None:
+        self.span = span
+        self.attributes = attributes
+
+    def failed(self, error_type: str) -> None:
+        self.attributes["error.type"] = error_type
+        self.span.set_attribute("error.type", error_type)
+        self.span.set_status(StatusCode.ERROR)
+
+    def responded(self, status_code: int) -> None:
+        """Record the response's status - 4xx and 5xx fail a client span."""
+        self.attributes["http.response.status_code"] = status_code
+        self.span.set_attribute("http.response.status_code", status_code)
+        if status_code >= 400:
+            self.failed(str(status_code))
+
+
+@contextmanager
+def _fetch(method: str, url: str, *, resend_count: int = 0) -> Iterator[_Fetch]:
+    """Time one fetch inside a client span of its own; record its duration."""
+    attributes = fetch_attributes(method, url)
+    span_attributes = {**attributes, "url.full": redact_url(url)}
+    if resend_count:
+        span_attributes["http.request.resend_count"] = resend_count
+    started = time.perf_counter()
+    with tracer.start_as_current_span(
+        method,
+        kind=SpanKind.CLIENT,
+        attributes=span_attributes,
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as span:
+        fetch = _Fetch(span, attributes)
+        try:
+            yield fetch
+        except Exception as exc:
+            error = type(exc)
+            span.record_exception(exc)
+            fetch.failed(f"{error.__module__}.{error.__qualname__}")
+            raise
+        finally:
+            fetch_duration.record(time.perf_counter() - started, fetch.attributes)
+
+
+class TracedHttpClient(HttpClient):
+    """
+    A Crawlee HTTP client that times each request in a client span.
+
+    It wraps another client - Crawlee's default unless one is given - and
+    forwards every method of Crawlee's HttpClient interface to it, so the
+    pages, robots.txt and sitemaps are all traced. Each retry is a span of its
+    own, with `http.request.resend_count`. The request headers go through
+    untouched: no trace context is ever injected into them.
+    """
+
+    def __init__(self, client: HttpClient | None = None) -> None:
+        """Wrap `client`, or a new instance of Crawlee's default client."""
+        super().__init__()
+        self._client = client or ImpitHttpClient()
+
+    @property
+    def active(self) -> bool:
+        """Whether the wrapped client's context is open."""
+        return self._client.active
+
+    async def crawl(
+        self,
+        request: Request,
+        *,
+        session: Session | None = None,
+        proxy_info: ProxyInfo | None = None,
+        statistics: Statistics | None = None,
+        timeout: timedelta | None = None,  # noqa: ASYNC109 - Crawlee's signature
+    ) -> HttpCrawlingResult:
+        """
+        Fetch a page of the crawl - see `HttpClient.crawl`.
+
+        Returns:
+            HttpCrawlingResult: The wrapped client's result.
+        """
+        with _fetch(
+            request.method, request.url, resend_count=request.retry_count
+        ) as fetch:
+            result = await self._client.crawl(
+                request,
+                session=session,
+                proxy_info=proxy_info,
+                statistics=statistics,
+                timeout=timeout,
+            )
+            fetch.responded(result.http_response.status_code)
+            return result
+
+    async def send_request(
+        self,
+        url: str,
+        *,
+        method: HttpMethod = "GET",
+        headers: HttpHeaders | dict[str, str] | None = None,
+        payload: HttpPayload | None = None,
+        session: Session | None = None,
+        proxy_info: ProxyInfo | None = None,
+        timeout: timedelta | None = None,  # noqa: ASYNC109 - Crawlee's signature
+    ) -> HttpResponse:
+        """
+        Send one request - robots.txt, `context.send_request()`.
+
+        Returns:
+            HttpResponse: The wrapped client's response.
+        """
+        with _fetch(method, url) as fetch:
+            response = await self._client.send_request(
+                url,
+                method=method,
+                headers=headers,
+                payload=payload,
+                session=session,
+                proxy_info=proxy_info,
+                timeout=timeout,
+            )
+            fetch.responded(response.status_code)
+            return response
+
+    @asynccontextmanager
+    async def stream(
+        self,
+        url: str,
+        *,
+        method: HttpMethod = "GET",
+        headers: HttpHeaders | dict[str, str] | None = None,
+        payload: HttpPayload | None = None,
+        session: Session | None = None,
+        proxy_info: ProxyInfo | None = None,
+        timeout: timedelta | None = None,  # noqa: ASYNC109 - Crawlee's signature
+    ) -> AsyncIterator[HttpResponse]:
+        """
+        Stream a response - sitemaps, file downloads.
+
+        The span lasts until the body has been read and the stream closed.
+
+        Yields:
+            HttpResponse: The wrapped client's streaming response.
+        """
+        with _fetch(method, url) as fetch:
+            async with self._client.stream(
+                url,
+                method=method,
+                headers=headers,
+                payload=payload,
+                session=session,
+                proxy_info=proxy_info,
+                timeout=timeout,
+            ) as response:
+                fetch.responded(response.status_code)
+                yield response
+
+    async def cleanup(self) -> None:
+        """Let the wrapped client release its connections."""
+        await self._client.cleanup()
+
+    async def __aenter__(self) -> Self:
+        """Open the wrapped client's context - the crawler does, before a run."""
+        await self._client.__aenter__()
+        return self
+
+    async def __aexit__(
+        self,
+        # Not type[BaseException]: the override follows Crawlee's annotation.
+        exc_type: BaseException | None,  # noqa: PYI036
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        """Close the wrapped client's context."""
+        await self._client.__aexit__(exc_type, exc_value, traceback)
+
+
+def outcome_counts(statistics: FinalStatistics) -> Mapping[str, int]:
+    """
+    Count a run's requests by outcome, and its retries.
+
+    Returns:
+        Mapping[str, int]: `finished`, `failed` and `retries`.
+    """
+    return {
+        "finished": statistics.requests_finished,
+        "failed": statistics.requests_failed,
+        # The histogram counts requests by how often each was retried.
+        "retries": sum(
+            times * requests
+            for times, requests in enumerate(statistics.retry_histogram)
+        ),
+    }
+
+
+def record_outcome(span: Span, statistics: FinalStatistics) -> None:
+    """Put the run's request counts on its span and its metrics."""
+    counts = outcome_counts(statistics)
+    for outcome in ("finished", "failed"):
+        # Zero included, so a dashboard shows 0 rather than no data.
+        finished_requests.add(counts[outcome], {OUTCOME: outcome})
+        span.set_attribute(f"crawler.request.{outcome}_count", counts[outcome])
+    retries.add(counts["retries"])
+    span.set_attribute("crawler.request.retry_count", counts["retries"])
+
+
+# 128 + the signal's number, as a shell reports a process a signal ended.
+STOPPED: Final = 128 + signal.SIGTERM
+
+# How long the fetches under way may finish after SIGTERM before the crawl is
+# cancelled outright: the platform's SIGKILL follows SIGTERM after 10 s with
+# `docker stop` and 30 s on Kubernetes, and the export needs time too.
+STOP_GRACE_SECONDS = 5.0
+
+
+async def run(start_urls: Sequence[str], *, max_requests: int) -> int:
+    """
+    Crawl inside one `crawl` span, and report the pages.
+
+    SIGTERM - what `docker stop` and Kubernetes send - stops the crawl the way
+    Ctrl-C stops Crawlee's: no new requests, the fetches under way finish, and
+    the pages so far are reported. Fetches still running STOP_GRACE_SECONDS
+    later, or at a second SIGTERM, are cancelled, and the run's pages with
+    them. Without a handler, SIGTERM would kill the process before the SDK
+    exports anything, and the image's PID 1 would ignore it until the
+    platform's SIGKILL. SIGINT stays Crawlee's own.
+
+    Returns:
+        int: The process's exit status - 0, 1 for a crash, STOPPED for a crawl
+            SIGTERM ended.
+    """
+    stopped = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    with tracer.start_as_current_span(
+        "crawl",
+        attributes={
+            "crawler.start_urls": [redact_url(url) for url in start_urls],
+            "crawler.max_requests": max_requests,
+        },
+        record_exception=False,
+        set_status_on_exception=False,
+    ) as span:
+        # A task of its own, so the signal cancels the crawl and not this
+        # coroutine. It copies the context, and with it the span.
+        crawling = asyncio.create_task(
+            crawl(start_urls, max_requests=max_requests, http_client=TracedHttpClient())
+        )
+
+        def stop() -> None:
+            stopped.set()
+            # Crawlee takes the first cancel as "stop", the next as "now".
+            crawling.cancel()
+            loop.call_later(STOP_GRACE_SECONDS, crawling.cancel)
+
+        loop.add_signal_handler(signal.SIGTERM, stop)
+        result = None
+        try:
+            result = await crawling
+        except asyncio.CancelledError:
+            # Crawlee returns what it has on the first cancel; this is the
+            # second, or a cancel outside its run.
+            if not stopped.is_set():
+                raise
+        except Exception as exc:
+            # Logged here, not left to Python's last-resort handler: that
+            # traceback would come after the span had ended, without its ID.
+            logger.exception("crawl failed")
+            span.record_exception(exc)
+            span.set_status(StatusCode.ERROR, f"{type(exc).__name__}: {exc}")
+            return 1
+        finally:
+            loop.remove_signal_handler(signal.SIGTERM)
+        if stopped.is_set():
+            logger.error("crawl stopped by SIGTERM before it finished")
+            span.set_status(StatusCode.ERROR, "stopped by SIGTERM")
+        if result is not None:
+            record_outcome(span, result.statistics)
+            report(result)
+    return STOPPED if stopped.is_set() else 0
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """
+    Crawl from the URLs the command line names, traced; print each page as JSON.
+
+    Raises:
+        SystemExit: With `run`'s status, when the crawl crashed or was
+            stopped. A collector that couldn't be reached is logged, but
+            doesn't fail the run.
+    """
+    prog = "python -m {{ package_name }}.crawler_service"
+    arguments = argument_parser(prog).parse_args(argv)
+    configure_logging(filters=[TraceContextFilter()])
+    configure_telemetry()
+    try:
+        status = asyncio.run(run(arguments.urls, max_requests=arguments.max_requests))
+    finally:
+        # A short run ends long before the 60 s periodic metric export.
+        shutdown_telemetry()
+    if status:
+        raise SystemExit(status)
+
+
+if __name__ == "__main__":
+    main()

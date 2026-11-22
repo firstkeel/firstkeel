@@ -112,14 +112,34 @@ def test_without_a_viewer_nothing_exports(rendered: Rendered) -> None:
     assert "## Local telemetry" not in (project_dir / "README.md").read_text()
 
 
-@pytest.mark.parametrize("project_type", ["python-project", "crawler-service"])
-def test_the_question_waits_for_opentelemetry(
-    rendered: Rendered, project_type: str
-) -> None:
+def test_the_question_waits_for_opentelemetry(rendered: Rendered) -> None:
     # Not asked, so not recorded: there would be nothing to show.
-    project_dir = rendered(f"project_type={project_type}")
+    project_dir = rendered("project_type=python-project")
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
     assert "observability" not in answers
+
+
+@pytest.mark.parametrize("project_type", ["fastapi-service", "crawler-service"])
+def test_every_service_is_asked(rendered: Rendered, project_type: str) -> None:
+    # The project type requires the component, so is_asked() sees it.
+    project_dir = rendered(f"project_type={project_type}")
+    answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
+    assert answers["observability"] == []
+
+
+def test_the_crawler_service_exports_to_the_viewer(rendered: Rendered) -> None:
+    project_dir = rendered(
+        "project_type=crawler-service", 'observability=["otel-lgtm"]'
+    )
+    compose = yaml.safe_load(
+        (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    )
+    assert "otel-lgtm" in compose["services"]
+    workspace_env = compose["services"]["workspace"]["environment"]
+    assert workspace_env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://otel-lgtm:4318"
+    readme = (project_dir / "README.md").read_text()
+    assert "## Local telemetry" in readme
+    assert "http_client_request_duration_seconds" in readme
 
 
 def test_a_viewer_without_opentelemetry_is_refused(tmp_path: Path) -> None:

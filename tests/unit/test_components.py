@@ -758,8 +758,8 @@ def test_a_telemetry_viewer_needs_opentelemetry() -> None:
         ("dataframes", {"databases": [], "notebooks": ["marimo"]}, True),
         ("observability", {"app": []}, False),
         ("observability", {"app": ["cli"]}, False),
-        # It owns an image, but has no telemetry yet - nothing to show.
-        ("observability", {"app": ["crawler-service"]}, False),
+        # Every service that owns an image has OpenTelemetry.
+        ("observability", {"app": ["crawler-service"]}, True),
         # What the project type's components require counts.
         ("observability", {"app": ["web-api"]}, True),
     ],

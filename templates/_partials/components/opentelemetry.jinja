@@ -3,10 +3,9 @@
 
 {% filter reflow_text %}
 `src/{{ package_name }}/telemetry.py` sets up [OpenTelemetry](https://opentelemetry.io).
-Every log line written while a request is handled carries its `trace_id` and `span_id`
-(top-level fields with `LOG_FORMAT=json`, which the production image sets), and the
-response hands the trace ID back in a `traceresponse` header. That works with no backend
-at all: filter the logs on one `trace_id` to see everything a request did.
+Every log line written inside a trace carries its `trace_id` and `span_id` (top-level
+fields with `LOG_FORMAT=json`, which the production image sets). That works with no
+backend at all: filter the logs on one `trace_id` to see everything one trace did.
 {% endfilter %}
 
 {% filter reflow_text %}
@@ -21,12 +20,16 @@ configured through OpenTelemetry's own variables, so the image needs no rebuild:
 | `OTEL_SERVICE_NAME` | The service's name in the backend. Default: `{{ repo_name }}` |
 | `OTEL_RESOURCE_ATTRIBUTES` | Extra labels, e.g. `deployment.environment.name=staging` |
 | `OTEL_TRACES_EXPORTER`, `OTEL_METRICS_EXPORTER` | `none` stops one signal |
+| `OTEL_EXPORTER_OTLP_TIMEOUT` | How long each export may wait for the collector, in seconds - not the specification's milliseconds. Default: `10` |
 | `OTEL_SDK_DISABLED` | `true` turns OpenTelemetry off, trace IDs included |
 
 {% filter reflow_text %}
-Only the HTTP exporter is installed: `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, or an exporter
-other than `otlp` or `none`, stops the service at startup with the fix. Logs are not
-exported over OTLP: they go to stderr, where Kubernetes, Azure Container Apps or a
-compose log driver collects them. `/health` is never traced.
+Only the HTTP exporter is installed: `OTEL_EXPORTER_OTLP_PROTOCOL=grpc`, an exporter other
+than `otlp` or `none`, or a timeout over 120 seconds stops the service at startup with
+the fix. Logs are not exported over OTLP: they go to stderr, where Kubernetes, Azure
+Container Apps or a compose log driver collects them. What the SDK still buffers is
+exported as the process exits. A collector that can't be reached is logged as an error
+naming it, and delays the exit by up to the timeout per signal - about 11 to 15 seconds
+by default - but never fails it.
 {% endfilter %}
 {%- endmacro %}

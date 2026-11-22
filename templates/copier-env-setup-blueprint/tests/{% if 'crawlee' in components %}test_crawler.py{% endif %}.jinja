@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from crawlee.http_clients import ImpitHttpClient
 
 from {{ package_name }}.crawler import (
     Page,
@@ -57,20 +58,32 @@ def site(tmp_path: Path) -> Iterator[str]:
 
 
 def test_crawl_follows_links_on_the_same_host(site: str) -> None:
-    pages = asyncio.run(crawl([site]))
+    result = asyncio.run(crawl([site]))
 
     base = site.removesuffix("index.html")
     # robots.txt keeps it out of /private/; example.com is another host.
-    assert sorted(pages, key=lambda page: page.url) == [
+    assert sorted(result.pages, key=lambda page: page.url) == [
         Page(url=f"{base}about.html", title="About"),
         Page(url=f"{base}index.html", title="Home"),
     ]
+    assert result.statistics.requests_finished == 2
+    assert result.statistics.requests_failed == 0
 
 
 def test_crawl_stops_at_max_requests(site: str) -> None:
-    pages = asyncio.run(crawl([site], max_requests=1))
+    result = asyncio.run(crawl([site], max_requests=1))
 
-    assert [page.title for page in pages] == ["Home"]
+    assert [page.title for page in result.pages] == ["Home"]
+
+
+def test_crawl_fetches_through_the_client_it_is_given(site: str) -> None:
+    client = ImpitHttpClient()
+
+    result = asyncio.run(crawl([site], max_requests=1, http_client=client))
+
+    assert [page.title for page in result.pages] == ["Home"]
+    # The crawler opened the client's context for the run, and closed it.
+    assert not client.active
 
 
 def test_each_crawl_starts_afresh(
@@ -80,14 +93,14 @@ def test_each_crawl_starts_afresh(
     # second crawl would find every URL already handled and return nothing.
     # Nor does a crawl write anything to disk.
     monkeypatch.chdir(tmp_path_factory.mktemp("cwd"))
-    first = asyncio.run(crawl([site]))
+    first = asyncio.run(crawl([site])).pages
 
-    assert sorted(asyncio.run(crawl([site])), key=lambda page: page.url) == sorted(
+    second = asyncio.run(crawl([site])).pages
+    assert sorted(second, key=lambda page: page.url) == sorted(
         first, key=lambda page: page.url
     )
-    assert [page.title for page in asyncio.run(crawl([site], max_requests=1))] == [
-        "Home"
-    ]
+    third = asyncio.run(crawl([site], max_requests=1)).pages
+    assert [page.title for page in third] == ["Home"]
     assert not list(Path.cwd().iterdir())
 
 

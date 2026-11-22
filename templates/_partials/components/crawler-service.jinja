@@ -1,3 +1,14 @@
+{%- macro readme_development() -%}
+`crawler_service.py` is what the production image runs, and what to run to see a crawl in
+the trace viewer: `uv run python -m {{ package_name }}.crawler_service https://example.com`.
+It runs `crawler.crawl()` as one trace - a `crawl` span, and a client span per fetch,
+robots.txt and retries included - and counts it in the `http.client.request.duration`,
+`crawler.requests` and `crawler.request.retries` metrics. No trace header is ever sent
+to a crawled site. SIGTERM stops the crawl: fetches under way get 5 seconds to finish,
+the pages so far are printed, and the run exits with 143 once its telemetry is out.
+`python -m {{ package_name }}.crawler` runs the same crawl untraced.
+{%- endmacro %}
+
 {%- macro ci_image_checks() -%}
 - name: Verify the crawler starts in the image
   run: docker run --rm {{ repo_name }}:ci --help
