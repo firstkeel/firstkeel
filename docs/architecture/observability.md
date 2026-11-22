@@ -219,6 +219,128 @@ legitimately need longer than 5 s to finish. Or OpenTelemetry's environment-vari
 carriers (`TRACEPARENT`) become stable, so a scheduler can make a run part of its own
 trace.
 
+## A release's version and commit are build arguments, read by the service
+
+**Decision:** `build_step()` in `templates/_partials/service_image.yml.jinja` passes
+`--build-arg IMAGE_VERSION=<the tag without its v>` and
+`--build-arg IMAGE_REVISION=$GITHUB_SHA`. The Dockerfile's service stage turns each into
+an OCI label (`org.opencontainers.image.version`, `.revision`) and into an `ENV` of the
+same name. `build_info.read_build()` reads the variables, and `telemetry.py` reports
+them as `service.version` (stable) and `vcs.ref.head.revision` (a release candidate in
+the VCS registry, 2026-11). The semantic conventions have no attribute for a service's
+own commit, so this is the nearest. The name is spelled out rather than imported from
+`opentelemetry.semconv._incubating`, which is private. The `ARG`s come after the stage's
+last `RUN`, followed only by instructions that write no layer. They have no default.
+`read_build()` stops the service when the version holds whitespace or a control
+character, or the commit isn't a full 40- or 64-character hex ID.
+
+The CI image job builds with test values (`0.0.0+ci`, its `GITHUB_SHA`). It is never
+pushed and exports nothing. The CI job and the release then check, with
+`docker image inspect`, that both labels and both variables hold what was passed.
+
+We turned down three alternatives:
+
+- `--label` in the workflow next to an `ENV` in the Dockerfile.
+- `OTEL_RESOURCE_ATTRIBUTES` baked into the image.
+- Asking git at runtime.
+
+**Why:**
+
+- **One source.** A hand-run `docker build` with `--label` could set the label and not
+  the variable, or the reverse: two values that disagree. One input can't.
+- **Labels the process can't see.** The process can't read its own labels, so the
+  variable has to exist anyway.
+- **No baked `OTEL_RESOURCE_ATTRIBUTES`.** A platform that sets that variable replaces
+  the image's whole. The Operator appends its own attributes to the pod spec's value,
+  which never holds the image's `ENV`. The version would vanish without a word.
+- **Placement.** Every `RUN` below an `ARG` misses the cache when the value changes.
+  Past the last `RUN`, a new commit rebuilds no layer.
+- **Test values in CI.** An `ARG` in the wrong stage builds without an error and leaves
+  everything empty. The CI check fails that on the pull request, not at the release.
+  `GITHUB_SHA` on a pull request is its merge commit, which is fine for a value that
+  never leaves CI. The no-arguments path is covered by the project's unit tests and the
+  devcontainer.
+- **No git at runtime.** The code a process runs needn't be any commit, and the
+  production image has no git.
+
+**Revisit when:** The semantic conventions add a commit attribute for services, or
+`vcs.ref.head.revision` is renamed.
+
+## The build's version and commit win over the platform's
+
+**Decision:** `resource_attributes()` passes the build's version and commit to
+`Resource.create()`, which puts them over `OTEL_RESOURCE_ATTRIBUTES`. Where the platform
+names another build, a warning names both values, and the build's is reported. Where the
+build has none, the platform's is used. The service name works the other way: the
+deployment's wins. A platform value counts as agreeing when it is:
+
+- the same version;
+- `<version>@<digest>`;
+- a bare digest, which the image can't check against itself.
+
+We turned down letting the platform win, as it does for the name.
+
+**Why:** The default service name is a guess, the repository's name. The version and
+commit are what the build recorded. Kubernetes' OpenTelemetry Operator sets
+`service.version` on every pod it injects, unless the pod spec's own
+`OTEL_RESOURCE_ATTRIBUTES` names it. Read from its source at commit `31039f9`
+(2026-11-20), its order is:
+
+1. a `resource.opentelemetry.io/service.version` annotation;
+2. the `app.kubernetes.io/version` label, when the Instrumentation opts in;
+3. the image reference: the tag, `<tag>@<digest>`, or the digest alone.
+
+If the platform won, every image deployed by digest would report a hash instead of
+`1.2.3`, and the build's value would almost never be used under the Operator. The SDK
+specification ranks what the code provides over `OTEL_RESOURCE_ATTRIBUTES` too. The
+warning keeps a deliberate annotation from being dropped silently. The digest forms
+don't trigger it, so a normal Operator setup stays quiet.
+
+**Revisit when:** A platform's derived version becomes more exact than the build's, or
+the Operator stops setting `service.version` by default.
+
+## A build without a release reports no version
+
+**Decision:** A build without the arguments has empty variables, and reports neither
+attribute: no `service.version`, no `vcs.ref.head.revision`. That covers the
+devcontainer, a hand-run `docker build` and the `dev` stage. The unreleased image's two
+labels are empty: a `LABEL` can't be conditional. The startup log line says
+`no version (not a release build), no commit`. The OpenAPI document needs a version and
+says `unreleased`, not FastAPI's default `0.1.0`. We turned down a placeholder version
+such as `0.0.0-dev`.
+
+**Why:** A placeholder would be grouped in a backend as one version shared by every
+unreleased build: a version that looks real. `0.1.0` was one.
+
+**Revisit when:** Not expected to change.
+
+## The version shows in the startup line and OpenAPI; the commit stays private
+
+**Decision:**
+
+- **Startup log line.** The line `configure_telemetry()` logs names the service, version
+  and commit it reports. The "telemetry: off" line names the build's.
+- **No per-record field.** No other log record carries them.
+- **OpenAPI.** `info.version` is the release's version.
+- **Nothing public gets the commit.** The OpenAPI document, which FastAPI serves
+  publicly by default, doesn't carry it.
+- **`/health`** carries neither.
+
+**Why:**
+
+- **The startup line.** One line per process is enough to tie a container's logs to a
+  build. The platform already labels container logs with the image, and spans and
+  metrics carry the resource. A field on every record would repeat a value that is
+  constant per process.
+- **OpenAPI.** `info.version` exists for this. FastAPI's default was an invented
+  version.
+- **`/health`.** Nothing that polls it needs the version: orchestrators and load
+  balancers know which image they run.
+- **The commit.** It would tell outsiders exactly which source a service runs.
+
+**Revisit when:** A client needs to tell versions apart at runtime: then the version
+goes in a response header, still without the commit.
+
 ## Logs stay on stderr
 
 **Decision:** Logs are not exported over OTLP. The production image sets

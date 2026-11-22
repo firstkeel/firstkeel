@@ -88,10 +88,27 @@ jobs:
           VERSION: ${{ steps.name.outputs.version }}
         run: |
           docker build --file .devcontainer/Dockerfile --target cli \
+            --build-arg "IMAGE_VERSION=$VERSION" \
+            --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$VERSION" \
             --tag "$REF" .
+      # The labels and the variables the process reads must hold what was passed:
+      # an ARG in the wrong stage would leave both empty without an error.
+      - name: Verify the image carries its version and commit
+        env:
+          REF: ${{ steps.name.outputs.ref }}
+          VERSION: ${{ steps.name.outputs.version }}
+        run: |
+          config=$(docker image inspect --format '{{ json .Config }}' "$REF")
+          if ! jq --exit-status --arg version "$VERSION" --arg revision "$GITHUB_SHA" '
+              .Labels["org.opencontainers.image.version"] == $version
+              and .Labels["org.opencontainers.image.revision"] == $revision
+              and any((.Env // [])[]; . == "IMAGE_VERSION=" + $version)
+              and any((.Env // [])[]; . == "IMAGE_REVISION=" + $revision)' <<< "$config" > /dev/null; then
+            echo "::error::The image doesn't carry IMAGE_VERSION=$VERSION and IMAGE_REVISION=$GITHUB_SHA in both its labels and its environment - the image's stage in .devcontainer/Dockerfile must set the org.opencontainers.image.version and .revision labels, and ENV IMAGE_VERSION and IMAGE_REVISION, from its ARGs. It has:"
+            jq '{Labels, Env: [(.Env // [])[] | select(startswith("IMAGE_"))]}' <<< "$config"
+            exit 1
+          fi
       # Before anything is pushed: an image that fails the scan publishes
       # nothing. The tag's own .grype.yaml decides what it ignores.
       - uses: $/.github/actions/scan-image

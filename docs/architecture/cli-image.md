@@ -77,8 +77,10 @@ copied into it.
 ## A release publishes the image the way a generated project publishes its own
 
 **Decision:** `publish-image.yml` checks that the release's tag is a commit on `main`
-with `ci-success` green. It then builds the `cli` stage, scans it with Grype, writes its
-SBOM with Syft and pushes `ghcr.io/ka-rb0/copier-env-setup-blueprint:<version>`. The
+with `ci-success` green. It then builds the `cli` stage, with the release's version and
+commit as build arguments (see "A release's version and commit are build arguments, read
+by the service" in [observability.md](observability.md)), scans it with Grype, writes
+its SBOM with Syft and pushes `ghcr.io/ka-rb0/copier-env-setup-blueprint:<version>`. The
 push retries when ghcr.io denies it. The `sbom` job attaches the SBOM to the release.
 The weekly audit scans the latest release's image. The scan and SBOM actions, `gate.py`
 and `.grype.yaml` started as copies of the template's. The two actions and `gate.py`

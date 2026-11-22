@@ -1,0 +1,74 @@
+"""Tests for {{ package_name }}.build_info - the version and commit a build recorded."""
+
+import pytest
+
+from {{ package_name }}.build_info import (
+    Build,
+    describe,
+    read_build,
+)
+from {{ package_name }}.environment import (
+    EnvironmentVariableError,
+)
+
+COMMIT = "9d59409acf479dfa0df1aa568182e43e43df8bbe"
+
+
+def test_a_build_without_arguments_has_no_version() -> None:
+    assert read_build() == Build(version=None, revision=None)
+
+
+def test_the_empty_values_of_a_build_without_arguments_mean_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # What the Dockerfile's ENV copies from an ARG nobody passed.
+    monkeypatch.setenv("IMAGE_VERSION", "")
+    monkeypatch.setenv("IMAGE_REVISION", "")
+
+    assert read_build() == Build(version=None, revision=None)
+
+
+@pytest.mark.parametrize("revision", [COMMIT, "a" * 64])
+def test_a_release_build_reports_its_version_and_commit(
+    monkeypatch: pytest.MonkeyPatch, revision: str
+) -> None:
+    # SHA-1 and SHA-256 repositories.
+    monkeypatch.setenv("IMAGE_VERSION", "1.2.3")
+    monkeypatch.setenv("IMAGE_REVISION", revision)
+
+    assert read_build() == Build(version="1.2.3", revision=revision)
+
+
+@pytest.mark.parametrize("version", ["1.2.3 ", "1.2 .3", "1.2.3\n", "1.2.3\x1b"])
+def test_a_version_with_whitespace_or_controls_fails(
+    monkeypatch: pytest.MonkeyPatch, version: str
+) -> None:
+    monkeypatch.setenv("IMAGE_VERSION", version)
+
+    with pytest.raises(EnvironmentVariableError, match="--build-arg IMAGE_VERSION="):
+        read_build()
+
+
+@pytest.mark.parametrize("revision", ["9d59409", "main", "HEAD", COMMIT.upper()])
+def test_a_revision_that_is_no_full_commit_id_fails(
+    monkeypatch: pytest.MonkeyPatch, revision: str
+) -> None:
+    monkeypatch.setenv("IMAGE_REVISION", revision)
+
+    with pytest.raises(EnvironmentVariableError, match="git rev-parse HEAD"):
+        read_build()
+
+
+@pytest.mark.parametrize(
+    ("version", "revision", "expected"),
+    [
+        ("1.2.3", COMMIT, f"version 1.2.3, commit {COMMIT}"),
+        ("1.2.3", None, "version 1.2.3, no commit"),
+        (None, COMMIT, f"no version (not a release build), commit {COMMIT}"),
+        (None, None, "no version (not a release build), no commit"),
+    ],
+)
+def test_the_description_says_what_is_missing(
+    version: str | None, revision: str | None, expected: str
+) -> None:
+    assert describe(version, revision) == expected

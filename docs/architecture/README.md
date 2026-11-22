@@ -26,8 +26,12 @@ These settle most questions the pages leave open.
 - **Fail loudly.** An error names the cause and the fix. Nothing degrades silently.
 - **Use the modern choice.** The template exists to show current ways of working, so
   which library it picks matters as much as how it is wired in.
+- **CNCF Landscape preference.** When choosing libraries or tools, prefer those that are
+  part of the Cloud Native Computing Foundation (including its incubating projects), as
+  they are more likely to be well-maintained and compatible with the ecosystem.
 - **No backwards compatibility.** No generated project relies on `copier update`, so
-  questions, answers and file layout can change freely, without `_migrations`.
+  questions, answers and file layout can change freely, without `_migrations` until
+  v1.0.0 is released.
 
 ## Adding a decision
 

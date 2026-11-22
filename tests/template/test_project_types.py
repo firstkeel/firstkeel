@@ -342,6 +342,8 @@ def test_rendered_fastapi_contracts(rendered: Rendered) -> None:
     assert "## Telemetry" in readme
     assert (project_dir / "src/sample_project/telemetry.py").is_file()
     assert (project_dir / "tests/test_telemetry.py").is_file()
+    assert (project_dir / "src/sample_project/build_info.py").is_file()
+    assert (project_dir / "tests/test_build_info.py").is_file()
     assert any(r.startswith("opentelemetry-sdk>=") for r in runtime)
     # FastAPI traces itself: the contrib instrumentation would double it.
     assert not any("opentelemetry-instrumentation" in r for r in runtime)
@@ -355,6 +357,7 @@ def test_other_types_get_no_service_image(rendered: Rendered) -> None:
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert "AS service" not in dockerfile
     assert not (project_dir / "src/sample_project/telemetry.py").exists()
+    assert not (project_dir / "src/sample_project/build_info.py").exists()
     assert "opentelemetry" not in (project_dir / "pyproject.toml").read_text()
     devcontainer = (project_dir / ".devcontainer/devcontainer.json").read_text()
     assert "forwardPorts" not in devcontainer

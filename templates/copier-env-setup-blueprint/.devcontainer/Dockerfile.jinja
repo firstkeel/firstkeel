@@ -75,6 +75,8 @@ FROM base AS runtime
 {%- if service %}
 # The production image: runtime packages plus source, no dev tooling.
 #   docker build --file .devcontainer/Dockerfile --target service --tag {{ repo_name }} .
+# A release adds its version and commit (publish-image.yml):
+#   --build-arg IMAGE_VERSION=1.2.3 --build-arg IMAGE_REVISION="$(git rev-parse HEAD)"
 #   docker run --rm
 {%- if service.port %} --publish {{ service.port }}:{{ service.port }}{% endif %} {{ repo_name }}
 {%- for argument in service.example_arguments %} {{ argument }}{% endfor %}
@@ -96,6 +98,18 @@ ENV PYTHONPATH=/app/src \
 {%- for steps in contributions("service_steps") %}
 {{ steps }}
 {%- endfor %}
+# The release's version and commit. One input for the OCI labels and for what
+# the process reports (build_info.py), so the two can't disagree. Not
+# OTEL_RESOURCE_ATTRIBUTES: a platform that sets that variable replaces it
+# whole. Without the arguments both stay empty, and the image reports no
+# version. After the last RUN: every RUN below an ARG misses the cache when
+# its value changes, and only metadata follows.
+ARG IMAGE_VERSION
+ARG IMAGE_REVISION
+LABEL org.opencontainers.image.version="$IMAGE_VERSION" \
+      org.opencontainers.image.revision="$IMAGE_REVISION"
+ENV IMAGE_VERSION="$IMAGE_VERSION" \
+    IMAGE_REVISION="$IMAGE_REVISION"
 # By UID, not name: Kubernetes' runAsNonRoot can only verify a numeric user.
 USER 10001
 {%- if service.port %}

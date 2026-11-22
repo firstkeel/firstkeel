@@ -90,6 +90,16 @@ ENV HOME=/tmp \
     PYTHONDONTWRITEBYTECODE=1
 RUN useradd --system --no-create-home --uid 10001 copier
 WORKDIR /project
+# The release's version and commit, from publish-image.yml - one input for
+# the OCI labels and the environment, as in a generated project's image.
+# Empty without the arguments. After the last RUN: every RUN below an ARG
+# misses the cache when its value changes, and only metadata follows.
+ARG IMAGE_VERSION
+ARG IMAGE_REVISION
+LABEL org.opencontainers.image.version="$IMAGE_VERSION" \
+      org.opencontainers.image.revision="$IMAGE_REVISION"
+ENV IMAGE_VERSION="$IMAGE_VERSION" \
+    IMAGE_REVISION="$IMAGE_REVISION"
 # By UID: tools that check for non-root can only verify a number.
 USER 10001
 ENTRYPOINT ["cli-entrypoint"]

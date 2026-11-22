@@ -34,6 +34,18 @@ def clear_opentelemetry_env(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def clear_build_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Start every test as a build without a version, wherever the suite runs.
+
+    A service's production image sets IMAGE_VERSION and IMAGE_REVISION; tests
+    that need a release's set them.
+    """
+    monkeypatch.delenv("IMAGE_VERSION", raising=False)
+    monkeypatch.delenv("IMAGE_REVISION", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def reset_logging() -> Iterator[None]:
     """
     Undo what a test's `configure_logging()` call left on the root logger.

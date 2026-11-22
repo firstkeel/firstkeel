@@ -18,7 +18,7 @@ from opentelemetry.sdk.metrics.export import (
     ConsoleMetricExporter,
     PeriodicExportingMetricReader,
 )
-from opentelemetry.sdk.resources import SERVICE_NAME
+from opentelemetry.sdk.resources import SERVICE_NAME, SERVICE_VERSION, Resource
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
@@ -30,6 +30,7 @@ from {{ package_name }}.environment import (
 )
 from {{ package_name }}.telemetry import (
     DEFAULT_SERVICE_NAME,
+    VCS_REF_HEAD_REVISION,
     TraceContextFilter,
     configure_telemetry,
     create_providers,
@@ -39,6 +40,10 @@ from {{ package_name }}.telemetry import (
 )
 
 COLLECTOR = "http://collector:4318"
+COMMIT = "9d59409acf479dfa0df1aa568182e43e43df8bbe"
+OTHER_COMMIT = "0" * 40
+DIGEST = "sha256:" + "a" * 64
+UNNAMED = Resource({SERVICE_NAME: "sample"})
 
 
 @functools.cache
@@ -196,13 +201,32 @@ def test_the_sdk_reads_the_timeout_in_seconds(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_the_summary_names_the_fix_when_nothing_is_exported() -> None:
-    assert "set OTEL_EXPORTER_OTLP_ENDPOINT" in export_summary({})
+    assert "set OTEL_EXPORTER_OTLP_ENDPOINT" in export_summary({}, UNNAMED)
 
 
 def test_the_summary_hides_credentials() -> None:
-    summary = export_summary({"traces": "https://user:p@ss@collector:4318/v1/traces"})
+    summary = export_summary(
+        {"traces": "https://user:p@ss@collector:4318/v1/traces"}, UNNAMED
+    )
 
-    assert summary == "telemetry: exporting traces to https://collector:4318/v1/traces"
+    assert summary == (
+        "telemetry: exporting traces to https://collector:4318/v1/traces; "
+        "service sample, no version (not a release build), no commit"
+    )
+
+
+def test_the_summary_names_the_reported_build() -> None:
+    resource = Resource(
+        {
+            SERVICE_NAME: "sample",
+            SERVICE_VERSION: "1.2.3",
+            VCS_REF_HEAD_REVISION: COMMIT,
+        }
+    )
+
+    summary = export_summary({}, resource)
+
+    assert summary.endswith(f"; service sample, version 1.2.3, commit {COMMIT}")
 
 
 @pytest.mark.parametrize(
@@ -238,6 +262,145 @@ def test_the_deployment_can_name_the_service(
     tracer_provider, _ = create_providers({})
 
     assert tracer_provider.resource.attributes[SERVICE_NAME] == "checkout"
+
+
+def _resources() -> tuple[Resource, Resource]:
+    """The resource of the spans and of the metrics, from one set-up."""
+    tracer_provider, meter_provider = create_providers({})
+    # Private: MeterProvider has no public way to read its resource back.
+    return tracer_provider.resource, meter_provider._sdk_config.resource
+
+
+def test_a_build_without_a_version_reports_none() -> None:
+    for resource in _resources():
+        assert SERVICE_VERSION not in resource.attributes
+        assert VCS_REF_HEAD_REVISION not in resource.attributes
+
+
+def _release(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMAGE_VERSION", "1.2.3")
+    monkeypatch.setenv("IMAGE_REVISION", COMMIT)
+
+
+def test_a_release_reports_its_version_and_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _release(monkeypatch)
+
+    for resource in _resources():
+        assert resource.attributes[SERVICE_VERSION] == "1.2.3"
+        assert resource.attributes[VCS_REF_HEAD_REVISION] == COMMIT
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        f"service.version=2.0.0,vcs.ref.head.revision={OTHER_COMMIT}",
+        # The Operator's value for an image deployed as :latest.
+        "service.version=latest",
+    ],
+)
+def test_the_build_wins_over_the_platform_and_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    attributes: str,
+) -> None:
+    _release(monkeypatch)
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", attributes)
+
+    tracer_provider, _ = create_providers({})
+
+    assert tracer_provider.resource.attributes[SERVICE_VERSION] == "1.2.3"
+    assert tracer_provider.resource.attributes[VCS_REF_HEAD_REVISION] == COMMIT
+    warnings = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+    assert warnings
+    assert all("reporting the build's" in warning for warning in warnings)
+    assert "but this image was built as '1.2.3'" in warnings[0]
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        "1.2.3",
+        # What the Operator sets for an image deployed by tag and digest, or
+        # by digest alone - which the image can't check against itself.
+        f"1.2.3@{DIGEST}",
+        DIGEST,
+    ],
+)
+def test_a_platform_naming_the_same_build_is_not_warned_about(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, version: str
+) -> None:
+    _release(monkeypatch)
+    monkeypatch.setenv(
+        "OTEL_RESOURCE_ATTRIBUTES",
+        f"service.version={version},vcs.ref.head.revision={COMMIT}",
+    )
+
+    tracer_provider, _ = create_providers({})
+
+    assert tracer_provider.resource.attributes[SERVICE_VERSION] == "1.2.3"
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+
+@pytest.mark.parametrize(
+    "version",
+    [f"2.0.0@{DIGEST}", "1.2.3@latest", f"1.2.3@{DIGEST[:20]}"],
+)
+def test_a_digest_on_another_tag_is_warned_about(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, version: str
+) -> None:
+    _release(monkeypatch)
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", f"service.version={version}")
+
+    create_providers({})
+
+    assert [r.levelname for r in caplog.records] == ["WARNING"]
+
+
+def test_the_platform_fills_in_what_the_build_lacks(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv(
+        "OTEL_RESOURCE_ATTRIBUTES",
+        f"service.version={DIGEST},vcs.ref.head.revision={COMMIT}",
+    )
+
+    tracer_provider, _ = create_providers({})
+
+    assert tracer_provider.resource.attributes[SERVICE_VERSION] == DIGEST
+    assert tracer_provider.resource.attributes[VCS_REF_HEAD_REVISION] == COMMIT
+    assert not caplog.records
+
+
+def test_a_malformed_build_stops_the_set_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("IMAGE_REVISION", "main")
+
+    with pytest.raises(EnvironmentVariableError, match="IMAGE_REVISION='main'"):
+        create_providers({})
+
+
+def test_the_startup_line_names_the_build(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A process of its own: configure_telemetry keeps the first provider.
+    _release(monkeypatch)
+    monkeypatch.setattr(trace, "get_tracer_provider", trace.NoOpTracerProvider)
+    installed: list[object] = []
+    monkeypatch.setattr(trace, "set_tracer_provider", installed.append)
+    monkeypatch.setattr(metrics, "set_meter_provider", installed.append)
+
+    with caplog.at_level(logging.INFO):
+        configure_telemetry()
+
+    assert len(installed) == 2
+    assert caplog.messages == [
+        (
+            "telemetry: exporting nothing - set OTEL_EXPORTER_OTLP_ENDPOINT to send "
+            "traces and metrics to an OTLP collector; "
+            f"service {DEFAULT_SERVICE_NAME}, version 1.2.3, commit {COMMIT}"
+        )
+    ]
 
 
 class _Collector(BaseHTTPRequestHandler):
@@ -328,7 +491,26 @@ def test_disabling_the_sdk_says_so(
     with caplog.at_level(logging.INFO):
         configure_telemetry()
 
-    assert caplog.messages == ["telemetry: off - OTEL_SDK_DISABLED is true"]
+    assert caplog.messages == [
+        (
+            "telemetry: off - OTEL_SDK_DISABLED is true; "
+            "no version (not a release build), no commit"
+        )
+    ]
+
+
+def test_disabling_the_sdk_still_names_the_build(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
+    _release(monkeypatch)
+
+    with caplog.at_level(logging.INFO):
+        configure_telemetry()
+
+    assert caplog.messages == [
+        f"telemetry: off - OTEL_SDK_DISABLED is true; version 1.2.3, commit {COMMIT}"
+    ]
 
 
 def test_a_logs_exporter_is_reported_as_ignored(
