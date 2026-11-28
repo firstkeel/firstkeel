@@ -245,7 +245,7 @@ To run a published image instead, set `LAB_IMAGE`, e.g.
 `LAB_IMAGE=ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0`.
 {% endfilter %}
 {% filter reflow_text(prefix="  ", first_prefix="- ") %}
-**Settings** are in `lab/lab.env`: the ports Grafana ({{ LAB_GRAFANA_PORT }}){% if not service.runs_once %} and the API ({{ LAB_API_PORT }}){% endif %} get on 127.0.0.1. A variable set in your shell wins for that run.
+**Settings** are in `lab/.env`, which copier creates from `lab/.env.example` and git ignores: the ports Grafana ({{ LAB_GRAFANA_PORT }}){% if not service.runs_once %} and the API ({{ LAB_API_PORT }}){% endif %} get on 127.0.0.1. A variable set in your shell wins for that run.
 {% endfilter %}
 {% filter reflow_text(prefix="  ", first_prefix="- ") %}
 **A real backend** is one change: the `otlp_http/backend` exporter in
@@ -253,7 +253,7 @@ To run a published image instead, set `LAB_IMAGE`, e.g.
 credentials to set.
 {% endfilter %}
 {% filter reflow_text(prefix="  ", first_prefix="- ") %}
-**Only Grafana{% if not service.runs_once %} and the API{% endif %}** are reachable
+**{% if service.runs_once %}Only Grafana is{% else %}Only Grafana and the API are{% endif %} reachable**
 from the host, on 127.0.0.1; the collector's receivers aren't. Grafana lets anyone who
 reaches it in as admin, without a password: never run the lab on a shared machine.
 {% endfilter %}

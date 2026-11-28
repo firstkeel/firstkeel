@@ -17,6 +17,7 @@ _exclude:
 _tasks:
   # Never overwrite: on `copier update` it holds the user's values.
   - "[ -e .devcontainer/.env ] || cp .devcontainer/.env.example .devcontainer/.env"
+  - "[ ! -e lab/.env.example ] || [ -e lab/.env ] || cp lab/.env.example lab/.env"
   - >-
     for tool in uv npm; do
     command -v "$tool" >/dev/null 2>&1 ||

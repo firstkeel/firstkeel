@@ -2,11 +2,13 @@
 {% set service = component_stack(components).service_image -%}
 # Starts the compose lab - see the README's "Lab" section. Builds the
 # production image from this checkout (or pulls LAB_IMAGE), starts otel-lgtm
-# and the collector, proves the log path, then
-{%- if service.runs_once %} waits for lab/compose/run.
-{%- else %} starts the API.
-{%- endif %} Run it again
-# after a change: it rebuilds the image and recreates what changed.
+# and the collector, and proves the log path.
+{%- if service.runs_once %}
+# lab/compose/run then runs the service. Run this again after a change: it
+# rebuilds the image and recreates what changed.
+{%- else %} Then it starts the API. Run it
+# again after a change: it rebuilds the image and recreates what changed.
+{%- endif %}
 . "$(dirname -- "$0")/lib.sh"
 
 lab_require_compose
@@ -14,7 +16,7 @@ lab_build_image
 lab_note "starting otel-lgtm (its first pull is about 1 GB) and the collector."
 if ! lab_compose up --detach --wait lgtm collector; then
   lab_fail "compose couldn't start the lab - its error is above. If it says" \
-    "the pool overlaps another, set LAB_NETWORK_PREFIX in lab/lab.env to the" \
+    "the pool overlaps another, set LAB_NETWORK_PREFIX in lab/.env to the" \
     "first three numbers of a free /28 (the default is 172.31.254)."
 fi
 lab_wait_for_collector

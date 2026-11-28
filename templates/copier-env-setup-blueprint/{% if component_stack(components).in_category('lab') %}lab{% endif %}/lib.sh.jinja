@@ -21,20 +21,24 @@ lab_note() {
   printf '%s: %s\n' "$lab_script" "$*" >&2
 }
 
-# lab.env, each variable unless the shell already set it.
+# lab/.env, each variable unless the shell already set it.
 lab_load_settings() {
+  if [ ! -f "$lab_dir/.env" ]; then
+    lab_fail "lab/.env is missing - it holds this machine's lab settings and" \
+      "git ignores it. Create it with: cp lab/.env.example lab/.env"
+  fi
   while IFS= read -r line || [ -n "$line" ]; do
     case "$line" in
       '' | '#'*) continue ;;
     esac
     key="${line%%=*}"
     case "$key" in
-      '' | *[!A-Z0-9_]*) lab_fail "lab/lab.env: not a KEY=value line: $line" ;;
+      '' | *[!A-Z0-9_]*) lab_fail "lab/.env: not a KEY=value line: $line" ;;
     esac
     if eval "[ -z \"\${$key+set}\" ]"; then
       export "$key=${line#*=}"
     fi
-  done <"$lab_dir/lab.env"
+  done <"$lab_dir/.env"
 }
 
 # The devcontainer has no Docker access, by design.

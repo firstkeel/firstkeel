@@ -16,8 +16,8 @@
 {%- endif %}
   env:
     # What the OpenTelemetry Operator's SDK injection would set, minus the
-    # version it derives from the image's tag - see
-    # docs/architecture/observability.md.
+    # service.version it takes from the image's tag: here a local tag, not a
+    # release.
     - name: OTEL_SERVICE_NAME
       valueFrom:
         fieldRef:

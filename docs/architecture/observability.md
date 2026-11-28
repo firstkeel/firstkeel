@@ -477,16 +477,19 @@ and `lab-kind`. Like `observability`, `ASKED_WITH` asks it only with the `opente
 component, and `check_selection()` refuses a `--data` answer without it. Each lab runs
 the project's one production image, an OpenTelemetry Collector and `otel-lgtm` as the
 backend's stand-in, and shows the service's logs, traces and metrics in one Grafana. Its
-files are under `lab/<choice>/`, plus `lab/lab.env`, `lab/lib.sh` and
-`lab/collector/common.yaml`, which both share. By default the image is built from the
-checkout (`--target service`). `LAB_IMAGE` runs a published `ghcr.io/...` image instead,
-pulled and retagged. Every script runs on the host (a WSL terminal with Docker Desktop)
-and stops in a container, where `/.dockerenv` exists. The lab adds no code to the
-service. One service per lab. A server (a `ServiceImage` with a port) runs as a compose
-service and a Deployment. A run that ends (no port, `runs_once`) runs as
-`docker compose run` and a Job, with the image's example arguments unless given others.
-We turned down a separate project, and an unhandled-error route added for the lab's
-sake.
+files are under `lab/<choice>/`, plus `lab/lib.sh`, `lab/collector/common.yaml` and the
+settings, which both share. The settings (ports and the compose subnet) differ per
+machine, so they are in `lab/.env`, which git ignores. A copier task creates it from the
+tracked `lab/.env.example`, as it does `.devcontainer/.env`. A tracked file would leave
+the tree dirty after any local change, and the lab's image would then report no commit.
+By default the image is built from the checkout (`--target service`). `LAB_IMAGE` runs a
+published `ghcr.io/...` image instead, pulled and retagged. Every script runs on the
+host (a WSL terminal with Docker Desktop) and stops in a container, where `/.dockerenv`
+exists. The lab adds no code to the service. One service per lab. A server (a
+`ServiceImage` with a port) runs as a compose service and a Deployment. A run that ends
+(no port, `runs_once`) runs as `docker compose run` and a Job, with the image's example
+arguments unless given others. We turned down a separate project, and an unhandled-error
+route added for the lab's sake.
 
 **Why:** Testing observability before deploying is only worth something when it is the
 real image, collected the way a platform collects it. That means stderr read from
@@ -504,14 +507,14 @@ its own. Or a real-cluster guide lands: see "No OpenTelemetry Operator in the ki
 
 **Decision:** The service's logging driver is `fluentd`, sending to the collector's
 `fluent_forward` receiver at `$LAB_NETWORK_PREFIX.2:24224`. That is a fixed address on
-the lab's own network (`172.31.254.0/28` by default, `lab/lab.env`), published on no
-port. The driver runs with `fluentd-async: "true"`. `lab/compose/up` waits for the
-collector's "Everything is ready" line, then proves the path before it starts the
-service. A `probe` service runs the same image with the same logging options and prints
-one unique marker. The collector's `debug/probe` exporter writes it to its own log, and
-`up` stops with the likely causes and the collector's log if the marker doesn't arrive
-within 10 s. The probe's `lab.probe` container label reaches the record through the
-driver's `labels` option, and a filter keeps those records out of Grafana. The
+the lab's own network (`172.31.254.0/28` by default, `lab/.env`), published on no port.
+The driver is synchronous, Docker's default. `lab/compose/up` waits for the collector's
+"Everything is ready" line, then proves the path before it starts the service. A `probe`
+service runs the same image with the same logging options and prints one unique marker.
+The collector's `debug/probe` exporter writes it to its own log, and `up` stops with the
+likely causes and the collector's log if the probe can't start or its marker doesn't
+arrive within 10 s. The probe's `lab.probe` container label reaches the record through
+the driver's `labels` option, and a filter keeps those records out of Grafana. The
 collector's distribution is `otelcol-k8s`, shared with the kind lab.
 
 We turned down:
@@ -523,29 +526,38 @@ We turned down:
 - A Unix socket in a named volume. The daemon could reach it at the volume's mountpoint,
   but the collector, not being root, can't create a socket in the volume's root-owned
   directory, and a stale socket breaks the next start.
-- `fluentd-async: false`. The collector's image has no shell, so compose can't
-  health-check it and the service would race it at startup.
+- `fluentd-async: "true"`, which the first build used. Moby's driver sets
+  `ForceStopAsyncSend: async`, and with it fluent-logger-golang's `Close()` cancels the
+  connection and discards the queued events instead of sending them (read 2026-11-28:
+  `daemon/logger/fluentd/fluentd.go` in moby/moby and `fluent/fluent.go` in
+  fluent/fluent-logger-golang, both on master). A container's last lines are lost when
+  it exits: the probe's only line, or the crawler's `crawl failed` with its stack trace.
+  It bought nothing: `up` already waits for the collector before any container logs to
+  it. A bare `docker compose up` can now fail a container's start with "failed to
+  initialize logging driver" if the collector isn't listening yet. That is loud, and
+  `up` is the documented way in.
 
 **Why:** The daemon connects to `fluentd-address` itself, from the host's network
 namespace, where a compose service name doesn't resolve (Docker's docs: the driver
 connects to `localhost:24224` by default and the daemon "must be running on the host
 machine"). A bridge network's addresses are reachable from the daemon and, under Docker
 Desktop, from nothing on Windows. A subnet that overlaps an existing network fails
-`docker compose up` with "Pool overlaps", which `up` explains. Docker's docs
-(2026-11-28) say what is lost and how loudly:
+`docker compose up` with "Pool overlaps", which `up` explains. The network's `ip_range`
+is `.8/29`, so Docker hands the other containers addresses there and `.2` stays free.
+Without it, otel-lgtm, which starts first, took `.2`, and the collector failed with
+"Address already in use" (the first run on Docker Desktop, 2026-11-28). Docker's docs
+(2026-11-28) and the same sources say how sync mode fails:
 
-- Without async, "the container stops immediately" when the collector can't be reached.
-- With async, messages "are buffered until the connection is established".
-- `fluentd-buffer-limit` holds 1,048,576 events, and retries default to 2^32 - 1.
+- "the container stops immediately" when the collector can't be reached: the driver
+  dials once when it starts, and the container doesn't start.
+- Later, a write retries with exponential backoff, up to 60 s apart, `MaxInt32` times
+  (`fluentd-retry-wait` 1 s, `fluentd-max-retries`). In Docker's default `blocking`
+  mode, the service's writes to stderr wait while the collector restarts, and then
+  continue. No line is dropped.
 - `docker logs` works through dual logging, a local cache of 5 files of 20 MB.
-- "If a write to logdriver fails ... the cache write fails and is logged in the daemon
-  log", and isn't retried.
 
-So a collector that restarts gets the backlog. Lines past the buffer, or held when the
-daemon restarts, are lost, noted only in the daemon's log. The probe exists because
-nothing else would say so: Grafana would show traces with no logs. Whether a line that
-async buffers counts as a successful write for `docker logs`' cache isn't documented,
-and wasn't verified here.
+The probe still matters after a successful start: a filter or pipeline that drops the
+record would fail silently, and Grafana would show traces with no logs.
 
 **Revisit when:** Docker can deliver logs to a container on a network (then a service
 name replaces the fixed address), or the OpenTelemetry Collector gains a Docker log

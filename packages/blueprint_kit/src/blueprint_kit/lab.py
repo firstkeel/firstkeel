@@ -5,7 +5,7 @@ import re
 from typing import Final
 
 LAB_SUFFIX: Final = "-lab"
-# What lab/lab.env sets by default, on 127.0.0.1: not the devcontainer's
+# What lab/.env.example sets by default, on 127.0.0.1: not the devcontainer's
 # forwarded 3000 and 8000, so a lab and the devcontainer can run side by side.
 GRAFANA_PORT: Final = 3300
 API_PORT: Final = 8300

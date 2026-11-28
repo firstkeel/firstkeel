@@ -25,8 +25,8 @@ spec:
         - name: lgtm
           image: {{ docker_image("otel-lgtm", docker_image_lock) }}
           env:
-            # Kept local where the image allows, as in the devcontainer - see
-            # docs/architecture/observability.md.
+            # Kept local where the image allows, as in the devcontainer: these
+            # turn off its usage reports and update checks.
             {%- for name, value in lgtm.environment | items %}
             - name: {{ name }}
               value: {{ value | tojson }}

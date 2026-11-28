@@ -140,6 +140,18 @@ def test_lab_project_passes_every_gate(tmp_path: Path, project_type: str) -> Non
         f"project_type={project_type}",
         f"lab={json.dumps(list(component_choices('lab').values()))}",
     )
+    # Copier creates this machine's lab settings, which git never tracks: a
+    # change there would cost the lab's image its commit.
+    lab = tmp_path / "lab"
+    assert (lab / ".env").read_text() == (lab / ".env.example").read_text()
+    ignored = subprocess.run(
+        ["git", "check-ignore", "lab/.env", "lab/.env.example"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ignored.stdout.split() == ["lab/.env"]
     assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
 
 

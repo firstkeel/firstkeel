@@ -31,7 +31,7 @@ def lgtm_service() -> Service:
 LGTM = lgtm_service()
 
 # What every lab renders, and what each adds - for a server, then for a run.
-SHARED = {"lab/lab.env", "lab/lib.sh", "lab/collector/common.yaml"}
+SHARED = {"lab/.env.example", "lab/lib.sh", "lab/collector/common.yaml"}
 COMPOSE = {
     "lab/compose/compose.yaml",
     "lab/compose/collector-logs.yaml",
@@ -147,28 +147,29 @@ def test_the_compose_lab_publishes_only_grafana_and_the_api(
         for name, service in services.items()
         if "ports" in service
     }
-    grafana = "127.0.0.1:${LAB_GRAFANA_PORT:?run lab/compose/up, or pass --env-file lab/lab.env}:3000"
+    grafana = "127.0.0.1:${LAB_GRAFANA_PORT:?run lab/compose/up, or pass --env-file lab/.env}:3000"
     if project_type == "crawler-service":
         assert published == {"lgtm": [grafana]}
         # A run, not a server: lab/compose/run starts it, `up` doesn't.
         assert services["service"]["profiles"] == ["run"]
     else:
-        api = "127.0.0.1:${LAB_API_PORT:?run lab/compose/up, or pass --env-file lab/lab.env}:8000"
+        api = "127.0.0.1:${LAB_API_PORT:?run lab/compose/up, or pass --env-file lab/.env}:8000"
         assert published == {"lgtm": [grafana], "service": [api]}
         assert "profiles" not in services["service"]
 
     # The daemon reaches the collector at its fixed address, inside the lab's
     # subnet; nothing publishes its receivers.
-    prefix = "${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/lab.env}"
+    prefix = "${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}"
     collector = services["collector"]
     assert collector["networks"] == {"lab": {"ipv4_address": f"{prefix}.2"}}
     assert compose["networks"]["lab"]["ipam"]["config"] == [
-        {"subnet": f"{prefix}.0/28"}
+        {"subnet": f"{prefix}.0/28", "ip_range": f"{prefix}.8/29"}
     ]
     logging = services["service"]["logging"]
     assert logging["driver"] == "fluentd"
     assert logging["options"]["fluentd-address"] == f"tcp://{prefix}.2:24224"
-    assert logging["options"]["fluentd-async"] == "true"
+    # Synchronous: async drops what is still queued when a container exits.
+    assert "fluentd-async" not in logging["options"]
     # The probe proves the service's own path: the same driver and options.
     assert services["probe"]["logging"] == logging
     assert services["probe"]["labels"] == {"lab.probe": "true"}
@@ -378,7 +379,7 @@ def test_the_scripts_hold_the_labs_settings(
     project_dir = rendered(f"project_type={project_type}", lab_answer(LABS))
     settings = dict(
         line.split("=", 1)
-        for line in (project_dir / "lab/lab.env").read_text().splitlines()
+        for line in (project_dir / "lab/.env.example").read_text().splitlines()
         if line and not line.startswith("#")
     )
     expected = {

@@ -21,10 +21,9 @@ Docker socket or the host's log files, and `docker compose logs` keeps working.
 {% filter reflow_text %}
 The daemon connects from the host's network namespace, where a compose service name
 doesn't resolve, so the collector has a fixed address on the lab's network
-(`LAB_NETWORK_PREFIX` in `lab/lab.env`) and no published port. While the collector is
-down, the daemon holds up to a million lines in memory and sends them when it is back.
-Lines past that, or held when the daemon restarts, are dropped with a note in the
-daemon's own log only - and Docker's documentation says a line the driver failed to take
-doesn't reach `docker compose logs` either.
+(`LAB_NETWORK_PREFIX` in `lab/.env`) and no published port. The driver sends each line
+before it takes the next, so a container's last lines - a crash's among them - arrive
+before it is gone, and a container whose collector is unreachable doesn't start. While
+the collector restarts, the service's writes to stderr wait for it.
 {% endfilter %}
 {%- endmacro %}

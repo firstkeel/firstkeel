@@ -5,7 +5,7 @@
 # through lab/compose/up, which builds the image and proves the log path
 # first; the README's "Lab" section has the rest. Run from the host.
 #
-# Only Grafana{% if not service.runs_once %} and the API{% endif %} are published, on 127.0.0.1: the collector's
+# {% if service.runs_once %}Only Grafana is published{% else %}Only Grafana and the API are published{% endif %}, on 127.0.0.1: the collector's
 # receivers stay on the lab network.
 name: {{ lab_name(repo_name) }}
 
@@ -20,11 +20,12 @@ x-service-name: &service-name {{ repo_name }}
 x-logging: &service-logging
   driver: fluentd
   options:
-    fluentd-address: tcp://${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/lab.env}.2:24224
-    # The container starts without waiting for the collector, and the daemon
-    # buffers up to a million lines while it is away. lab/compose/up checks
-    # the path before it starts the service.
-    fluentd-async: "true"
+    fluentd-address: tcp://${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.2:24224
+    # Synchronous, Docker's default: a container whose daemon can't reach the
+    # collector doesn't start, and its last lines are sent before it is gone.
+    # The async mode would drop lines still queued when a container exits - a
+    # run's last log line, its crash among them. So lab/compose/up starts the
+    # collector first and proves the path before it starts the service.
     fluentd-sub-second-precision: "true"
     # The collector's service.name for these logs: the traces' too.
     tag: *service-name
@@ -43,13 +44,13 @@ services:
   lgtm:
     image: {{ docker_image("otel-lgtm", docker_image_lock) }}
     environment:
-      # Kept local where the image allows, as in the devcontainer - see
-      # docs/architecture/observability.md.
+      # Kept local where the image allows, as in the devcontainer: these
+      # turn off its usage reports and update checks.
       {%- for name, value in lgtm.environment | items %}
       {{ name }}: {{ value | tojson }}
       {%- endfor %}
     ports:
-      - 127.0.0.1:${LAB_GRAFANA_PORT:?run lab/compose/up, or pass --env-file lab/lab.env}:3000
+      - 127.0.0.1:${LAB_GRAFANA_PORT:?run lab/compose/up, or pass --env-file lab/.env}:3000
     healthcheck:
       test:
         - CMD-SHELL
@@ -81,7 +82,7 @@ services:
     <<: *hardening
     networks:
       lab:
-        ipv4_address: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/lab.env}.2
+        ipv4_address: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.2
 
   service:
     image: {{ lab_name(repo_name) }}:local
@@ -99,7 +100,7 @@ services:
     logging: *service-logging
 {%- if not service.runs_once %}
     ports:
-      - 127.0.0.1:${LAB_API_PORT:?run lab/compose/up, or pass --env-file lab/lab.env}:{{ service.port }}
+      - 127.0.0.1:${LAB_API_PORT:?run lab/compose/up, or pass --env-file lab/.env}:{{ service.port }}
     healthcheck:
       test:
         - CMD
@@ -141,6 +142,9 @@ services:
 
 networks:
   lab:
+    # Docker hands out the other containers' addresses from .8-.14 only, so the
+    # collector's fixed .2 is free whichever container starts first.
     ipam:
       config:
-        - subnet: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/lab.env}.0/28
+        - subnet: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.0/28
+          ip_range: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.8/29
