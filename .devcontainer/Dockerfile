@@ -15,7 +15,7 @@ FROM ghcr.io/betterleaks/betterleaks:v1.10.1@sha256:f345c1ac502abc51ec334c3d815a
 
 # The release and weekly scans run the CLI image past the Grype this line
 # names - see .github/actions/scan-image. No stage builds from it.
-FROM anchore/grype:v0.121.3@sha256:13113eeceab017260370cf540e1d25442c59665fd07d1b09b66d63bb0c282887 AS grype
+FROM anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c AS grype
 
 # The release writes the CLI image's SBOM with the Syft this line names - see
 # .github/actions/sbom-image. No stage builds from it.
