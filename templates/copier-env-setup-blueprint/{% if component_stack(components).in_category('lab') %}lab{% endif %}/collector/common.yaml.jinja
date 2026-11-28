@@ -1,0 +1,78 @@
+# What every lab's collector does: receive the service's traces and metrics
+# over OTLP/HTTP, turn the JSON log lines its lab's receiver collects into log
+# records joined to their traces, and send all three to one backend. Each lab
+# adds a file of its own (collector-logs.yaml) with only its log receiver,
+# merged with this one: `otelcol-k8s --config=common.yaml --config=<that>`.
+receivers:
+  otlp:
+    protocols:
+      http:
+        # Inside the lab's network only: nothing publishes it.
+        endpoint: 0.0.0.0:4318
+
+connectors:
+  # Where each lab's log pipeline ends and the shared one starts: the
+  # collector merges maps but replaces lists, so the shared pipeline can't
+  # list a receiver each lab names differently.
+  forward/logs: {}
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_percentage: 80
+    spike_limit_percentage: 25
+  # The production image writes one JSON object per line (LOG_FORMAT=json).
+  # A line that isn't one is kept as it is; one that fails to parse is too,
+  # with a warning in the collector's log.
+  transform/json-logs:
+    error_mode: ignore
+    log_statements:
+      - conditions:
+          - IsString(log.body) and IsMatch(log.body, "^\\s*\\{")
+        statements:
+          - set(log.cache, ParseJSON(log.body))
+          # On the record's trace context, not as attributes: that is what
+          # joins a log line to its trace.
+          - set(log.trace_id.string, log.cache["trace_id"]) where log.cache["trace_id"] != nil
+          - set(log.span_id.string, log.cache["span_id"]) where log.cache["span_id"] != nil
+          # When the service wrote it, not when it was collected. `%z` reads
+          # the service's `+00:00`.
+          - set(log.time, Time(log.cache["timestamp"], "%Y-%m-%dT%H:%M:%S.%L%z")) where log.cache["timestamp"] != nil
+          - set(log.severity_text, log.cache["level"]) where log.cache["level"] != nil
+          - set(log.severity_number, SEVERITY_NUMBER_DEBUG) where log.severity_text == "DEBUG"
+          - set(log.severity_number, SEVERITY_NUMBER_INFO) where log.severity_text == "INFO"
+          - set(log.severity_number, SEVERITY_NUMBER_WARN) where log.severity_text == "WARNING"
+          - set(log.severity_number, SEVERITY_NUMBER_ERROR) where log.severity_text == "ERROR"
+          - set(log.severity_number, SEVERITY_NUMBER_FATAL) where log.severity_text == "CRITICAL"
+          - set(log.attributes["logger.name"], log.cache["logger"]) where log.cache["logger"] != nil
+          - set(log.attributes["exception.stacktrace"], log.cache["exception"]) where log.cache["exception"] != nil
+          - set(log.attributes["code.stacktrace"], log.cache["stack"]) where log.cache["stack"] != nil
+          # A logging call's `extra={...}`, never over the fields above.
+          - merge_maps(log.attributes, log.cache["extra"], "insert") where IsMap(log.cache["extra"])
+          - set(log.body, log.cache["message"]) where log.cache["message"] != nil
+  batch: {}
+
+exporters:
+  # The one place to change for a real backend: its OTLP/HTTP endpoint, and
+  # its credentials from an environment variable the collector is given, e.g.
+  #   endpoint: https://otlp.example.com
+  #   headers:
+  #     authorization: ${env:OTLP_AUTHORIZATION}
+  # The stand-in is the otel-lgtm container (compose) or Service (kind).
+  otlp_http/backend:
+    endpoint: http://lgtm:{{ component("otel-lgtm").service.port }}
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/backend]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlp_http/backend]
+    logs:
+      receivers: [forward/logs]
+      processors: [memory_limiter, transform/json-logs, batch]
+      exporters: [otlp_http/backend]

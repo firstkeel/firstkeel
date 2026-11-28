@@ -1,0 +1,80 @@
+# shellcheck shell=sh
+# Sourced by the kind lab's scripts, after the labs' own lib.sh.
+. "$(dirname -- "$0")/../lib.sh"
+
+# The oldest kind this lab accepts: kind picks its own node image, pinned by
+# digest and built for that release, so a newer kind brings a matching one.
+kind_minimum={{ github_release_version("kind") | shell_quote }}
+# Always this cluster's context: never whatever kubectl points at.
+kind_context="kind-$lab_name"
+
+lab_kubectl() {
+  kubectl --context "$kind_context" --namespace "$lab_name" "$@"
+}
+
+lab_require_kind() {
+  lab_require_host
+  lab_require_docker
+  lab_require kind "install kind $kind_minimum or newer:" \
+    "https://kind.sigs.k8s.io/docs/user/quick-start/#installation"
+  lab_require kubectl "install it: https://kubernetes.io/docs/tasks/tools/"
+  found="$(kind --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+  if [ -z "$found" ]; then
+    lab_fail "couldn't read a version from 'kind --version' - install kind" \
+      "$kind_minimum or newer."
+  fi
+  oldest="$(printf '%s\n%s\n' "$kind_minimum" "$found" | sort -V | head -n 1)"
+  if [ "$oldest" != "$kind_minimum" ]; then
+    lab_fail "kind $found is older than $kind_minimum, the oldest this lab" \
+      "accepts - install a newer one:" \
+      "https://kind.sigs.k8s.io/docs/user/quick-start/#installation"
+  fi
+}
+
+lab_cluster_exists() {
+  kind get clusters 2>/dev/null | grep -qxF "$lab_name"
+}
+
+lab_require_cluster() {
+  if ! lab_cluster_exists; then
+    lab_fail "the lab's cluster doesn't exist - start it with lab/kind/up."
+  fi
+}
+
+# kubectl supports one minor version either side of the cluster's; Docker
+# Desktop's bundled kubectl is often older.
+lab_check_kubectl() {
+  versions="$(lab_kubectl version --output yaml)"
+  minors="$(printf '%s\n' "$versions" | sed -n 's/^  minor: "\{0,1\}\([0-9]*\).*/\1/p')"
+  client="$(printf '%s\n' "$minors" | sed -n 1p)"
+  server="$(printf '%s\n' "$minors" | sed -n 2p)"
+  if [ -z "$client" ] || [ -z "$server" ]; then
+    lab_note "warning: couldn't read kubectl's and the cluster's versions from" \
+      "'kubectl version' - if commands below fail oddly, check that kubectl" \
+      "is within one minor version of the cluster."
+    return
+  fi
+  if [ "$client" -lt $((server - 1)) ] || [ "$client" -gt $((server + 1)) ]; then
+    lab_fail "kubectl 1.$client is too far from the cluster's 1.$server - install" \
+      "kubectl 1.$((server - 1)) to 1.$((server + 1)):" \
+      "https://kubernetes.io/docs/tasks/tools/"
+  fi
+}
+
+# Into the node, never through a registry. Saved for the node's platform
+# only: `kind load docker-image` fails on Docker Desktop's containerd image
+# store (kind issue #3795), this documented way round it doesn't.
+lab_load_image() {
+  archive="$(mktemp)"
+  if ! docker image save --platform "linux/$(lab_arch)" --output "$archive" \
+    "$lab_service_image" ||
+    ! kind load image-archive "$archive" --name "$lab_name"; then
+    rm -f "$archive"
+    lab_fail "couldn't load $lab_service_image into the cluster - the error is" \
+      "above. If it says a content digest was not found, Docker Desktop's" \
+      "containerd image store is in the way: untick Settings > General > 'Use" \
+      "containerd for pulling and storing images', restart Docker Desktop and" \
+      "run this again."
+  fi
+  rm -f "$archive"
+}

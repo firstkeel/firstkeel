@@ -1,0 +1,134 @@
+# The collector, one per node: it reads the service's log files from the node
+# and receives its traces and metrics over OTLP/HTTP. Its config is
+# ../collector/common.yaml plus collector-logs.yaml, from the ConfigMap the
+# kustomization generates.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: collector
+---
+# k8s_attributes looks up the pod a log file belongs to - in this namespace
+# only, so a Role, not a ClusterRole.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: collector
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: collector
+subjects:
+  - kind: ServiceAccount
+    name: collector
+    namespace: {{ lab_name(repo_name) }}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: collector
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: collector
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: collector
+    spec:
+      serviceAccountName: collector
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: collector
+          image: {{ docker_image("otel-collector", docker_image_lock) }}
+          args:
+            - --config=/etc/otelcol/common.yaml
+            - --config=/etc/otelcol/logs.yaml
+          env:
+            # k8s_attributes watches this node's pods only.
+            - name: K8S_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: otlp-http
+              containerPort: 4318
+            - name: health
+              containerPort: 13133
+          readinessProbe:
+            httpGet:
+              path: /
+              port: health
+          # memory_limiter works from this limit.
+          resources:
+            requests:
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          # Root, to read the node's log files (root's, mode 0640), with every
+          # capability dropped and nothing writable.
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+              readOnly: true
+            - name: pods
+              mountPath: /var/log/pods
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: collector-config
+        - name: pods
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+spec:
+  selector:
+    app.kubernetes.io/name: collector
+  ports:
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+---
+# Its receiver takes telemetry from this namespace's pods only. The health
+# port answers the kubelet's readiness probe.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: collector
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: collector
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector: {}
+      ports:
+        - port: otlp-http
+    - ports:
+        - port: health

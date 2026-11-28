@@ -1,0 +1,30 @@
+{%- macro readme_subsection() -%}
+{%- set service = component_stack(components).service_image -%}
+### compose
+
+{% filter reflow_text %}
+Docker Compose runs the image, the collector and otel-lgtm on a network of their own.
+Docker's `fluentd` log driver sends the service's stderr to the collector's
+`fluent_forward` receiver. The Docker daemon does the sending, so no container gets the
+Docker socket or the host's log files, and `docker compose logs` keeps working.
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Command | Does |
+| --- | --- |
+| `lab/compose/up` | Builds the image, starts otel-lgtm and the collector, sends a probe line through the log driver and stops if the collector doesn't get it{% if not service.runs_once %}, then starts the API{% endif %}. Run it again after a change |
+{%- if service.runs_once %}
+| `lab/compose/run [ARGUMENTS]` | Rebuilds the image and runs the service once, as a scheduler would - with no arguments, `{{ service.example_arguments | join(" ") }}` |
+{%- endif %}
+| `lab/compose/down` | Stops the lab and deletes its containers and telemetry |
+
+{% filter reflow_text %}
+The daemon connects from the host's network namespace, where a compose service name
+doesn't resolve, so the collector has a fixed address on the lab's network
+(`LAB_NETWORK_PREFIX` in `lab/lab.env`) and no published port. While the collector is
+down, the daemon holds up to a million lines in memory and sends them when it is back.
+Lines past that, or held when the daemon restarts, are dropped with a note in the
+daemon's own log only - and Docker's documentation says a line the driver failed to take
+doesn't reach `docker compose logs` either.
+{% endfilter %}
+{%- endmacro %}

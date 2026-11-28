@@ -332,6 +332,20 @@ def python_package_version(key: str) -> str:
     return version
 
 
+def github_release_version(key: str) -> str:
+    """
+    Read the version a [github-tags] pin's tag names, for a tool's minimum.
+
+    A script compares it with what `<tool> --version` prints - kind's lab
+    refuses an older kind.
+
+    Returns:
+        str: The tag without a leading `v`: `0.33.0` for `v0.33.0`.
+    """
+    version, _ = settled(pin(Datasource.GITHUB_TAGS, key))
+    return version.removeprefix("v")
+
+
 def docker_image_major(key: str) -> str:
     """
     Read the major version an image's pin stands at.

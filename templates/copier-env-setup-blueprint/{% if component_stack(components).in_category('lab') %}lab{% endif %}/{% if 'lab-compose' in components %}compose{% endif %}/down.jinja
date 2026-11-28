@@ -1,0 +1,7 @@
+#!/bin/sh
+# Stops the compose lab and deletes its containers, network and telemetry.
+# The image stays; `docker image rm` it to free the space.
+. "$(dirname -- "$0")/lib.sh"
+
+lab_require_compose
+lab_compose --profile run --profile probe down --remove-orphans

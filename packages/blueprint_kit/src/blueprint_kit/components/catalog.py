@@ -23,6 +23,7 @@ from blueprint_kit.components import (
     databases,
     dataframes,
     harnesses,
+    lab,
     notebooks,
     observability,
     web_automation,
@@ -30,6 +31,7 @@ from blueprint_kit.components import (
 from blueprint_kit.components.model import (
     ASKED,
     ASKED_WITH,
+    DEPENDABOT_ECOSYSTEMS,
     DEV_USER,
     Category,
     Component,
@@ -48,6 +50,7 @@ CATALOG: tuple[Component, ...] = (
     *notebooks.COMPONENTS,
     *dataframes.COMPONENTS,
     *observability.COMPONENTS,
+    *lab.COMPONENTS,
 )
 
 
@@ -112,6 +115,21 @@ def _check_ports(component: Component) -> None:
             )
 
 
+def _check_dependabot(component: Component) -> None:
+    for watched in component.dependabot:
+        if watched.ecosystem not in DEPENDABOT_ECOSYSTEMS:
+            raise ComponentError(
+                f"component {component.name!r}: Dependabot has no entry for "
+                f"{watched.ecosystem!r} - expected one of {DEPENDABOT_ECOSYSTEMS}"
+            )
+        if not watched.directory.startswith("/") or ".." in watched.directory:
+            raise ComponentError(
+                f"component {component.name!r}: Dependabot directory "
+                f"{watched.directory!r} - name it from the repository root, like "
+                "'/lab/compose'"
+            )
+
+
 def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
     """
     Validate a catalog - the rules that hold whatever is chosen.
@@ -137,6 +155,7 @@ def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
         _check_references(component, known)
         _check_named_volumes(component)
         _check_ports(component)
+        _check_dependabot(component)
         if component.category is not Category.APP:
             if component.service_image is not None:
                 raise ComponentError(
@@ -454,6 +473,52 @@ class Stack:
     def gitignore(self) -> tuple[Ignore, ...]:
         return _first_seen(
             entry for spec in self.components for entry in spec.gitignore
+        )
+
+    def dependabot_directories(self, ecosystem: str) -> tuple[str, ...]:
+        """
+        List what Dependabot's entry for a Docker ecosystem reads.
+
+        Returns:
+            tuple[str, ...]: `/.devcontainer` - always for `docker`, which
+                holds the Dockerfile, and for `docker-compose` when a service
+                runs there - then the components' own directories. Empty: no
+                entry.
+
+        Raises:
+            ComponentError: If Dependabot has no such ecosystem here.
+        """
+        if ecosystem not in DEPENDABOT_ECOSYSTEMS:
+            raise ComponentError(
+                f"{ecosystem!r} is no Docker ecosystem - expected one of "
+                f"{DEPENDABOT_ECOSYSTEMS}"
+            )
+        devcontainer = ecosystem == "docker" or bool(self.services)
+        return _first_seen(
+            (
+                *(("/.devcontainer",) if devcontainer else ()),
+                *(
+                    watched.directory
+                    for spec in self.components
+                    for watched in spec.dependabot
+                    if watched.ecosystem == ecosystem
+                ),
+            )
+        )
+
+    def dependabot_skips_local_image(self, ecosystem: str) -> bool:
+        """
+        Tell whether a Docker ecosystem's entry reads the project's own image.
+
+        Returns:
+            bool: True when a directory it reads runs the image built on the
+                machine, which Dependabot must ignore.
+        """
+        return any(
+            watched.local_image
+            for spec in self.components
+            for watched in spec.dependabot
+            if watched.ecosystem == ecosystem
         )
 
     @cached_property

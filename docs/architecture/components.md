@@ -45,7 +45,38 @@ forwarded as `service:port` (`Port.service`).
 **Why:** VS Code forwards to the host's localhost. Compose would publish the port on the
 host's network interfaces by default.
 
+The labs are the exception, because they run on the host with no VS Code to forward:
+`lab/compose/compose.yaml` publishes Grafana and the API on `127.0.0.1` only, and the
+kind lab uses `kubectl port-forward --address 127.0.0.1`.
+
 **Revisit when:** Not expected to change.
+
+## The lab category's components run on the host, and know the service only by its image
+
+**Decision:** `lab-compose` and `lab-kind` (category `lab`, see "A lab runs the
+production image as a deployment would, from the host" in
+[observability.md](observability.md)) add only files under `lab/`, and no `Service`,
+`Port` or package. They read the project's `ServiceImage`, never an app component's
+name: `runs_once` (no port) picks a Job and `docker compose run` over a Deployment and a
+compose service. File gates use `component_stack(components).service_image.runs_once`
+for that, `component_stack(components).in_category('lab')` for `lab/` itself, and the
+lab's name for its own folder. Names come from `lab_name()`, which turns the repository
+name into a DNS label for a namespace, a kind cluster and a compose project. The
+README's `## Lab` category section holds what both share, and each lab adds a `###`
+section through `readme_subsection`. Dependabot reads a lab's folder through
+`Component.dependabot`, joining the existing `docker` or `docker-compose` entry. The
+stand-in backend's fixed settings are `otel-lgtm`'s `Service.environment`, which the
+devcontainer's compose and both labs render.
+
+**Why:** A lab is about the image, so a third service type gets a lab by owning one,
+with no change to the lab. `ports` and `Service` mean the devcontainer: VS Code
+forwarding and a compose service there. A repository name may hold `.` and `_` and run
+to 100 characters, which none of those names accept. A heading per lab would repeat the
+shared text when both are chosen. One environment mapping keeps the phone-home settings
+from drifting between the viewer and the labs.
+
+**Revisit when:** A lab needs more than one service (Dapr). Then it needs more from the
+stack than one image.
 
 ## A skipped question can still receive an answer
 

@@ -42,6 +42,7 @@ class Category(StrEnum):
     NOTEBOOKS = "notebooks"
     DATAFRAMES = "dataframes"
     OBSERVABILITY = "observability"
+    LAB = "lab"
 
 
 # In the questionnaire's order.
@@ -52,6 +53,7 @@ ASKED: tuple[Category, ...] = (
     Category.NOTEBOOKS,
     Category.DATAFRAMES,
     Category.OBSERVABILITY,
+    Category.LAB,
 )
 
 # A category asked only once one of these (component or category names) is
@@ -61,6 +63,9 @@ ASKED_WITH: Mapping[Category, frozenset[str]] = {
     Category.DATAFRAMES: frozenset({Category.DATABASES, Category.NOTEBOOKS}),
     # Nothing to show without it - see docs/architecture/observability.md.
     Category.OBSERVABILITY: frozenset({"opentelemetry"}),
+    # It runs the production image's telemetry - see
+    # docs/architecture/observability.md.
+    Category.LAB: frozenset({"opentelemetry"}),
 }
 
 
@@ -82,6 +87,9 @@ class Service:
     # A development convenience the code and tests never need: CI doesn't
     # start it and the workspace doesn't wait for it.
     dev_only: bool = False
+    # Fixed settings of its own, wherever it runs - compose, CI, the labs. A
+    # value a credential or a host decides goes in its partial's service_env.
+    environment: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -99,6 +107,17 @@ class ServiceImage:
     def argv(self, package_name: str) -> list[str]:
         """Return the command with the package name in place."""
         return [part.format(package=package_name) for part in self.command]
+
+    @property
+    def runs_once(self) -> bool:
+        """
+        Tell a run that ends from a server: a server listens on its port.
+
+        Returns:
+            bool: True without a port - a batch job, which the labs run as a
+                Kubernetes Job and a `docker compose run`.
+        """
+        return self.port is None
 
 
 @dataclass(frozen=True)
@@ -125,6 +144,25 @@ class Port:
     def forward(self) -> int | str:
         """The forwardPorts entry: `service:port` reaches another service."""
         return self.number if self.service is None else f"{self.service}:{self.number}"
+
+
+# The .github/dependabot.yml entries a component's directory can join.
+DEPENDABOT_ECOSYSTEMS: Final = ("docker", "docker-compose")
+
+
+@dataclass(frozen=True)
+class WatchedDirectory:
+    """A directory of the component's own files that Dependabot also reads."""
+
+    # A package-ecosystem .github/dependabot.yml has an entry for:
+    # `docker` (Dockerfiles and Kubernetes manifests) or `docker-compose`.
+    ecosystem: str
+    # From the repository root, as Dependabot's `directories` takes it.
+    directory: str
+    # Its files also run the project's own image, built on the machine and in
+    # no registry: Dependabot is told to leave it alone, or it would fail
+    # looking it up.
+    local_image: bool = False
 
 
 @dataclass(frozen=True)
@@ -170,6 +208,8 @@ class Component:
     vscode_extensions: tuple[str, ...] = ()
     ports: tuple[Port, ...] = ()
     gitignore: tuple[Ignore, ...] = ()
+    # Its own files that pin images, joining the ecosystem's entry.
+    dependabot: tuple[WatchedDirectory, ...] = ()
 
 
 # The extension points a partial may define, rendered for every chosen
@@ -209,6 +249,7 @@ MACROS: Mapping[str, str] = {
     "readme_row": "Its row in its category's table.",
     "readme_note": "Text under its category's table - no headings.",
     "readme_section": "A section of its own, after the categories' sections.",
+    "readme_subsection": "A `###` section of its own under its category's heading.",
     "image_scan_note": (
         "Sentences after what the production image's scans fail on: what they "
         "can't see in its files."

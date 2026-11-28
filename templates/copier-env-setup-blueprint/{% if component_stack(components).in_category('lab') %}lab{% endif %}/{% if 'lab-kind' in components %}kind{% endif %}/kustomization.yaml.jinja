@@ -1,0 +1,24 @@
+{%- set service = component_stack(components).service_image -%}
+# The kind lab, applied by lab/kind/up: `kubectl apply --kustomize lab/kind`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: {{ lab_name(repo_name) }}
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: {{ lab_name(repo_name) }}
+resources:
+  - namespace.yaml
+  # The collector config both labs share, as a ConfigMap: kustomize reads no
+  # file outside a kustomization's own directory.
+  - ../collector
+  - collector.yaml
+  - lgtm.yaml
+{%- if not service.runs_once %}
+  - service.yaml
+{%- endif %}
+configMapGenerator:
+  # The hash in its name restarts the collector when either file changes.
+  - name: collector-config
+    behavior: merge
+    files:
+      - logs.yaml=collector-logs.yaml

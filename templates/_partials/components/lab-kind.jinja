@@ -1,0 +1,37 @@
+{%- macro readme_subsection() -%}
+{%- set service = component_stack(components).service_image -%}
+### kind
+
+{% filter reflow_text %}
+[kind](https://kind.sigs.k8s.io) runs a one-node Kubernetes cluster in a Docker
+container. It needs kind {{ github_release_version("kind") }} or newer, which brings its
+own node image, and a kubectl within one minor version of that node's Kubernetes.
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Command | Does |
+| --- | --- |
+| `lab/kind/up` | Builds the image, creates the cluster `{{ lab_name(repo_name) }}` if it doesn't exist, loads the image into it, and applies `lab/kind/`. Run it again after a change |
+| `lab/kind/port-forward` | Puts Grafana{% if not service.runs_once %} and the API{% endif %} on 127.0.0.1 until Ctrl-C |
+{%- if service.runs_once %}
+| `lab/kind/run [ARGUMENTS]` | Rebuilds and reloads the image, and runs the service once as a Job - with no arguments, `{{ service.example_arguments | join(" ") }}` |
+{%- endif %}
+| `lab/kind/down` | Deletes the cluster, and everything the lab recorded |
+
+{% filter reflow_text %}
+The image is loaded into the node, never pushed to a registry. {% if service.runs_once
+%}The service runs as a Job{% else %}The API runs as a Deployment and a Service{% endif
+%}, with the `OTEL_*` variables the OpenTelemetry Operator's SDK injection would set. A
+collector DaemonSet reads the pods' log files from `/var/log/pods`, adds their pod
+metadata with `k8s_attributes`, and takes OTLP from this namespace's pods only (a
+NetworkPolicy). If loading the image fails with a missing content digest, Docker
+Desktop's containerd image store is in the way: untick Settings > General > "Use
+containerd for pulling and storing images" and restart Docker Desktop.
+{% endfilter %}
+
+{% filter reflow_text %}
+Creating the cluster switches kubectl's current context to `kind-{{ lab_name(repo_name) }}`,
+as kind always does. The lab's scripts never rely on it: every call names that context
+and the `{{ lab_name(repo_name) }}` namespace.
+{% endfilter %}
+{%- endmacro %}

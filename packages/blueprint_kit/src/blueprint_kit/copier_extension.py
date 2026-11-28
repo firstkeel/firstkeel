@@ -9,6 +9,7 @@ from blueprint_kit import (
 from blueprint_kit import (
     dates,
     executables,
+    lab,
     quoting,
     releases,
     slug,
@@ -31,6 +32,7 @@ from blueprint_kit.pins.catalog import (
     docker_image_major,
     docker_image_name,
     github_action,
+    github_release_version,
     python_package_version,
 )
 from blueprint_kit.project_types.catalog import (
@@ -63,6 +65,9 @@ class CopierExtension(Extension):
         environment.filters["python_text"] = quoting.python_text
         environment.filters["toml_string"] = quoting.toml_string
         environment.globals["executable_paths"] = executables.executable_paths
+        environment.globals["lab_name"] = lab.lab_name
+        environment.globals["LAB_GRAFANA_PORT"] = lab.GRAFANA_PORT
+        environment.globals["LAB_API_PORT"] = lab.API_PORT
         environment.globals["release_workflows"] = releases.release_workflows
         environment.globals["FIRST_RELEASE_TAG"] = releases.FIRST_RELEASE_TAG
         # The function, not its result: it shells out, so only call it when needed.
@@ -104,6 +109,7 @@ class CopierExtension(Extension):
         environment.globals["docker_image_major"] = docker_image_major
         environment.globals["docker_image_name"] = docker_image_name
         environment.globals["github_action"] = github_action
+        environment.globals["github_release_version"] = github_release_version
         environment.globals["python_package_version"] = python_package_version
         environment.globals["dependencies"] = project_dependencies
         environment.globals["component_choices"] = component_choices

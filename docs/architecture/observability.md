@@ -1,7 +1,8 @@
 # Observability
 
 What a generated service logs and traces, why the template never picks a production
-backend, and the local viewer development may run instead.
+backend, the local viewer development may run instead, and the labs that run the
+production image the way a deployment would.
 
 ## Whatever owns a production image gets OpenTelemetry, unasked
 
@@ -214,6 +215,9 @@ a trace ID, as uvicorn's would (see "Unhandled errors are logged inside their sp
 failed export shouldn't fail a crawl that did its work: the orchestrator would retry a
 job that succeeded.
 
+The kind lab's Job sets `terminationGracePeriodSeconds: 30` explicitly, with this
+arithmetic beside it, so it isn't shortened unknowingly.
+
 **Revisit when:** A deployment's grace period is shorter than 10 s, or its fetches
 legitimately need longer than 5 s to finish. Or OpenTelemetry's environment-variable
 carriers (`TRACEPARENT`) become stable, so a scheduler can make a run part of its own
@@ -348,9 +352,10 @@ goes in a response header, still without the commit.
 anything but `none` logs a warning that it is ignored.
 
 **Why:** Every target platform already collects container stderr, and `docker logs`
-still works. The Python logs SDK is still `opentelemetry.sdk._logs`, experimental, as of
-2026-11 (SDK 1.45). A warning, not a failure: a platform that sets the variable for its
-own agent shouldn't stop the service.
+still works. The labs collect it that way: Docker's fluentd driver under compose, the
+node's pod log files under kind (2026-11). The Python logs SDK is still
+`opentelemetry.sdk._logs`, experimental, as of 2026-11 (SDK 1.45). A warning, not a
+failure: a platform that sets the variable for its own agent shouldn't stop the service.
 
 **Revisit when:** The Python logs SDK becomes stable and a target platform needs OTLP
 logs rather than stderr. Development changes nothing here (see below).
@@ -425,6 +430,9 @@ they opened no connection outside the machine in four minutes. With the image's
 defaults, Grafana reached grafana.com and storage.googleapis.com within seconds.
 Prometheus and the collector have no phone-home.
 
+The settings are the `otel-lgtm` spec's `Service.environment`, which the labs render
+too.
+
 **Revisit when:** A hosted viewer does clearly more for development than a local one, or
 the RAM matters more than staying local. When the template's pin moves and the image
 adds a component, or a new Grafana adds an outbound default, grep the binaries for
@@ -444,7 +452,9 @@ hard. The dev server is not the workspace container's main process (`sleep infin
 is), so neither `docker logs` nor a Docker log driver sees what it prints. Collecting
 any container's logs from Docker needs the Docker socket or the host's
 `/var/lib/docker/containers`. That is host-level access, which the devcontainer must not
-have. Filtering the terminal on a trace's ID finds the same records.
+have. Filtering the terminal on a trace's ID finds the same records. To see a trace's
+logs next to it, run a lab on the host: there the service is the container's main
+process.
 
 **Revisit when:** Production exports logs over OTLP (see "Logs stay on stderr"). Then
 development exports them the same way, with no extra path.
@@ -459,3 +469,242 @@ the render's `uv lock` fails. Wait a day, or hold the newer pins back by hand.
 **Why:** The packages pin each other exactly, so floors from two releases can't resolve.
 
 **Revisit when:** Not expected to change.
+
+## A lab runs the production image as a deployment would, from the host
+
+**Decision:** The `lab` question (multiple choice, default none) offers `lab-compose`
+and `lab-kind`. Like `observability`, `ASKED_WITH` asks it only with the `opentelemetry`
+component, and `check_selection()` refuses a `--data` answer without it. Each lab runs
+the project's one production image, an OpenTelemetry Collector and `otel-lgtm` as the
+backend's stand-in, and shows the service's logs, traces and metrics in one Grafana. Its
+files are under `lab/<choice>/`, plus `lab/lab.env`, `lab/lib.sh` and
+`lab/collector/common.yaml`, which both share. By default the image is built from the
+checkout (`--target service`). `LAB_IMAGE` runs a published `ghcr.io/...` image instead,
+pulled and retagged. Every script runs on the host (a WSL terminal with Docker Desktop)
+and stops in a container, where `/.dockerenv` exists. The lab adds no code to the
+service. One service per lab. A server (a `ServiceImage` with a port) runs as a compose
+service and a Deployment. A run that ends (no port, `runs_once`) runs as
+`docker compose run` and a Job, with the image's example arguments unless given others.
+We turned down a separate project, and an unhandled-error route added for the lab's
+sake.
+
+**Why:** Testing observability before deploying is only worth something when it is the
+real image, collected the way a platform collects it. That means stderr read from
+outside the process, not the dev server in the devcontainer. A separate project would
+have to copy the image's build. The devcontainer has no Docker access, by design (see
+"Development logs stay in the terminal"), so the lab can't run there. The checks are a
+request's or a crawl's trace with its log lines beside it, and Tempo search. The
+generated tests already prove the unhandled-error path, and a lab that asks anyone to
+edit service code would test something else than what ships.
+
+**Revisit when:** A second service exists (Dapr): a lab across services is a question of
+its own. Or a real-cluster guide lands: see "No OpenTelemetry Operator in the kind lab".
+
+## The compose lab's logs go through Docker's fluentd driver to a fixed address
+
+**Decision:** The service's logging driver is `fluentd`, sending to the collector's
+`fluent_forward` receiver at `$LAB_NETWORK_PREFIX.2:24224`. That is a fixed address on
+the lab's own network (`172.31.254.0/28` by default, `lab/lab.env`), published on no
+port. The driver runs with `fluentd-async: "true"`. `lab/compose/up` waits for the
+collector's "Everything is ready" line, then proves the path before it starts the
+service. A `probe` service runs the same image with the same logging options and prints
+one unique marker. The collector's `debug/probe` exporter writes it to its own log, and
+`up` stops with the likely causes and the collector's log if the marker doesn't arrive
+within 10 s. The probe's `lab.probe` container label reaches the record through the
+driver's `labels` option, and a filter keeps those records out of Grafana. The
+collector's distribution is `otelcol-k8s`, shared with the kind lab.
+
+We turned down:
+
+- Publishing 24224 on `127.0.0.1`. Any local process could then write the lab's logs,
+  and the receiver also answers heartbeats over UDP on that port.
+- Mounting the Docker socket or `/var/lib/docker/containers` into the collector, which
+  is host-level access.
+- A Unix socket in a named volume. The daemon could reach it at the volume's mountpoint,
+  but the collector, not being root, can't create a socket in the volume's root-owned
+  directory, and a stale socket breaks the next start.
+- `fluentd-async: false`. The collector's image has no shell, so compose can't
+  health-check it and the service would race it at startup.
+
+**Why:** The daemon connects to `fluentd-address` itself, from the host's network
+namespace, where a compose service name doesn't resolve (Docker's docs: the driver
+connects to `localhost:24224` by default and the daemon "must be running on the host
+machine"). A bridge network's addresses are reachable from the daemon and, under Docker
+Desktop, from nothing on Windows. A subnet that overlaps an existing network fails
+`docker compose up` with "Pool overlaps", which `up` explains. Docker's docs
+(2026-11-28) say what is lost and how loudly:
+
+- Without async, "the container stops immediately" when the collector can't be reached.
+- With async, messages "are buffered until the connection is established".
+- `fluentd-buffer-limit` holds 1,048,576 events, and retries default to 2^32 - 1.
+- `docker logs` works through dual logging, a local cache of 5 files of 20 MB.
+- "If a write to logdriver fails ... the cache write fails and is logged in the daemon
+  log", and isn't retried.
+
+So a collector that restarts gets the backlog. Lines past the buffer, or held when the
+daemon restarts, are lost, noted only in the daemon's log. The probe exists because
+nothing else would say so: Grafana would show traces with no logs. Whether a line that
+async buffers counts as a successful write for `docker logs`' cache isn't documented,
+and wasn't verified here.
+
+**Revisit when:** Docker can deliver logs to a container on a network (then a service
+name replaces the fixed address), or the OpenTelemetry Collector gains a Docker log
+receiver that needs no socket.
+
+## The kind lab reads the node's pod log files, as plain manifests
+
+**Decision:** A DaemonSet collector reads `/var/log/pods/<namespace>_*/app/*.log`
+through a read-only hostPath, with `file_log` and the `container` operator (CRI format,
+split lines joined, the pod's metadata from the file's path). `k8s_attributes`, filtered
+to the lab's namespace and node, adds the Deployment or Job, and reads the pod's
+`resource.opentelemetry.io/service.name` annotation (`extract.otel_annotations`). The
+container's `OTEL_SERVICE_NAME` comes from the same annotation through the Downward API,
+so logs and traces name the service alike. The annotation is used rather than the
+`app.kubernetes.io/name` label, whose 63 characters a repository name can exceed. RBAC
+is a Role on pods in that namespace: the Deployment's name comes from the ReplicaSet's,
+without watching either (the processor's README, 2026-11). A NetworkPolicy opens the
+collector's OTLP port to the namespace's pods only, and `otel-lgtm`'s to the collector.
+Grafana and the API are reached through `kubectl port-forward` on `127.0.0.1`, which
+doesn't pass through the pod network. The collector runs as uid 0, because the node's
+log files are root's with mode 0640, with every capability dropped and a read-only root
+filesystem. The manifests are applied with `kubectl apply --kustomize lab/kind`, and
+every `kubectl` call names the lab's context, never the current one.
+
+The image is loaded into the node with `docker image save --platform` and
+`kind load image-archive`, and built without attestations
+(`--provenance=false --sbom=false`). `kind load docker-image` fails on Docker Desktop's
+containerd image store with "content digest not found": kind issue #3795, still open
+with kind v0.33.0 on Windows (September 2026). The save-and-load route is kind's
+documented way around it. If that fails too, the script names the Docker Desktop setting
+to untick. The node pulls `otel-lgtm` itself, by digest.
+
+We turned down Helm charts, a ClusterRole, the Docker socket, and pushing to a local
+registry.
+
+**Why:** Every Kubernetes node writes container output to `/var/log/pods/`, so this is
+how a cluster's agent collects stderr, and plain manifests need no tool beyond kubectl.
+The include path names the service's `app` containers only, so the collector never reads
+its own log or the backend's. `start_at: beginning` reads what pods wrote before the
+collector started. A collector restart reads it again, which is acceptable in a lab with
+no checkpoint storage.
+
+**Revisit when:** kind issue #3795 is fixed: then `kind load docker-image` is enough.
+
+## No OpenTelemetry Operator in the kind lab
+
+**Decision:** The kind lab sets `OTEL_*` on the pod itself: the endpoint, the service
+name, and `k8s.namespace.name`, `k8s.pod.name`, `k8s.pod.uid` and `k8s.node.name`
+through the Downward API, as the Operator's SDK-only injection would. It never installs
+the Operator, and so needs no cert-manager.
+
+**Why:**
+
+- **Cost:** the Operator's plain manifest requires cert-manager. That is two more
+  components, their CRDs and webhooks, and two more pins, all to set environment
+  variables the Deployment can set itself.
+- **A made-up version:** the image the lab loads is tagged `<lab>:local` and carries no
+  build version. Under the Operator, the tag would become `service.version=local`. Step
+  5's warning wouldn't fire, because the build has no version to disagree with, so the
+  platform's would be reported: the placeholder version "A build without a release
+  reports no version" rules out. A release deployed by its tag or digest stays quiet, as
+  step 5 intended.
+- **`inject-python` is out regardless.** It adds the contrib FastAPI instrumentation,
+  which takes over from FastAPI's native telemetry, plus its own SDK and pins.
+
+**Revisit when:** A guide for a real cluster is written. The Operator's `inject-sdk` is
+what such a cluster would use, and the guide is the place to test it. Name the image by
+its release tag or digest there.
+
+## The labs share one collector config; each adds only its log receiver
+
+**Decision:** `lab/collector/common.yaml` holds the OTLP/HTTP receiver, memory limiter,
+batching, the one `otlp_http/backend` exporter and the logs pipeline. It also holds the
+JSON parsing as a `transform` processor in OTTL:
+
+- `trace_id` and `span_id` onto the record's trace context;
+- the service's own `timestamp`;
+- `level` mapped to severity;
+- `message` as the body;
+- `exception` as `exception.stacktrace`, `stack` as `code.stacktrace`;
+- `extra` merged into the attributes, never over the fields above.
+
+Each lab's `collector-logs.yaml` holds only its log receiver and what tags its records,
+and ends in a `forward/logs` connector that the shared pipeline reads. The collector
+runs with both files (`--config=common.yaml --config=collector-logs.yaml`). The kind lab
+turns the shared file into a ConfigMap through a kustomization in `lab/collector/`.
+Swapping in a real backend is that one exporter. A line that isn't JSON passes through
+unparsed, and one that fails to parse passes with a warning in the collector's log.
+
+**Why:** The collector merges maps but replaces lists, so a shared pipeline can't list
+receivers each lab names differently, and the connector joins them without repeating the
+processors. The parsing can't be a receiver operator: `fluent_forward` has none. In a
+processor it is one text for both labs. `otelcol-k8s` has every component both labs use
+(`fluent_forward`, `file_log`, `k8s_attributes`, `transform`, `filter`, `groupbyattrs`,
+`forward`, `debug`, `health_check`, `otlp_http`; 0.166.0, 2026-11). It is one pin and
+smaller than contrib. Component names follow 0.166's (`file_log`, `k8s_attributes`,
+`otlp_http`). The real binary found what YAML parsing never would:
+
+- OTTL's `Time()` rejects `%Ez`, while `%z` reads the service's `+00:00`;
+- `otel_annotations` belongs under `extract`;
+- `validate` needs the `K8S_NODE_NAME` the DaemonSet sets.
+
+`tests/e2e/test_lab_configs.py` validates each lab's merged config with the binary from
+the pinned image. It then pipes `kustomize build` into `kubeconform -strict` against the
+Kubernetes of the minimum kind's node, with both tools copied out of the images the root
+Dockerfile names.
+
+**Revisit when:** The production image exports logs over OTLP (see "Logs stay on
+stderr"). Then the parsing goes, and the log receivers with it.
+
+## A lab build reports its commit only from a clean tree
+
+**Decision:** `lab_build_image` never passes `IMAGE_VERSION`. It passes
+`IMAGE_REVISION=$(git rev-parse HEAD)` only when `git status --porcelain` is empty,
+untracked files included. Otherwise it builds without it, and says so.
+
+**Why:** A lab build isn't a release, and only a release has a version (see "A build
+without a release reports no version"). A clean tree is exactly that commit, so the
+revision is true and the lab shows the attribute end to end. A tree with changes would
+claim a commit its code doesn't match.
+
+**Revisit when:** Not expected to change.
+
+## kind: a minimum version, and kind's own node image
+
+**Decision:** `[github-tags.kind]` in `pins.toml` pins kind's newest release (`v0.33.0`,
+2026-11), moved by `scripts/update_cached_versions`. `github_release_version()` renders
+it into `lab/kind/lib.sh`, which refuses an older `kind`. `kind create cluster` uses
+kind's default node image, which kind pins by digest. The online test maps the pinned
+kind to its node's Kubernetes (v0.33.0: 1.37.0) and fails, naming the fix, when the pin
+moves to a kind it doesn't know. Once the cluster exists, the script refuses a kubectl
+more than one minor version away from it. We turned down pinning `kindest/node` in
+`pins.toml`.
+
+**Why:** kind's release notes say node images aren't guaranteed to work across kind
+releases (v0.32.0), and that "You _must_ use the `@sha256` digest to guarantee an image
+built for this release" (v0.33.0). A pinned node image would break the lab as soon as
+someone upgrades kind past the pin. kind's own default always matches the binary that
+runs it. Docker Desktop's bundled kubectl is often older than kubectl's skew policy
+allows.
+
+**Revisit when:** kind publishes node images that work across its releases.
+
+## Dependabot moves the labs' images
+
+**Decision:** The components declare their directories (`Component.dependabot`, a
+`WatchedDirectory` each), and `Stack.dependabot_directories()` lists them after
+`/.devcontainer`. `lab/compose` joins the `docker-compose` entry, so `otel-lgtm` moves
+in one PR in the devcontainer and the lab. `lab/kind` joins the `docker` entry:
+Dependabot updates image tags in Kubernetes manifests there. Both entries ignore
+`<lab>`, the image the scripts build on the machine, which no registry has. kind's node
+image needs nothing: kind picks it.
+
+**Why:** Nothing renders a generated project again, so without Dependabot the lab's
+`otel-lgtm` would drift from the dev viewer's for good. GitHub's "Supported ecosystems
+and repositories" page (read 2026-11-28) says, under Docker: "Dependabot can update
+Docker image tags in Kubernetes manifests", one `docker` entry for each directory that
+holds one. The cost is that `otel-lgtm` moves in two PRs, compose's and Kubernetes', one
+per ecosystem. The phone-home settings stay best effort, as for the dev viewer: a bump
+nobody rechecks may add a report they don't cover.
+
+**Revisit when:** Dependabot groups updates across ecosystems.

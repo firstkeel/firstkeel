@@ -33,8 +33,8 @@
 package = "ghcr.io/astral-sh/uv"
 track = '\d+\.\d+\.\d+'
 floating = "latest"
-version = "0.13.9"
-digest = "sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d"
+version = "0.13.10"
+digest = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
 
 [docker.node]
 package = "node"
@@ -42,7 +42,7 @@ package = "node"
 track = false
 floating = "slim"
 version = "26-slim"
-digest = "sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc"
+digest = "sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5"
 
 [docker.hadolint]
 package = "hadolint/hadolint"
@@ -96,14 +96,14 @@ package = "python"
 track = false
 floating = "slim"
 version = "3.15-slim"
-digest = "sha256:65a65fc7b30b06cb6df4930fd4650697cb23f4c2698ab81fc87e4b031bc36928"
+digest = "sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e"
 
 [docker.python-previous]
 package = "python"
 track = false
 floating = false
 version = "3.14-slim"
-digest = "sha256:9aaa474097d094040649f2162a627c0049b408f52138d980916788d80f04802f"
+digest = "sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604"
 
 # Services: the major is fixed in the track because a new major must upgrade
 # the data volume first (pg_upgrade, MongoDB's FCV). Qdrant only migrates from
@@ -114,7 +114,7 @@ package = "postgres"
 track = '18\.\d+-trixie'
 floating = "{major}-trixie"
 version = "18.7-trixie"
-digest = "sha256:eb63372c1e05c755f55fa30cbd07aecc443676fc6c0fa90b9002d01537841e1a"
+digest = "sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 
 [docker.mongodb]
 package = "mongo"
@@ -135,21 +135,40 @@ package = "neo4j"
 track = '2026\.\d+\.\d+-community-trixie'
 floating = "{major}-community-trixie"
 version = "2026.10.2-community-trixie"
-digest = "sha256:88458a76de0704f543bab66b7df1984b36ac3f24de3c2e2d74c8fa1972ebb8cf"
+digest = "sha256:eedb3acecd599df040cc3eef195f7b2bc723876b12dbef87de470989a3104bf0"
 
 [docker.redis]
 package = "redis"
 track = '8\.\d+\.\d+-trixie'
 floating = "{major}-trixie"
-version = "8.10.3-trixie"
-digest = "sha256:1f88291b4c57bdf249f02eb085a8669889b2d2954e91d4de5118a5da6b78dd53"
+version = "8.12.0-trixie"
+digest = "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed"
 
 [docker.otel-lgtm]
 package = "grafana/otel-lgtm"
 track = '\d+\.\d+\.\d+'
 floating = "latest"
-version = "0.41.1"
-digest = "sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5"
+version = "0.41.2"
+digest = "sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e"
+
+# The labs' collector: the Kubernetes distribution, which has every receiver
+# and processor both labs use - see docs/architecture/observability.md.
+[docker.otel-collector]
+package = "otel/opentelemetry-collector-k8s"
+track = '\d+\.\d+\.\d+'
+floating = "latest"
+version = "0.166.0"
+digest = "sha256:63bcccd12e33bc33eccd8b2d207463c983fd1b452c7c6f02d6cb9758c5d553b7"
+
+# Not an action: the oldest kind the kind lab's scripts accept. kind's own
+# default node image, which it pins by digest, matches it.
+[github-tags.kind]
+package = "kubernetes-sigs/kind"
+track = 'v\d+\.\d+\.\d+'
+# No `v0` tag to float on.
+floating = false
+version = "v0.33.0"
+digest = "407a9675e6d9af1200b5f57f9ca52ec6cdacce74"
 
 # An action in a subdirectory (`github/codeql-action/init`) pins its repository.
 
@@ -177,8 +196,8 @@ digest = "1db35dd8eee11c5894872e0b383ae6c406cf738d"
 package = "github/codeql-action"
 # Not the `codeql-bundle-*` tags the repository also carries.
 track = 'v\d+\.\d+\.\d+'
-version = "v4.39.4"
-digest = "1bd86f2fdb4b86187fa4059f16f31a3202acc9ea"
+version = "v4.39.5"
+digest = "915412ff23e8b7659517e607487dbeae018f2934"
 
 [github-tags.attest]
 package = "actions/attest"
@@ -208,14 +227,14 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 
 # Managed by the refresh. Package notes go in package_sets.toml.
 [pypi]
-crawlee = { version = "1.11.2" }
+crawlee = { version = "1.11.4" }
 duckdb = { version = "2.0.1" }
 fastapi = { version = "0.165.0" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
 httpx2 = { version = "2.16.2" }
-hypothesis = { version = "6.170.17" }
-marimo = { version = "0.25.2" }
+hypothesis = { version = "6.170.23" }
+marimo = { version = "0.26.0" }
 mypy = { version = "2.4.1" }
 neo4j = { version = "6.4.1" }
 opentelemetry-api = { version = "1.45.2" }
@@ -225,28 +244,28 @@ pandas = { version = "3.1.1" }
 pandas-stubs = { version = "3.1.0.261029" }
 pip-audit = { version = "2.10.1" }
 playwright = { version = "1.65.2" }
-polars = { version = "2.1.0" }
+polars = { version = "2.2.0" }
 psycopg = { version = "3.3.9" }
 pyarrow = { version = "26.0.1" }
 pydantic = { version = "2.14.4" }
-pymongo = { version = "4.20.1" }
+pymongo = { version = "4.20.2" }
 pytest = { version = "9.2.0" }
 pytest-cov = { version = "7.1.0" }
 pytest-xdist = { version = "3.8.0" }
 qdrant-client = { version = "1.20.0" }
-redis = { version = "8.1.0" }
+redis = { version = "8.2.0" }
 ruff = { version = "0.17.6" }
-rumdl = { version = "0.3.5" }
+rumdl = { version = "0.3.8" }
 sqlalchemy = { version = "2.1.9" }
 tombi = { version = "1.11.3" }
 typos = { version = "1.52.2" }
 uvicorn = { version = "0.54.0" }
 validate-pyproject = { version = "0.27" }
-zizmor = { version = "1.32.0" }
+zizmor = { version = "1.33.1" }
 
 [npm]
-"@anthropic-ai/claude-code" = { version = "2.1.330" }
-"@openai/codex" = { version = "0.171.0" }
-"@opencode/cli" = { version = "2.3.2" }
+"@anthropic-ai/claude-code" = { version = "2.1.332" }
+"@openai/codex" = { version = "0.172.0" }
+"@opencode/cli" = { version = "2.4.2" }
 "@playwright/cli" = { version = "0.1.25" }
 prettier = { version = "3.10.1" }

@@ -38,6 +38,7 @@ from blueprint_kit.components.model import (
     Port,
     Service,
     ServiceImage,
+    WatchedDirectory,
 )
 from blueprint_kit.components.partials import PARTIALS, partial_name
 from blueprint_kit.copier_extension import CopierExtension
@@ -733,6 +734,24 @@ def test_dataframes_need_a_notebook_or_a_database() -> None:
         resolve_components(dataframes=["pandas"])
 
 
+def test_a_lab_needs_opentelemetry() -> None:
+    with pytest.raises(
+        ComponentError,
+        match="lab-compose is only used with opentelemetry, which this project lacks",
+    ):
+        resolve_components(app=["cli"], lab=["lab-compose"])
+    assert resolve_components(
+        app=["crawler-service"], lab=["lab-compose", "lab-kind"]
+    ) == ("crawler-service", "opentelemetry", "crawlee", "lab-compose", "lab-kind")
+
+
+def test_the_labs_are_offered_in_order() -> None:
+    assert list(component_choices("lab").values()) == ["lab-compose", "lab-kind"]
+    # Its labels start with what the README and lab/ call each lab.
+    labels = list(component_choices("lab"))
+    assert [label.split(" - ")[0] for label in labels] == ["compose", "kind"]
+
+
 def test_a_telemetry_viewer_needs_opentelemetry() -> None:
     # Named by component, not category: the CLI is an app component too.
     with pytest.raises(
@@ -762,6 +781,10 @@ def test_a_telemetry_viewer_needs_opentelemetry() -> None:
         ("observability", {"app": ["crawler-service"]}, True),
         # What the project type's components require counts.
         ("observability", {"app": ["web-api"]}, True),
+        ("lab", {"app": []}, False),
+        ("lab", {"app": ["cli"]}, False),
+        ("lab", {"app": ["crawler-service"]}, True),
+        ("lab", {"app": ["web-api"]}, True),
     ],
 )
 def test_a_question_is_asked_with_what_it_needs(
@@ -786,3 +809,62 @@ def test_every_conditional_question_asks_is_asked() -> None:
             assert when.startswith(f"{{{{ is_asked('{category}', "), category
         else:
             assert when is None, category
+
+
+# --- Dependabot directories -----------------------------------------------------
+
+
+def test_dependabot_reads_the_devcontainer_and_the_components_directories(
+    use_catalog: Any,
+) -> None:
+    use_catalog(
+        spec("db", service=SERVICE),
+        # Not LAB: that category needs opentelemetry in the catalog too.
+        spec(
+            "sandbox",
+            Category.HARNESSES,
+            dependabot=(
+                WatchedDirectory("docker-compose", "/lab/compose", local_image=True),
+                WatchedDirectory("docker", "/lab/kind"),
+            ),
+        ),
+    )
+    with_both = component_stack(["db", "sandbox"])
+    assert with_both.dependabot_directories("docker") == ("/.devcontainer", "/lab/kind")
+    assert with_both.dependabot_directories("docker-compose") == (
+        "/.devcontainer",
+        "/lab/compose",
+    )
+    assert with_both.dependabot_skips_local_image("docker-compose")
+    assert not with_both.dependabot_skips_local_image("docker")
+    # No service in the devcontainer's compose: only the lab's file.
+    assert component_stack(["sandbox"]).dependabot_directories("docker-compose") == (
+        "/lab/compose",
+    )
+    # Nothing at all: no entry. The Dockerfile always has one.
+    nothing = component_stack([])
+    assert nothing.dependabot_directories("docker-compose") == ()
+    assert nothing.dependabot_directories("docker") == ("/.devcontainer",)
+    assert not nothing.dependabot_skips_local_image("docker-compose")
+    with pytest.raises(ComponentError, match="'npm' is no Docker ecosystem"):
+        nothing.dependabot_directories("npm")
+
+
+@pytest.mark.parametrize(
+    ("watched", "message"),
+    [
+        (WatchedDirectory("npm", "/lab"), "Dependabot has no entry for 'npm'"),
+        (WatchedDirectory("docker", "lab/kind"), "name it from the repository root"),
+        (WatchedDirectory("docker", "/lab/../x"), "name it from the repository root"),
+    ],
+)
+def test_a_watched_directory_must_be_one_dependabot_reads(
+    watched: WatchedDirectory, message: str
+) -> None:
+    with pytest.raises(ComponentError, match=message):
+        check_catalog([spec("sandbox", Category.LAB, dependabot=(watched,))])
+
+
+def test_a_service_without_a_port_runs_once() -> None:
+    assert ServiceImage(command=("job",)).runs_once
+    assert not ServiceImage(command=("serve",), port=8000).runs_once

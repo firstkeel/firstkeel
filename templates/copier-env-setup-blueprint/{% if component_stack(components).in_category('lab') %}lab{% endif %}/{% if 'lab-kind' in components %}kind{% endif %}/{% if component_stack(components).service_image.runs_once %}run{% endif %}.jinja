@@ -1,0 +1,59 @@
+#!/bin/sh
+{% set service = component_stack(components).service_image -%}
+# Runs the service once in the kind lab as a Kubernetes Job, follows its log,
+# and exits 0 if it succeeded, 1 if not. Without arguments it takes the
+# example ones:
+#   lab/kind/run
+{%- for argument in service.example_arguments %} {{ argument | shell_quote }}{% endfor %}
+# Rebuilds and reloads the image first, so a change shows up. Start the lab
+# with lab/kind/up.
+. "$(dirname -- "$0")/lib.sh"
+
+lab_require_kind
+lab_require_cluster
+if [ "$#" -eq 0 ]; then
+  set --{% for argument in service.example_arguments %} {{ argument | shell_quote }}{% endfor %}
+fi
+# The arguments go into the Job as a JSON list: refuse what would need
+# escaping rather than build a broken one.
+arguments=""
+for argument in "$@"; do
+  case "$argument" in
+    *'"'* | *\\* | *[[:cntrl:]]*)
+      lab_fail "an argument holds a quote, backslash or control character:" \
+        "$argument"
+      ;;
+  esac
+  arguments="$arguments${arguments:+,}\"$argument\""
+done
+lab_build_image
+lab_load_image
+# A Job's pod template can't change: the last run goes first.
+lab_kubectl delete job run --ignore-not-found --wait
+lab_kubectl patch --local --filename "$lab_dir/kind/job.yaml" --type json \
+  --patch "[{\"op\": \"replace\", \"path\": \"/spec/template/spec/containers/0/args\", \"value\": [$arguments]}]" \
+  --output yaml | lab_kubectl apply --filename -
+tries=0
+until lab_kubectl logs --follow job/run 2>/dev/null; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 60 ]; then
+    lab_kubectl describe job run >&2 || true
+    lab_fail "the run's pod didn't start in 60 s - the Job is described above."
+  fi
+  sleep 1
+done
+# The Job's status lands a moment after its pod exits.
+tries=0
+while :; do
+  outcome="$(lab_kubectl get job run --output {% raw %}jsonpath='{.status.succeeded}/{.status.failed}'{% endraw %})"
+  case "$outcome" in
+    1/*) exit 0 ;;
+    */1) lab_fail "the run failed - its log is above." ;;
+  esac
+  tries=$((tries + 1))
+  if [ "$tries" -gt 30 ]; then
+    lab_fail "the Job reported no outcome in 30 s - see why with: kubectl" \
+      "--context $kind_context --namespace $lab_name describe job run"
+  fi
+  sleep 1
+done

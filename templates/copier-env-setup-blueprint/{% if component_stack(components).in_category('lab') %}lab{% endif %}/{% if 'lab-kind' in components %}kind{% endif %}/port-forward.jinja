@@ -1,0 +1,24 @@
+#!/bin/sh
+{% set service = component_stack(components).service_image -%}
+# Forwards Grafana
+{%- if not service.runs_once %} and the API{% endif %} to 127.0.0.1 until you stop it with Ctrl-C.
+# Nothing else in the cluster is reachable from the host.
+. "$(dirname -- "$0")/lib.sh"
+
+lab_require_kind
+lab_require_cluster
+lab_kubectl port-forward --address 127.0.0.1 service/lgtm \
+  "$LAB_GRAFANA_PORT:3000" &
+grafana=$!
+{%- if service.runs_once %}
+trap 'kill "$grafana" 2>/dev/null' EXIT INT TERM
+{%- else %}
+lab_kubectl port-forward --address 127.0.0.1 service/service \
+  "$LAB_API_PORT:{{ service.port }}" &
+api=$!
+trap 'kill "$grafana" "$api" 2>/dev/null' EXIT INT TERM
+{%- endif %}
+lab_note "Grafana: http://127.0.0.1:$LAB_GRAFANA_PORT (admin without a password" \
+  "- local only)
+{%- if not service.runs_once %}. The API: http://127.0.0.1:$LAB_API_PORT/docs{% endif %}"
+wait

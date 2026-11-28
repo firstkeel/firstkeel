@@ -15,17 +15,9 @@ OTEL_EXPORTER_OTLP_ENDPOINT: http://{{ host }}:{{ server.port }}
 # as are Tempo's, Loki's and Pyroscope's usage reports. A newer image may add
 # one these don't cover. Without the downloads, only what the pinned image
 # contains runs - Explore, not the Drilldown apps.
-GF_ANALYTICS_REPORTING_ENABLED: "false"
-GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
-GF_NEWS_NEWS_FEED_ENABLED: "false"
-GF_SECURITY_DISABLE_GRAVATAR: "true"
-GF_SNAPSHOTS_EXTERNAL_ENABLED: "false"
-GF_PLUGINS_PREINSTALL_DISABLED: "true"
-GF_PLUGINS_PUBLIC_KEY_RETRIEVAL_DISABLED: "true"
-TEMPO_EXTRA_ARGS: "-reporting.enabled=false"
-LOKI_EXTRA_ARGS: "-reporting.enabled=false"
-PYROSCOPE_EXTRA_ARGS: "-usage-stats.enabled=false"
+{%- for name, value in server.environment | items %}
+{{ name }}: {{ value | tojson }}
+{%- endfor %}
 {%- endmacro %}
 
 {%- macro service_keys() -%}

@@ -1,0 +1,55 @@
+# The compose lab's log receiver, merged with ../collector/common.yaml. The
+# Docker daemon's fluentd log driver sends each line the service writes, with
+# the container's name and ID, its stream, and the driver's tag.
+receivers:
+  fluent_forward:
+    # The collector's fixed address on the lab network (compose.yaml): the
+    # daemon reaches it, nothing outside the network does.
+    endpoint: 0.0.0.0:24224
+
+processors:
+  # One resource per container, from the fields the driver adds to each line.
+  groupbyattrs/container:
+    keys: [fluent.tag, container_name, container_id]
+  filter/drop-probe:
+    error_mode: ignore
+    logs:
+      log_record:
+        - log.attributes["lab.probe"] != nil
+  filter/keep-probe:
+    error_mode: ignore
+    logs:
+      log_record:
+        - log.attributes["lab.probe"] == nil
+  transform/container:
+    error_mode: ignore
+    log_statements:
+      - statements:
+          # The tag is the service's name, so Grafana finds a trace's logs.
+          - set(resource.attributes["service.name"], resource.attributes["fluent.tag"])
+          - set(resource.attributes["container.name"], resource.attributes["container_name"])
+          - replace_pattern(resource.attributes["container.name"], "^/", "")
+          - set(resource.attributes["container.id"], resource.attributes["container_id"])
+          - delete_key(resource.attributes, "fluent.tag")
+          - delete_key(resource.attributes, "container_name")
+          - delete_key(resource.attributes, "container_id")
+      - statements:
+          - set(log.attributes["log.iostream"], log.attributes["source"])
+          - delete_key(log.attributes, "source")
+
+exporters:
+  # Where lab/compose/up looks for its probe's marker: the collector's own log.
+  debug/probe:
+    verbosity: detailed
+
+service:
+  pipelines:
+    logs/docker:
+      receivers: [fluent_forward]
+      processors:
+        [groupbyattrs/container, filter/drop-probe, transform/container]
+      exporters: [forward/logs]
+    logs/probe:
+      receivers: [fluent_forward]
+      processors: [filter/keep-probe]
+      exporters: [debug/probe]

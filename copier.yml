@@ -218,14 +218,26 @@ observability:
   default: "[]"
   when: "{{ is_asked('observability', app=project_type_spec(project_type).components) }}"
 
+# Only asked with something to run - model.ASKED_WITH. Run from the host,
+# never in the devcontainer.
+lab:
+  type: str
+  help: >-
+    Which labs should run the production image as a deployment would, with
+    its logs, traces and metrics in one Grafana (run from the host)?
+  choices: "{{ component_choices('lab') | items | list | tojson }}"
+  multiselect: true
+  default: "[]"
+  when: "{{ is_asked('lab', app=project_type_spec(project_type).components) }}"
+
 # Computed: every component, requirements included, in catalog order.
 components:
   type: yaml
   default: >-
     {{ resolve_components(app=project_type_spec(project_type).components,
     harnesses=harnesses, databases=databases, web_automation=web_automation,
-    notebooks=notebooks, dataframes=dataframes, observability=observability)
-    | list | tojson }}
+    notebooks=notebooks, dataframes=dataframes, observability=observability,
+    lab=lab) | list | tojson }}
   when: false
 
 # Templates read use_examples.

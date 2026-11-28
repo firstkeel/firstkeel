@@ -1,0 +1,53 @@
+# The kind lab's log receiver, merged with ../collector/common.yaml. The node
+# writes each container's stderr and stdout to /var/log/pods/, as every
+# Kubernetes node does; the collector reads the service's files there.
+extensions:
+  # The DaemonSet's readiness probe.
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  file_log:
+    # This namespace's `app` containers: the service's, never the collector's
+    # or otel-lgtm's.
+    include:
+      - /var/log/pods/{{ lab_name(repo_name) }}_*/app/*.log
+    include_file_path: true
+    # Its first start reads what the pods already wrote. A restart reads it
+    # all again: no checkpoint storage in a lab.
+    start_at: beginning
+    operators:
+      # The CRI log format, lines the runtime split joined again, and the
+      # pod's namespace, name, UID and container from the file's path.
+      - type: container
+      - type: remove
+        field: attributes["log.file.path"]
+
+processors:
+  k8s_attributes:
+    auth_type: serviceAccount
+    filter:
+      namespace: {{ lab_name(repo_name) }}
+      node_from_env_var: K8S_NODE_NAME
+    extract:
+      # resource.opentelemetry.io/* annotations as resource attributes: the
+      # pod's service.name, which its traces carry too.
+      otel_annotations: true
+      # The Deployment's name comes from the ReplicaSet's, without watching
+      # either.
+      metadata:
+        - k8s.deployment.name
+        - k8s.job.name
+        - k8s.node.name
+    pod_association:
+      - sources:
+          - from: resource_attribute
+            name: k8s.pod.uid
+
+service:
+  extensions: [health_check]
+  pipelines:
+    logs/kind:
+      receivers: [file_log]
+      processors: [k8s_attributes]
+      exporters: [forward/logs]

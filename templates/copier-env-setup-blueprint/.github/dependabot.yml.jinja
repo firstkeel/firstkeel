@@ -1,4 +1,5 @@
 {%- set stack = component_stack(components) -%}
+{%- set compose_directories = stack.dependabot_directories("docker-compose") -%}
 # Majors stay individual PRs. `cooldown` gives a yanked or compromised release
 # 7 days to be caught; security updates skip it.
 {%- for note in contributions("dependabot_note") %}
@@ -49,7 +50,10 @@ updates:
         update-types: [minor, patch]
 {%- endif %}
   - package-ecosystem: docker
-    directory: /.devcontainer
+    directories:
+      {%- for directory in stack.dependabot_directories("docker") %}
+      - {{ directory }}
+      {%- endfor %}
     schedule:
       interval: weekly
     cooldown:
@@ -65,12 +69,20 @@ updates:
       # The major must move with engines.node, so by hand.
       - dependency-name: {{ docker_image_name("node") }}
         update-types: [version-update:semver-major]
-{%- if stack.services %}
+{%- if stack.dependabot_skips_local_image("docker") %}
+      # Built on the machine by the lab's scripts, in no registry.
+      - dependency-name: {{ lab_name(repo_name) }}
+{%- endif %}
+{%- if compose_directories %}
 {%- if stack.test_services %}
   # CI's service containers read their images from compose, so these reach CI too.
 {%- endif %}
   - package-ecosystem: docker-compose
-    directory: /.devcontainer
+    # One entry, so an image both name moves in one PR.
+    directories:
+      {%- for directory in compose_directories %}
+      - {{ directory }}
+      {%- endfor %}
     schedule:
       interval: weekly
     cooldown:
@@ -78,8 +90,14 @@ updates:
     groups:
       docker-compose-minor-and-patch:
         update-types: [minor, patch]
-{%- if stack.stateful_services %}
+{%- if stack.stateful_services or stack.dependabot_skips_local_image("docker-compose") %}
     ignore:
+{%- endif %}
+{%- if stack.dependabot_skips_local_image("docker-compose") %}
+      # Built on the machine by the lab's scripts, in no registry.
+      - dependency-name: {{ lab_name(repo_name) }}
+{%- endif %}
+{%- if stack.stateful_services %}
       # A new major may have to upgrade the data volume first.
 {%- endif %}
 {%- for component in stack.stateful_services %}

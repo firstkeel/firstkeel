@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Named stages rather than COPY --from=<image>: Dependabot only bumps FROM lines.
-FROM ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d AS uv
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
 # Same Debian release as the Python image, so the copied binary finds its
 # shared libraries. Major must match engines.node in package.json.
@@ -20,6 +20,12 @@ FROM anchore/grype:v0.121.3@sha256:13113eeceab017260370cf540e1d25442c59665fd07d1
 # The release writes the CLI image's SBOM with the Syft this line names - see
 # .github/actions/sbom-image. No stage builds from it.
 FROM anchore/syft:v1.57.2@sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a AS syft
+
+# The labs' Kubernetes manifests are checked with these, in the image for a
+# hand run. The online test copies each binary out of the image its line names
+# (tests/e2e/test_lab_configs.py), so it needs no rebuild to follow a bump.
+FROM registry.k8s.io/kustomize/kustomize:v5.8.3@sha256:429eda4a1c76a7de458d0c4ca3ded9b5d764899ff6bdaeccc1d98b1b6ee873e4 AS kustomize
+FROM ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e AS kubeconform
 
 # Must match requires-python in pyproject.toml. Moves by hand: Dependabot only
 # bumps the digest.
@@ -139,6 +145,9 @@ COPY --from=hadolint /bin/hadolint /usr/local/bin/hadolint
 COPY --from=shellcheck /bin/shellcheck /usr/local/bin/shellcheck
 # Static, so it runs here though its image is Alpine.
 COPY --from=betterleaks /usr/bin/betterleaks /usr/local/bin/betterleaks
+# Static too.
+COPY --from=kustomize /app/kustomize /usr/local/bin/kustomize
+COPY --from=kubeconform /kubeconform /usr/local/bin/kubeconform
 
 # Not under /workspace, which the bind mount hides. .npmrc for its
 # strict-allow-scripts.
