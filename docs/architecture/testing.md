@@ -24,6 +24,18 @@ of a rendered project flagged the repeated pragmas, hence `exclude_also`.
 
 **Revisit when:** Not expected to change.
 
+## Coverage names the package by its path
+
+**Decision:** A generated project's `[tool.coverage.run]` lists `src/<package>` under
+`source_dirs`, not the package's name under `source`.
+
+**Why:** coverage matches a package name against the running module's `__name__`.
+Alembic runs `env.py` and each migration from its file, under a module name of its own,
+so they counted as never run. Matching by path counts them. It also puts every migration
+a project adds inside the 100% gate.
+
+**Revisit when:** Not expected to change.
+
 ## Read the result, not the exit code of a wrapper
 
 **Decision:** When capturing a run, take the exit code straight after the command.

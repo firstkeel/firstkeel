@@ -143,12 +143,46 @@ replace the three `-runtime` specs.
 
 **Decision:** Each gets `<name>_db.py` on its native driver and `<name>_sqlalchemy.py`
 returning a SQLAlchemy engine, side by side and of equal standing. The developer deletes
-the one they don't want. Both only connect and read the server version. They define no
-tables and write nothing.
+the one they don't want for queries. Both only connect and read the server version. They
+define no tables and write nothing. `<name>_sqlalchemy.py` also holds `Base`, the
+declarative base with Alembic's constraint naming convention, which has no tables yet.
 
-**Why:** They are files the project builds on, not starter examples.
+**Why:** They are files the project builds on, not starter examples. The migrations
+below run on the SQLAlchemy engine, so that module stays even in a project that queries
+through the native driver.
 
 **Revisit when:** SQLAlchemy stops being worth a default dependency.
+
+## Every SQLAlchemy database gets Alembic migrations, not as an example
+
+**Decision:** SQLite and PostgreSQL each get `src/<package>/<name>_migrations/`:
+Alembic's `env.py`, a revision template, an empty `versions/`, and a `python -m` command
+line on a configuration built in code. There is no `alembic.ini`. The folder and
+`tests/test_<name>_migrations.py` come with the component, not behind
+`include_examples`, and they hold no migration. The test runs each migration up, down
+and up again, on a fresh file or a scratch PostgreSQL database that it creates and
+drops. It also checks for one head, and runs `alembic check` against the models. The
+text shared by both databases lives once, in
+`templates/_partials/sqlalchemy_migrations.jinja`. That covers the README's `###`
+subsection, the AGENTS.md section, and CI's check that the production image runs
+`heads`.
+
+**Why:** A migration history is one linear chain per database. An example migration
+would be its first link, so it would create its example table in production. Deleting it
+afterwards would take another migration, not a `rm`. The empty folder with its tests is
+what stops the first production schema change being made by hand. The folder lives under
+`src/` because the production image copies only `src/`, and the image runs the
+migrations. That is also why Alembic is a runtime dependency. Each database has its own
+folder, because two databases means two histories. A command line built in code needs no
+config file per database, and finds its folder from `__file__` wherever the package
+runs. The revision template and the `ruff` post-write hooks make what autogenerate
+writes pass the project's lint and strict mypy as written. The PostgreSQL test uses a
+database of its own because migrating down drops tables, and the developer's database
+must never lose them. We turned down pytest-alembic: it would be one more dependency,
+and `env.py` would have to take its connection instead of running as production does.
+
+**Revisit when:** A third SQL database joins. Then the migrations may be worth a
+component of their own that the databases require, rather than a copy in each.
 
 ## Notebooks are linted, but not type-checked
 

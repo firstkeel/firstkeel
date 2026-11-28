@@ -1,0 +1,35 @@
+"""
+Alembic's command line for SQLite's migrations.
+
+`uv run python -m {{ package_name }}.sqlite_migrations --help` lists the
+commands; `upgrade head` brings the database up to date. Its `-c` and `-n`
+options do nothing: the configuration is built in code.
+"""
+
+from collections.abc import Sequence
+
+from alembic.config import CommandLine
+
+from {{ package_name }}.logging_config import configure_logging
+from {{ package_name }}.sqlite_migrations import (
+    alembic_config,
+)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
+    """
+    Run one Alembic command - exits with an error message if it fails.
+
+    Args:
+        argv: The command and its arguments; None reads them from sys.argv.
+    """
+    configure_logging()
+    cli = CommandLine(prog=f"python -m {__package__}")
+    options = cli.parser.parse_args(argv)
+    if not hasattr(options, "cmd"):
+        cli.parser.error("too few arguments - name a command, such as `upgrade head`")
+    cli.run_cmd(alembic_config(options), options)
+
+
+if __name__ == "__main__":
+    main()

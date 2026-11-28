@@ -65,7 +65,8 @@ python.runtime = [
 python.runtime = ["duckdb"]
 
 [sets.sqlalchemy]
-python.runtime = ["sqlalchemy"]
+# Alembic at runtime: the production image runs the migrations.
+python.runtime = ["alembic", "sqlalchemy"]
 
 [sets.postgresql]
 python.runtime = ["psycopg[binary]"]

@@ -96,7 +96,10 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     assert project["project"]["scripts"] == {
         "sample-project": "custom_package.cli:main"
     }
-    assert project["tool"]["coverage"]["run"]["source"] == ["custom_package"]
+    # By path: Alembic runs env.py under a module name of its own.
+    coverage = project["tool"]["coverage"]["run"]
+    assert "source" not in coverage
+    assert coverage["source_dirs"][0] == "src/custom_package"
     # `python -m` guards are excluded once here, not by a pragma per module.
     assert project["tool"]["coverage"]["report"]["exclude_also"] == [
         'if __name__ == "__main__":'

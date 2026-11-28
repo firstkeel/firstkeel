@@ -10,7 +10,11 @@ from typing import Any
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component, component_choices
+from blueprint_kit.components.catalog import (
+    component,
+    component_choices,
+    component_stack,
+)
 from blueprint_kit.components.model import Service
 from blueprint_kit.dependencies.catalog import Ecosystem
 from blueprint_kit.dependencies.catalog import catalog as dependency_catalog
@@ -20,7 +24,8 @@ from blueprint_kit.pins.catalog import (
     docker_image_major,
     docker_image_name,
 )
-from tests.rendering import IMAGE_LOCKS, PINS, Rendered
+from blueprint_kit.project_types.catalog import project_types
+from tests.rendering import IMAGE_LOCKS, PINS, PROJECT_TYPES, Rendered
 
 DATABASES = list(component_choices("databases").values())
 # Each database alone, all of them, and none - a valid answer of its own.
@@ -42,6 +47,20 @@ def has_sqlalchemy_module(database: str) -> bool:
     return "sqlalchemy" in component(database).package_sets
 
 
+def migrations_files(database: str) -> list[str]:
+    """Its Alembic folder and test - every database SQLAlchemy reaches has them."""
+    folder = f"src/sample_project/{database}_migrations"
+    return [
+        f"{folder}/__init__.py",
+        f"{folder}/__main__.py",
+        f"{folder}/env.py",
+        f"{folder}/script.py.mako",
+        # git keeps no empty folder, and `revision` writes into this one.
+        f"{folder}/versions/.gitkeep",
+        f"tests/test_{database}_migrations.py",
+    ]
+
+
 def database_files(database: str) -> list[str]:
     """The files a database brings - and that a project without it must not get."""
     modules = ["db", "sqlalchemy"] if has_sqlalchemy_module(database) else ["db"]
@@ -52,7 +71,7 @@ def database_files(database: str) -> list[str]:
             f"src/sample_project/{database}_{module}.py",
             f"tests/test_{database}_{module}.py",
         )
-    ]
+    ] + (migrations_files(database) if has_sqlalchemy_module(database) else [])
 
 
 def database_drivers(database: str) -> set[str]:
@@ -198,18 +217,49 @@ def test_databases_decide_the_setup(rendered: Rendered, databases: list[str]) ->
         assert ignored == [docker_image_name(s) for s in servers]
 
     readme = (project_dir / "README.md").read_text()
+    agents = (project_dir / "AGENTS.md").read_text()
     for database in DATABASES:
         row = f"`sample_project.{database}_db.connect()`"
         assert (row in readme) is (database in databases)
+        migrated = database in databases and has_sqlalchemy_module(database)
         engine = f"`sample_project.{database}_sqlalchemy.make_engine()`"
-        assert (engine in readme) is (
-            database in databases and has_sqlalchemy_module(database)
-        )
+        assert (engine in readme) is migrated
+        migrate = f"uv run python -m sample_project.{database}_migrations upgrade head"
+        assert (migrate in readme) is migrated
+        assert (migrate in agents) is migrated
 
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
     assert answers["databases"] == databases
     assert "components" not in answers
     assert not list(project_dir.rglob("*.jinja"))
+
+
+# Alembic runs in the production image, so the migrations ship there too.
+@pytest.mark.parametrize("project_type", PROJECT_TYPES)
+def test_the_production_image_runs_the_migrations(
+    rendered: Rendered, project_type: str
+) -> None:
+    migrated = [d for d in DATABASES if has_sqlalchemy_module(d)]
+    project_dir = rendered(
+        f"project_type={project_type}", f"databases={json.dumps(migrated)}"
+    )
+    has_image = bool(
+        component_stack(project_types()[project_type].components).service_image
+    )
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    runtime = [r.split(">=")[0] for r in project["project"]["dependencies"]]
+    assert "alembic" in runtime
+    ci = yaml.safe_load((project_dir / ".github/workflows/ci.yml").read_text())
+    steps = [step.get("run") for step in ci["jobs"].get("image", {}).get("steps", ())]
+    readme = (project_dir / "README.md").read_text()
+    for database in migrated:
+        heads = (
+            "docker run --rm --entrypoint python sample-project:ci "
+            f"-m sample_project.{database}_migrations heads"
+        )
+        assert (heads in steps) is has_image
+        upgrade = f"-m sample_project.{database}_migrations upgrade head\n```"
+        assert (upgrade in readme) is has_image
 
 
 # include_examples is asked only when a chosen database has a starter

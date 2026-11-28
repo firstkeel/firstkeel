@@ -1,3 +1,4 @@
+{%- import "templates/_partials/sqlalchemy_migrations.jinja" as migrations with context %}
 {%- macro workspace_env(host, credential) -%}
 {% filter reflow_text(width=82, prefix="# ") %}
 {#- docker-compose.yml and ci.yml indent this by 6. #}
@@ -9,4 +10,16 @@ SQLITE_PATH: ${DATA_PATH_DOCKER}/{{ package_name }}.sqlite3
 
 {%- macro readme_row() -%}
 | SQLite | A file in the devcontainer itself, at `$SQLITE_PATH` in the data folder | `{{ package_name }}.sqlite_db.connect()` for SQL, `{{ package_name }}.sqlite_sqlalchemy.make_engine()` for SQLAlchemy, or `sqlite3 "$SQLITE_PATH"` |
+{%- endmacro %}
+
+{%- macro readme_subsection() -%}
+{{ migrations.readme_subsection("sqlite", "SQLite", "a fresh file", "the service's environment and the volume its database file is on") }}
+{%- endmacro %}
+
+{%- macro agents_section() -%}
+{{ migrations.agents_section("sqlite", "SQLite") }}
+{%- endmacro %}
+
+{%- macro ci_image_checks() -%}
+{{ migrations.ci_image_checks("sqlite", "SQLite") }}
 {%- endmacro %}

@@ -39,7 +39,8 @@ def generate(project_dir: Path, *answers: str) -> None:
     subprocess.run(["git", "init", "--quiet"], cwd=project_dir, check=True)
 
 
-def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
+def gate_env() -> dict[str, str]:
+    """This devcontainer's environment, less what would reach past the project."""
     # Its own .venv: UV_PROJECT_ENVIRONMENT would otherwise point uv sync at
     # this devcontainer's system interpreter, and a PYTHONPATH would reach past
     # the project's own code.
@@ -62,6 +63,11 @@ def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
     # namespaces: its devcontainer's seccomp profile allows them, this one's
     # Docker default doesn't. Its own CI proves the sandbox; here, opt out.
     env["CHROMIUM_SANDBOX"] = "0"
+    return env
+
+
+def assert_gates_pass(project_dir: Path, *gates: list[str]) -> None:
+    env = gate_env()
     for gate in gates:
         run = subprocess.run(
             gate, cwd=project_dir, env=env, capture_output=True, text=True, check=False
@@ -110,10 +116,68 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
             "no:cacheprovider",
             "tests/test_sqlite_db.py",
             "tests/test_sqlite_sqlalchemy.py",
+            "tests/test_sqlite_migrations.py",
             "tests/test_duckdb_db.py",
             "tests/examples/",
         ],
     )
+
+
+def test_a_written_migration_passes_every_gate(tmp_path: Path) -> None:
+    # The README's steps for a first schema change: a model, then what
+    # autogenerate writes for it - which the post-write hooks must leave
+    # passing lint, strict mypy and the migration tests.
+    project_dir = tmp_path / "project"
+    generate(project_dir, 'databases=["sqlite"]')
+    package = project_dir / "src/sample_project"
+    (package / "users.py").write_text(
+        '''"""The project's users."""
+
+from sqlalchemy import String
+from sqlalchemy.orm import Mapped, mapped_column
+
+from sample_project.sqlite_sqlalchemy import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True)
+'''
+    )
+    env_py = package / "sqlite_migrations/env.py"
+    env_py.write_text(
+        env_py.read_text().replace(
+            "from alembic import context\n\n",
+            "from alembic import context\n\nimport sample_project.users  # noqa: F401\n",
+        )
+    )
+    # As the devcontainer runs them: src/ on the path, the database in the
+    # data folder - here, outside the project.
+    env = gate_env() | {
+        "PYTHONPATH": str(project_dir / "src"),
+        "SQLITE_PATH": str(tmp_path / "development.sqlite3"),
+    }
+    migrate = ["uv", "run", "python", "-m", "sample_project.sqlite_migrations"]
+    for arguments in (
+        ["upgrade", "head"],
+        ["revision", "--autogenerate", "-m", "Add users"],
+        ["upgrade", "head"],
+    ):
+        run = subprocess.run(
+            [*migrate, *arguments],
+            cwd=project_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert run.returncode == 0, f"{arguments}\n{run.stdout}\n{run.stderr}"
+    (migration,) = (package / "sqlite_migrations/versions").glob("*.py")
+    assert migration.name.endswith("_add_users.py")
+    assert 'op.create_table(\n        "users",' in migration.read_text()
+    assert_gates_pass(project_dir, *STATIC_GATES, PYTEST_GATE)
 
 
 def test_examples_pass_every_gate(tmp_path: Path) -> None:

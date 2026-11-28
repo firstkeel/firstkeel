@@ -166,6 +166,10 @@ Basic database examples are in `src/{{ package_name }}/examples/<database>/`,
 tested in `tests/examples/`. Once you are done with them, delete both folders.
 {% endfilter %}
 {%- endif %}
+{%- for subsection in contributions("readme_subsection", only=chosen_databases) %}
+
+{{ subsection }}
+{%- endfor %}
 {%- endif %}
 {%- set chosen_tools = stack.in_category("web_automation") %}
 {%- if chosen_tools %}
