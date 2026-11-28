@@ -121,6 +121,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nano \
     wget \
     jq \
+    yq \
     curl \
     fd-find \
     dos2unix \
