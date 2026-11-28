@@ -13,3 +13,57 @@ the pages so far are printed, and the run exits with 143 once its telemetry is o
 - name: Verify the crawler starts in the image
   run: docker run --rm {{ repo_name }}:ci --help
 {%- endmacro %}
+
+{%- macro readme_section() -%}
+## Dashboards and alerts
+
+{% filter reflow_text %}
+`observability/` holds starters to build on, from the crawler's metrics:
+`crawler.requests` and `crawler.request.retries`, which Prometheus names
+`crawler_requests_total` and `crawler_request_retries_total`, and
+`http.client.request.duration` (`http_client_request_duration_seconds`).
+{% endfilter %}
+
+{% filter reflow_text %}
+`observability/grafana/dashboards/crawler.json` is a Grafana dashboard, "Crawler - runs,
+requests, fetches": how many runs ended, the requests they finished and failed, their
+retries, every fetch by host and status (the exception's type when there was no
+response), and fetch latency p50, p95 and p99 by host. Every panel adds up the runs that
+ended in the dashboard's time range: a run exports its counters once, as it exits, so
+there is no rate to draw. Its Service and Environment selectors pick `service.name` and
+`deployment.environment.name`; development reports `development`, the labs `lab`. Each
+run's trace is in Tempo: search for the span named `crawl`. The local viewer
+(`observability`) and both labs (`lab`) load it into their Grafana. Grafana won't save
+over it: "Save as" makes an editable copy, and a change worth keeping goes into the JSON
+file (Export > Export as JSON).
+{% endfilter %}
+
+{% filter reflow_text %}
+`observability/rules/crawler.yaml` holds alert rules in Prometheus rule format, so they
+load unchanged into Prometheus (`rule_files`), Mimir (`mimirtool rules load`) or a
+cloud's managed Prometheus:
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `CrawlerRequestsFailed` | A run gave up on more than 10% of its requests | `ticket` |
+| `CrawlerHostFailing` | More than half of a host's fetches failed - a 4xx, a 5xx or no response - out of at least 10 | `ticket` |
+
+{% filter reflow_text %}
+Each looks at the last hour's runs, so an alert stays firing for an hour after the run
+that raised it, and nothing fires without a run. A host needs at least 10 fetches in the
+hour before it can fail: most sites answer 404 for `robots.txt`, which would otherwise be
+half of a one-page crawl. Once the crawler runs on a schedule, add
+an `absent_over_time` rule for a run that didn't happen. Each lab's `up` loads every file
+in `observability/rules/` into its Grafana, where Alerting > Alert rules shows their
+state; the local viewer doesn't load them. Nothing notifies anyone.
+{% endfilter %}
+
+{% filter reflow_text %}
+To change a threshold or the window, edit the numbers the file's header lists, each in
+its own expression. Check the file with `promtool check rules
+observability/rules/crawler.yaml`, or run a lab's `up` again - Grafana refuses a broken
+file, and `up` stops with its answer.
+{% endfilter %}
+{%- endmacro %}

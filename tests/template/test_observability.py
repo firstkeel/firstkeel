@@ -17,11 +17,16 @@ DASHBOARD_MOUNTS = [
     f"../observability/grafana/dashboards.yaml:{PROVIDER}:ro",
     "../observability/grafana/dashboards:/otel-lgtm/project-dashboards:ro",
 ]
-API_STARTERS = {
-    "observability/grafana/dashboards.yaml",
-    "observability/grafana/dashboards/api.json",
-    "observability/rules/api.yaml",
-}
+# Each service's starter dashboard and rules, by stem, beside the provider.
+STARTERS = {"fastapi-service": "api", "crawler-service": "crawler"}
+
+
+def starter_files(stem: str) -> set[str]:
+    return {
+        "observability/grafana/dashboards.yaml",
+        f"observability/grafana/dashboards/{stem}.json",
+        f"observability/rules/{stem}.yaml",
+    }
 
 
 def observability_files(project_dir: Path) -> set[str]:
@@ -159,8 +164,7 @@ def test_the_crawler_service_exports_to_the_viewer(rendered: Rendered) -> None:
     assert "otel-lgtm" in compose["services"]
     workspace_env = compose["services"]["workspace"]["environment"]
     assert workspace_env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://otel-lgtm:4318"
-    # No starter dashboard yet: nothing to mount.
-    assert "volumes" not in compose["services"]["otel-lgtm"]
+    assert compose["services"]["otel-lgtm"]["volumes"] == DASHBOARD_MOUNTS
     readme = (project_dir / "README.md").read_text()
     assert "## Local telemetry" in readme
     assert "http_client_request_duration_seconds" in readme
@@ -173,29 +177,27 @@ def test_a_viewer_without_opentelemetry_is_refused(tmp_path: Path) -> None:
     assert "otel-lgtm is only used with opentelemetry" in result.stderr
 
 
-@pytest.mark.parametrize(
-    ("project_type", "expected"),
-    [
-        ("fastapi-service", API_STARTERS),
-        # Its own dashboard and rules come later: nothing yet.
-        ("crawler-service", set()),
-        ("python-project", set()),
-    ],
-)
-def test_the_starter_dashboard_and_rules_ship_with_the_api(
-    rendered: Rendered, project_type: str, expected: set[str]
+@pytest.mark.parametrize("project_type", STARTERS)
+def test_each_service_ships_its_starter_dashboard_and_rules(
+    rendered: Rendered, project_type: str
 ) -> None:
     # With no viewer and no lab: the files are the project's, whatever runs them.
     project_dir = rendered(f"project_type={project_type}")
-    assert observability_files(project_dir) == expected
-    readme = (project_dir / "README.md").read_text()
-    assert ("\n## Dashboards and alerts\n" in readme) is bool(expected)
-    if expected:
-        # Copied verbatim: Grafana's {{label}} legends and the rules'
-        # {{ $labels.x }} templates are no Jinja.
-        dashboard = json.loads(
-            (project_dir / "observability/grafana/dashboards/api.json").read_text()
-        )
-        assert "{{http_route}}" in json.dumps(dashboard)
-        rules = (project_dir / "observability/rules/api.yaml").read_text()
-        assert "{{ $labels.service_name }} {{ $labels.http_route }}" in rules
+    stem = STARTERS[project_type]
+    assert observability_files(project_dir) == starter_files(stem)
+    assert "\n## Dashboards and alerts\n" in (project_dir / "README.md").read_text()
+    # Copied verbatim: Grafana's {{label}} legends and the rules'
+    # {{ $labels.x }} templates are no Jinja.
+    dashboard = (
+        project_dir / f"observability/grafana/dashboards/{stem}.json"
+    ).read_text()
+    assert json.loads(dashboard)["uid"] == f"starter-{stem}"
+    assert "{{server_address}}" in dashboard or "{{http_route}}" in dashboard
+    rules = (project_dir / f"observability/rules/{stem}.yaml").read_text()
+    assert "{{ $labels.service_name }}" in rules
+
+
+def test_a_project_without_a_service_has_no_starters(rendered: Rendered) -> None:
+    project_dir = rendered("project_type=python-project")
+    assert not (project_dir / "observability").exists()
+    assert "## Dashboards and alerts" not in (project_dir / "README.md").read_text()

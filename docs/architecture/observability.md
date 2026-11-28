@@ -723,8 +723,8 @@ nobody rechecks may add a report they don't cover.
 
 ## Starter dashboards and alert rules are the project's files, one copy each
 
-**Decision:** A component with `observability_starter` (the `web-api`'s is `api`)
-renders two plain files, gated on its name:
+**Decision:** A component with `observability_starter` (`web-api`'s is `api`,
+`crawler-service`'s `crawler`) renders two plain files, gated on its name:
 
 - `observability/grafana/dashboards/<stem>.json`, a Grafana dashboard;
 - `observability/rules/<stem>.yaml`, alert rules in Prometheus rule format.
@@ -735,11 +735,11 @@ otel-lgtm and both labs mount it into Grafana's provisioning folder, and `dashbo
 next to it. The kind lab does it through ConfigMaps from
 `observability/grafana/kustomization.yaml`, as `lab/collector/` does. Each lab's `up`
 loads every file in `observability/rules/`. `Stack.observability_starters` is what the
-shared templates read, so the crawler adds its own pair beside the API's, and nothing
-else changes. Both files are copied verbatim, not Jinja: Grafana's `{{label}}` legends
-and the rules' `{{ $labels.x }}` would clash. They are starter examples, not a managed
-configuration. We turned down a second copy of the rules in Grafana's own provisioning
-format, generated at render time.
+shared templates read, so each service's pair sits beside the other's, and a new service
+type adds its own without changing anything else. Both files are copied verbatim, not
+Jinja: Grafana's `{{label}}` legends and the rules' `{{ $labels.x }}` would clash. They
+are starter examples, not a managed configuration. We turned down a second copy of the
+rules in Grafana's own provisioning format, generated at render time.
 
 **Why:** One file per thing, in the generated project, is what a developer edits and
 what a real backend takes: the rules load as they are into Prometheus, Mimir or a
@@ -824,3 +824,33 @@ new pin, and the labs' own Prometheus version.
 
 **Revisit when:** The rules grow past a few SLOs. Then a generator such as Sloth or
 Pyrra, which writes the rules from an SLO definition, earns its place.
+
+## The crawler's panels and rules add up each run's last value
+
+**Decision:** Every crawler panel and rule reads `max_over_time(<counter>[<window>])`
+per series and sums that. The dashboard's window is its time range (`$__range`) and the
+rules' is 1 h. There is no rate. The dashboard has run, finished, failed and retry
+counts, fetches by host and status, and fetch latency by host. The rules are
+`CrawlerRequestsFailed`, for a run that gave up on more than 10% of its requests, and
+`CrawlerHostFailing`, for more than half of a host's fetches failing (any 4xx, 5xx or no
+response) once the window holds at least 10 of them. Both are `ticket`, and both stay
+firing for the window after the run. We turned down `rate()` and `increase()`, an alert
+for a run that didn't happen, and leaving 404s out of the host's failures.
+
+**Why:** A run records `crawler.requests` once, as it ends, and the SDK gives each
+process its own `service.instance.id`, so each run is a series of its own. A run shorter
+than the 60 s export interval has a single sample, which `rate()` and `increase()` can't
+read. The last value of each run's series is its total, and the histogram's buckets add
+up across runs the same way. A run is one series of the `finished` outcome, which is
+always recorded, 0 included, so counting those counts runs. A 404 is a page that isn't
+there, so it counts. But most sites answer 404 for `robots.txt`, which RFC 9309 reads as
+"crawl anything", and a one-page crawl sat at exactly half its fetches failed (checked
+2026-11-28: example.com, 1 of 2). The 10-fetch minimum keeps that from firing, and over
+a real crawl one `robots.txt` 404 is noise. A missed run has no schedule to be measured
+against: in a lab, every hour without a crawl would fire. Checked with
+`promtool test rules` against one-sample series: both alerts fire for the run and the
+host that failed, and resolve once the window has passed.
+
+**Revisit when:** The crawler runs on a schedule (then an `absent_over_time` rule
+catches a run that didn't happen), or records its outcome during a run (see "A crawl's
+metrics").

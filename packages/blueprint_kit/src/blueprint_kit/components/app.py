@@ -45,6 +45,9 @@ COMPONENTS: tuple[Component, ...] = (
             takes_arguments=True,
             example_arguments=("https://example.com",),
         ),
+        # Runs, requests, fetches by host, and failure alerts, on its
+        # crawler.* counters and http.client.request.duration.
+        observability_starter="crawler",
     ),
     # Never offered: what owns a production image requires it - see
     # docs/architecture/observability.md.

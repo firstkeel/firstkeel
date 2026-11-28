@@ -26,8 +26,11 @@ def promtool() -> Path:
     )
 
 
-def test_the_starter_rules_pass_promtool(tmp_path: Path, promtool: Path) -> None:
-    result = render(tmp_path, "project_type=fastapi-service")
+@pytest.mark.parametrize("project_type", ["fastapi-service", "crawler-service"])
+def test_the_starter_rules_pass_promtool(
+    tmp_path: Path, promtool: Path, project_type: str
+) -> None:
+    result = render(tmp_path, f"project_type={project_type}")
     assert result.returncode == 0, result.stderr
     files = sorted((tmp_path / "observability/rules").glob("*.yaml"))
     assert files, "no starter rules rendered"
