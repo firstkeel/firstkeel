@@ -4,8 +4,9 @@ Connect to the project's SQLite database through SQLAlchemy.
 The alternative to sqlite_db.py, on the same file: sqlite_db.py talks to
 Python's sqlite3 module directly, while the engine here is where SQLAlchemy
 starts - Core's `engine.connect()`, or the ORM's `Session(engine)`. Keep the
-one that suits the project and delete the other, with its test. Once nothing
-imports it, `uv remove sqlalchemy` takes the package out too.
+one that suits the project and delete the other, with its test - but
+sqlite_migrations/ runs Alembic on this engine, so the schema's migrations
+need it either way.
 
 Run it - `uv run python -m {{ package_name }}.sqlite_sqlalchemy` - to log the
 database version and see the connection work.
@@ -13,12 +14,35 @@ database version and see the connection work.
 
 import logging
 
-from sqlalchemy import URL, Engine, create_engine, text
+from sqlalchemy import URL, Engine, MetaData, create_engine, text
+from sqlalchemy.orm import DeclarativeBase
 
 from {{ package_name }}.environment import required_env
 from {{ package_name }}.logging_config import configure_logging
 
 logger = logging.getLogger(__name__)
+
+
+class Base(DeclarativeBase):
+    """
+    The base of the ORM models - Core's `Table`s take `Base.metadata` instead.
+
+    Alembic's autogenerate compares these tables with the database, so a table
+    defined anywhere else gets no migration.
+    """
+
+    # Names for every constraint, which a later migration needs to drop or
+    # change one - SQLite can't address an unnamed one at all. Alembic's
+    # recommended set; a CheckConstraint then needs a `name`.
+    metadata = MetaData(
+        naming_convention={
+            "ix": "ix_%(column_0_label)s",
+            "uq": "uq_%(table_name)s_%(column_0_name)s",
+            "ck": "ck_%(table_name)s_%(constraint_name)s",
+            "fk": "fk_%(table_name)s_%(column_0_name)s_%(referred_table_name)s",
+            "pk": "pk_%(table_name)s",
+        }
+    )
 
 
 def make_engine() -> Engine:

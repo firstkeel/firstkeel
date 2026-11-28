@@ -1,4 +1,5 @@
 {%- set server = component("postgresql").service %}
+{%- import "templates/_partials/sqlalchemy_migrations.jinja" as migrations with context %}
 
 {%- macro workspace_env(host, credential) -%}
 {% filter reflow_text(width=82, prefix="# ") %}
@@ -56,4 +57,16 @@ RUN install -m 0755 -d /etc/apt/keyrings \
 {%- macro upgrade_note() -%}
 # PostgreSQL: a new major runs pg_upgrade on the data first, and moves
 # postgresql-client-<major> in .devcontainer/Dockerfile along with the image.
+{%- endmacro %}
+
+{%- macro readme_subsection() -%}
+{{ migrations.readme_subsection("postgresql", "PostgreSQL", "a scratch database of its own", "the service's environment") }}
+{%- endmacro %}
+
+{%- macro agents_section() -%}
+{{ migrations.agents_section("postgresql", "PostgreSQL") }}
+{%- endmacro %}
+
+{%- macro ci_image_checks() -%}
+{{ migrations.ci_image_checks("postgresql", "PostgreSQL") }}
 {%- endmacro %}

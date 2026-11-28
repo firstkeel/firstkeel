@@ -67,12 +67,12 @@ build-backend = "hatchling.build"
 {%- endif %}
 
 [tool.coverage.run]
-source = [
-  "{{ package_name }}",
-]
-# The Python scripts outside src/, which their tests load to call main()
-# in-process.
+# The package by path, not by name: coverage matches a name against the
+# running module's, so a file a tool runs under a name of its own (Alembic's
+# env.py) would count as never run. Then the Python scripts outside src/,
+# which their tests load to call main() in-process.
 source_dirs = [
+  "src/{{ package_name }}",
   "scripts",
 {%- if component_stack(components).service_image %}
   ".github/actions/scan-image",

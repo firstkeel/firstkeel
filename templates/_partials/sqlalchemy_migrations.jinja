@@ -1,0 +1,78 @@
+{#- What SQLite's and PostgreSQL's partials say about their Alembic migrations,
+    written once. `database` is the component's name, `label` how prose names
+    it, `scratch` what each migration test runs on, `runs_with` what the
+    production image's run of them needs. #}
+
+{%- macro readme_subsection(database, label, scratch, runs_with) -%}
+### {{ label }} schema migrations
+
+{% filter reflow_text %}
+`src/{{ package_name }}/{{ database }}_migrations/` holds {{ label }}'s schema as Alembic
+migrations, which run on `{{ database }}_sqlalchemy.make_engine()`. Tables go on
+`{{ database }}_sqlalchemy.Base`, and every module that defines some is imported in the
+folder's `env.py`: autogenerate writes a drop for a table it can't see.
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Command | Does |
+| --- | --- |
+| `uv run python -m {{ package_name }}.{{ database }}_migrations upgrade head` | Brings the database up to date - after writing a migration, and after pulling one |
+| `uv run python -m {{ package_name }}.{{ database }}_migrations revision --autogenerate -m "Add users"` | Writes the migration for what changed on `Base` into `versions/`, from a database that is up to date. Read it before committing it: a rename comes out as a drop and an add, which loses the data |
+| `uv run python -m {{ package_name }}.{{ database }}_migrations downgrade -1` | Undoes the last migration |
+| `uv run python -m {{ package_name }}.{{ database }}_migrations upgrade head --sql` | Prints the SQL instead of running it, for a review |
+
+{% filter reflow_text %}
+`tests/test_{{ database }}_migrations.py` runs each migration up, down and up again on
+{{ scratch }}, and fails when the tables on `Base` and the migrations disagree. A
+migration that has run anywhere but your own devcontainer is history: change the schema
+with a new one rather than editing it.
+{% endfilter %}
+
+{% filter reflow_text %}
+In production, `upgrade head` runs once per deploy, before the new version starts.
+Until the rollout finishes, the version before still runs on the new schema, so change
+it in steps: add a column in one release, and drop the one it replaces in a later one.
+{%- if component_stack(components).service_image %} The production image runs the
+migrations, given {{ runs_with }}. In Kubernetes that is a Job ahead of the rollout,
+not an init container, which every replica would run at once.
+{%- endif %}
+{% endfilter %}
+{%- if component_stack(components).service_image %}
+
+```sh
+docker run --rm --entrypoint python {{ repo_name }} \
+  -m {{ package_name }}.{{ database }}_migrations upgrade head
+```
+{%- endif %}
+{%- endmacro %}
+
+{%- macro agents_section(database, label) -%}
+## {{ label }} schema changes
+
+{% filter reflow_text %}
+A change to {{ label }}'s tables is a change to the models on
+`{{ package_name }}.{{ database }}_sqlalchemy.Base` plus a migration in
+`src/{{ package_name }}/{{ database }}_migrations/versions/`. Autogenerate writes it,
+comparing the models with the devcontainer's database, which has to be up to date first:
+{% endfilter %}
+
+```sh
+uv run python -m {{ package_name }}.{{ database }}_migrations upgrade head
+uv run python -m {{ package_name }}.{{ database }}_migrations revision --autogenerate -m "<what changed>"
+uv run pytest -p no:cacheprovider tests/test_{{ database }}_migrations.py
+```
+
+{% filter reflow_text %}
+Read the file it writes before the test: autogenerate turns a rename into a drop and an
+add, which loses the data, so fix that by hand. A new module of models gets imported in
+that folder's `env.py`. Never edit or delete a migration that is on `main` - add a new
+one.
+{% endfilter %}
+{%- endmacro %}
+
+{%- macro ci_image_checks(database, label) -%}
+- name: Verify {{ label }}'s migrations ship in the image
+  run: >-
+    docker run --rm --entrypoint python {{ repo_name }}:ci
+    -m {{ package_name }}.{{ database }}_migrations heads
+{%- endmacro %}

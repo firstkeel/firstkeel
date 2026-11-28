@@ -24,6 +24,7 @@ As of 2026-11:
 
 | Package    | Ships `py.typed` | What we do                              |
 | ---------- | ---------------- | --------------------------------------- |
+| Alembic    | Yes              | Nothing                                 |
 | Polars     | Yes              | Nothing                                 |
 | SQLAlchemy | Yes              | Nothing                                 |
 | pandas     | No               | `pandas-stubs`, from the pandas project |

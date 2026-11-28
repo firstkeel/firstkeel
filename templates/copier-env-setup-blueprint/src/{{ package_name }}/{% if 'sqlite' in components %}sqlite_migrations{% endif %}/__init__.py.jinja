@@ -1,0 +1,54 @@
+"""
+SQLite's schema migrations, run by Alembic on sqlite_sqlalchemy's engine.
+
+A schema change is a migration in versions/, applied in order and recorded in
+the database's `alembic_version` table, so every copy of the database - the
+devcontainer's, a test's, production's - goes through the same steps:
+
+    uv run python -m {{ package_name }}.sqlite_migrations revision --autogenerate -m "Add users"
+    uv run python -m {{ package_name }}.sqlite_migrations upgrade head
+
+Autogenerate compares the tables on `sqlite_sqlalchemy.Base` with the
+database and writes the difference. Read what it wrote before committing it:
+it can't tell a rename from a drop and an add, and it misses some changes -
+Alembic's docs list them under "What does Autogenerate Detect". Never edit a
+migration that has run anywhere but your own devcontainer - add a new one.
+"""
+
+from argparse import Namespace
+from pathlib import Path
+
+from alembic.config import Config
+
+
+def alembic_config(cmd_opts: Namespace | None = None) -> Config:
+    """
+    Build Alembic's configuration in code - there is no alembic.ini.
+
+    Args:
+        cmd_opts: The parsed command line, when there is one: its `-x`
+            arguments and `--raiseerr` reach Alembic through it.
+
+    Returns:
+        Config: Alembic's settings for this folder.
+    """
+    config = Config(cmd_opts=cmd_opts)
+    config.set_main_option("script_location", str(Path(__file__).parent))
+    # Alembic's own default in new projects; the legacy spaces-or-commas
+    # splitting warns.
+    config.set_main_option("path_separator", "os")
+    # The date first, so the folder lists in the order they were written.
+    config.set_main_option(
+        "file_template",
+        "%%(year)d_%%(month).2d_%%(day).2d_%%(rev)s_%%(slug)s",
+    )
+    # ruff format and fix the new file, so it passes scripts/lint as written.
+    config.set_section_option("post_write_hooks", "hooks", "ruff_fix, ruff_format")
+    for hook, options in (
+        ("ruff_fix", "check --fix --quiet REVISION_SCRIPT_FILENAME"),
+        ("ruff_format", "format --quiet REVISION_SCRIPT_FILENAME"),
+    ):
+        config.set_section_option("post_write_hooks", f"{hook}.type", "module")
+        config.set_section_option("post_write_hooks", f"{hook}.module", "ruff")
+        config.set_section_option("post_write_hooks", f"{hook}.options", options)
+    return config
