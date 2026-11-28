@@ -1,0 +1,33 @@
+#!/bin/sh
+{% set service = component_stack(components).service_image -%}
+# Starts the compose lab - see the README's "Lab" section. Builds the
+# production image from this checkout (or pulls LAB_IMAGE), starts otel-lgtm
+# and the collector, and proves the log path.
+{%- if service.runs_once %}
+# lab/compose/run then runs the service. Run this again after a change: it
+# rebuilds the image and recreates what changed.
+{%- else %} Then it starts the API. Run it
+# again after a change: it rebuilds the image and recreates what changed.
+{%- endif %}
+. "$(dirname -- "$0")/lib.sh"
+
+lab_require_compose
+lab_build_image
+lab_note "starting otel-lgtm (its first pull is about 1 GB) and the collector."
+if ! lab_compose up --detach --wait lgtm collector; then
+  lab_fail "compose couldn't start the lab - its error is above. If it says" \
+    "the pool overlaps another, set LAB_NETWORK_PREFIX in lab/.env to the" \
+    "first three numbers of a free /28 (the default is 172.31.254)."
+fi
+lab_wait_for_collector
+lab_prove_log_path
+{%- if service.runs_once %}
+
+lab_note "ready. Grafana: http://127.0.0.1:$LAB_GRAFANA_PORT (admin without a" \
+  "password - local only). Run the service once: lab/compose/run [ARGUMENTS]"
+{%- else %}
+lab_compose up --detach --wait service
+
+lab_note "ready. Grafana: http://127.0.0.1:$LAB_GRAFANA_PORT (admin without a" \
+  "password - local only). The API: http://127.0.0.1:$LAB_API_PORT/docs"
+{%- endif %}

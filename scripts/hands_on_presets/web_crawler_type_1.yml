@@ -13,6 +13,9 @@ harnesses:
   - openai_codex
 full_chromium: false
 include_examples: true
+lab:
+  - lab-compose
+  - lab-kind
 license_type: mit
 notebooks:
   - marimo

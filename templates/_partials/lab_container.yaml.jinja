@@ -1,0 +1,73 @@
+{#- The service's container in the kind lab: its Deployment's and its Job's,
+    one text for both. `{% from ... import container %}`, then
+    `{{ container(service) | indent(8) }}` under `containers:`. -#}
+{%- macro container(service) -%}
+# `app`: the collector reads this container's log, and no other.
+- name: app
+  image: {{ lab_name(repo_name) }}:local
+  # Loaded into the node by lab/kind/up: never pulled.
+  imagePullPolicy: Never
+{%- if service.runs_once %}
+  # lab/kind/run replaces them with its own.
+  args:
+    {%- for argument in service.example_arguments %}
+    - {{ argument | tojson }}
+    {%- endfor %}
+{%- endif %}
+  env:
+    # What the OpenTelemetry Operator's SDK injection would set, minus the
+    # service.version it takes from the image's tag: here a local tag, not a
+    # release.
+    - name: OTEL_SERVICE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: metadata.annotations['resource.opentelemetry.io/service.name']
+    - name: POD_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: metadata.name
+    - name: POD_UID
+      valueFrom:
+        fieldRef:
+          fieldPath: metadata.uid
+    - name: POD_NAMESPACE
+      valueFrom:
+        fieldRef:
+          fieldPath: metadata.namespace
+    - name: NODE_NAME
+      valueFrom:
+        fieldRef:
+          fieldPath: spec.nodeName
+    - name: OTEL_RESOURCE_ATTRIBUTES
+      value: k8s.namespace.name=$(POD_NAMESPACE),k8s.pod.name=$(POD_NAME),k8s.pod.uid=$(POD_UID),k8s.node.name=$(NODE_NAME),deployment.environment.name=lab
+    - name: OTEL_EXPORTER_OTLP_ENDPOINT
+      value: http://collector:4318
+{%- if not service.runs_once %}
+  ports:
+    - name: http
+      containerPort: {{ service.port }}
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: http
+{%- endif %}
+  securityContext:
+    runAsNonRoot: true
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+  volumeMounts:
+    - name: tmp
+      mountPath: /tmp
+{%- endmacro %}
+
+{%- macro pod_metadata() -%}
+labels:
+  app.kubernetes.io/name: service
+annotations:
+  # OpenTelemetry's annotation for it: the collector's k8s_attributes reads it
+  # for the logs, the container's OTEL_SERVICE_NAME for traces and metrics.
+  resource.opentelemetry.io/service.name: {{ repo_name }}
+{%- endmacro %}

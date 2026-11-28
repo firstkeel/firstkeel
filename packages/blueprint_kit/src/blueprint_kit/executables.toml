@@ -12,4 +12,11 @@ paths = [
   "scripts/test",
   "scripts/{% if 'distributable' in features %}check_build{% endif %}.jinja",
   "scripts/{% if release_workflows(features, components) %}first_release{% endif %}.jinja",
+  "{% if component_stack(components).in_category('lab') %}lab{% endif %}/{% if 'lab-compose' in components %}compose{% endif %}/down.jinja",
+  "{% if component_stack(components).in_category('lab') %}lab{% endif %}/{% if 'lab-compose' in components %}compose{% endif %}/up.jinja",
+  "{% if component_stack(components).in_category('lab') %}lab{% endif %}/{% if 'lab-compose' in components %}compose{% endif %}/{% if component_stack(components).service_image.runs_once %}run{% endif %}.jinja",
+  "{% if component_stack(components).in_category('lab') %}lab{% endif %}/{% if 'lab-kind' in components %}kind{% endif %}/down.jinja",
+  "{% if component_stack(components).in_category('lab') %}lab{% endif %}/{% if 'lab-kind' in components %}kind{% endif %}/port-forward.jinja",
+  "{% if component_stack(components).in_category('lab') %}lab{% endif %}/{% if 'lab-kind' in components %}kind{% endif %}/up.jinja",
+  "{% if component_stack(components).in_category('lab') %}lab{% endif %}/{% if 'lab-kind' in components %}kind{% endif %}/{% if component_stack(components).service_image.runs_once %}run{% endif %}.jinja",
 ]

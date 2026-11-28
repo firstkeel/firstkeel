@@ -222,6 +222,77 @@ them. Move one to `[project.dependencies]` before importing it from
 {{ row }}
 {%- endfor %}
 {%- endif %}
+{%- set chosen_labs = stack.in_category("lab") %}
+{%- if chosen_labs %}
+{%- set service = stack.service_image %}
+
+## Lab
+
+{% filter reflow_text %}
+`lab/` runs the production image the way a deployment runs it, to check the telemetry
+before deploying: an OpenTelemetry Collector collects its JSON log lines from stderr and
+receives its traces and metrics over OTLP, and otel-lgtm, standing in for the backend,
+shows all three in one Grafana. Run it from the host - on Windows, a WSL terminal with
+Docker Desktop's WSL integration on - never in the devcontainer, which has no Docker
+access by design. Each script checks for the tools it needs and says what to install.
+{% endfilter %}
+
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**The image** is built from this checkout (`--target service`), uncommitted changes
+included. It reports no version, as no build but a release does, and its commit only
+when the tree has no changes: otherwise it would claim a commit its code doesn't match.
+To run a published image instead, set `LAB_IMAGE`, e.g.
+`LAB_IMAGE=ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0`.
+{% endfilter %}
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**Settings** are in `lab/.env`, which copier creates from `lab/.env.example` and git ignores: the ports Grafana ({{ LAB_GRAFANA_PORT }}){% if not service.runs_once %} and the API ({{ LAB_API_PORT }}){% endif %} get on 127.0.0.1. A variable set in your shell wins for that run.
+{% endfilter %}
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**A real backend** is one change: the `otlp_http/backend` exporter in
+`lab/collector/common.yaml`, which both labs share. Its comment shows the endpoint and
+credentials to set.
+{% endfilter %}
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**{% if service.runs_once %}Only Grafana is{% else %}Only Grafana and the API are{% endif %} reachable**
+from the host, on 127.0.0.1; the collector's receivers aren't. Grafana lets anyone who
+reaches it in as admin, without a password: never run the lab on a shared machine.
+{% endfilter %}
+
+{% filter reflow_text %}
+What to look for in Grafana (<http://127.0.0.1:{{ LAB_GRAFANA_PORT }}>), once a lab is up:
+{% endfilter %}
+
+{% filter reflow_text(prefix="   ", first_prefix="1. ") %}
+{% if service.runs_once %}Run the service once (`run`, below). In **Explore > Tempo >
+Search**, pick the service `{{ repo_name }}` and open the `crawl` trace: a span for each
+request the crawl made.{% else %}Send a request:
+`curl http://127.0.0.1:{{ LAB_API_PORT }}/greetings/ada`. In **Explore > Tempo >
+Search**, pick the service `{{ repo_name }}` and open the `GET /greetings/{name}`
+trace.{% endif %}
+{% endfilter %}
+{% filter reflow_text(prefix="   ", first_prefix="2. ") %}
+On the trace's span, **Logs for this span** opens its log lines in Loki: the lines the
+service wrote inside that trace, joined on their `trace_id`. In Loki,
+`{service_name="{{ repo_name }}"}` lists them all, and each line links back to its
+trace.
+{% endfilter %}
+{% filter reflow_text(prefix="   ", first_prefix="3. ") %}
+Prometheus has the metrics: {% if service.runs_once %}`http_client_request_duration_seconds`
+and `crawler_requests_total`{% else %}`http_server_request_duration_seconds`{% endif %}.
+They arrive once a minute{% if service.runs_once %}, and when a run ends{% endif %}.
+{% endfilter %}
+{%- if service.runs_once %}
+{% filter reflow_text(prefix="   ", first_prefix="4. ") %}
+A crash: `run not-a-url` fails the crawl. Its `crawl` trace is marked as an error, and
+**Logs for this span** shows `crawl failed` with the stack trace in its
+`exception.stacktrace` attribute. The run exits with 1.
+{% endfilter %}
+{%- endif %}
+{%- for subsection in contributions("readme_subsection", only=chosen_labs) %}
+
+{{ subsection }}
+{%- endfor %}
+{%- endif %}
 {%- for section in contributions("readme_section") %}
 
 {{ section }}

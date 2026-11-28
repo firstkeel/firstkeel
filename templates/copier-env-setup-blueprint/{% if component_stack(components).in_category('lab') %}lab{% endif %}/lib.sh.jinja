@@ -1,0 +1,108 @@
+# shellcheck shell=sh
+# Sourced by the labs' scripts: their settings, the checks both labs make, and
+# the image they run. Everything here runs on the host, never in the
+# devcontainer - see the README's "Lab" section.
+set -eu
+
+lab_dir="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+project_dir="$(dirname -- "$lab_dir")"
+lab_script="lab/$(basename -- "$(dirname -- "$0")")/$(basename -- "$0")"
+# The compose project, the kind cluster and its namespace.
+lab_name={{ lab_name(repo_name) | shell_quote }}
+# What both labs run: built here, or LAB_IMAGE retagged. In no registry.
+lab_service_image="$lab_name:local"
+
+lab_fail() {
+  printf '%s: %s\n' "$lab_script" "$*" >&2
+  exit 1
+}
+
+lab_note() {
+  printf '%s: %s\n' "$lab_script" "$*" >&2
+}
+
+# lab/.env, each variable unless the shell already set it.
+lab_load_settings() {
+  if [ ! -f "$lab_dir/.env" ]; then
+    lab_fail "lab/.env is missing - it holds this machine's lab settings and" \
+      "git ignores it. Create it with: cp lab/.env.example lab/.env"
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '' | '#'*) continue ;;
+    esac
+    key="${line%%=*}"
+    case "$key" in
+      '' | *[!A-Z0-9_]*) lab_fail "lab/.env: not a KEY=value line: $line" ;;
+    esac
+    if eval "[ -z \"\${$key+set}\" ]"; then
+      export "$key=${line#*=}"
+    fi
+  done <"$lab_dir/.env"
+}
+
+# The devcontainer has no Docker access, by design.
+lab_require_host() {
+  if [ -f /.dockerenv ]; then
+    lab_fail "this runs on the host - a WSL terminal with Docker Desktop -" \
+      "not in a container: the devcontainer has no Docker access, by design." \
+      "Open a terminal outside the devcontainer and run $lab_script there."
+  fi
+}
+
+# A tool, or what to install.
+lab_require() {
+  if ! command -v "$1" >/dev/null 2>&1; then
+    lab_fail "$1 not found - $2"
+  fi
+}
+
+lab_require_docker() {
+  lab_require docker "install Docker Desktop and turn on its WSL integration" \
+    "for this distro (Settings > Resources > WSL integration)."
+  if ! docker info >/dev/null 2>&1; then
+    lab_fail "the Docker daemon doesn't answer - start Docker Desktop, and" \
+      "check that its WSL integration covers this distro."
+  fi
+}
+
+# amd64 or arm64: what kind's node runs, and the one platform to load.
+lab_arch() {
+  docker version --format {% raw %}'{{.Server.Arch}}'{% endraw %}
+}
+
+# The production image as lab_service_image: built from this checkout, or
+# LAB_IMAGE (a published ghcr.io/... image) pulled and retagged.
+lab_build_image() {
+  if [ -n "${LAB_IMAGE:-}" ]; then
+    lab_note "running $LAB_IMAGE, not a build of this checkout (LAB_IMAGE is set)."
+    docker pull --platform "linux/$(lab_arch)" "$LAB_IMAGE"
+    docker tag "$LAB_IMAGE" "$lab_service_image"
+    return
+  fi
+  # A release's version only comes from the release: this build reports none.
+  # Its commit only when the tree is that commit - with changes, the image
+  # would claim a commit its code doesn't match.
+  revision=""
+  if git -C "$project_dir" rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
+    if [ -z "$(git -C "$project_dir" status --porcelain)" ]; then
+      revision="$(git -C "$project_dir" rev-parse HEAD)"
+    else
+      lab_note "uncommitted changes: building without IMAGE_REVISION, so the" \
+        "service reports no commit rather than one its code doesn't match."
+    fi
+  else
+    lab_note "not a git repository with a commit: building without" \
+      "IMAGE_REVISION, so the service reports no commit."
+  fi
+  # No attestations: they make the image an index, which `kind load` can't
+  # import from Docker Desktop's containerd image store.
+  set -- --file "$project_dir/.devcontainer/Dockerfile" --target service \
+    --provenance=false --sbom=false --tag "$lab_service_image"
+  if [ -n "$revision" ]; then
+    set -- "$@" --build-arg "IMAGE_REVISION=$revision"
+  fi
+  docker build "$@" "$project_dir"
+}
+
+lab_load_settings

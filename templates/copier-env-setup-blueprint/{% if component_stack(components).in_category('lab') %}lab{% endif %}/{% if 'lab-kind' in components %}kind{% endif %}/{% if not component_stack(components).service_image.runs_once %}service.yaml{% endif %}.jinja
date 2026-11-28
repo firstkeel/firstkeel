@@ -1,0 +1,38 @@
+{%- from "templates/_partials/lab_container.yaml.jinja" import container, pod_metadata with context -%}
+{%- set service = component_stack(components).service_image -%}
+# The API as a deployment runs it. lab/kind/port-forward reaches it on
+# 127.0.0.1; nothing else outside the cluster can.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: service
+  template:
+    metadata:
+      {{ pod_metadata() | indent(6) }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        {{ container(service) | indent(8) }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: service
+spec:
+  selector:
+    app.kubernetes.io/name: service
+  ports:
+    - name: http
+      port: {{ service.port }}
+      targetPort: http

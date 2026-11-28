@@ -82,6 +82,17 @@ files that use it.
 nothing else depends on them.
 {%- endif %}
 {% endfilter %}
+{%- if component_stack(components).in_category("lab") %}
+
+## Lab
+
+{% filter reflow_text %}
+`lab/` runs on the host, never in this container: it has no Docker access, by design,
+and the lab's scripts stop when they find `/.dockerenv`. Don't try to run them here or
+work around that check. Change the files, run the project's gates, and ask your human
+to run the lab and say what they see in Grafana.
+{% endfilter %}
+{%- endif %}
 {%- for section in contributions("agents_section") %}
 
 {{ section }}

@@ -1,0 +1,67 @@
+# shellcheck shell=sh
+# Sourced by the compose lab's scripts, after the labs' own lib.sh.
+. "$(dirname -- "$0")/../lib.sh"
+
+lab_compose() {
+  docker compose --file "$lab_dir/compose/compose.yaml" "$@"
+}
+
+lab_require_compose() {
+  lab_require_host
+  lab_require_docker
+  if ! docker compose version >/dev/null 2>&1; then
+    lab_fail "docker compose not found - Docker Desktop includes it; a plain" \
+      "Docker Engine needs its compose plugin."
+  fi
+}
+
+lab_collector_running() {
+  [ -n "$(lab_compose ps --status running --quiet collector)" ]
+}
+
+# Its log says so once every receiver listens. The image has no shell or
+# probe of its own, so compose can't health-check it.
+lab_wait_for_collector() {
+  tries=0
+  until lab_compose logs collector 2>/dev/null | grep -q 'Everything is ready'; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 30 ] || ! lab_collector_running; then
+      lab_compose logs --tail 50 collector >&2 || true
+      lab_fail "the collector didn't start - its log is above."
+    fi
+    sleep 1
+  done
+}
+
+lab_log_path_failed() {
+  lab_compose logs --tail 30 collector >&2 || true
+  lab_fail "$* So the service's logs wouldn't reach it either. The collector's" \
+    "log is above. Likely causes: the Docker daemon can't reach the collector" \
+    "at $LAB_NETWORK_PREFIX.2:24224 (a VPN or firewall routing that subnet -" \
+    "pick another LAB_NETWORK_PREFIX in lab/.env), or its fluent_forward" \
+    "receiver didn't start (look for an error in its log)."
+}
+
+# One marker line through the same image and log driver the service uses: if
+# it never reaches the collector, neither would the service's logs, and
+# Grafana would show its traces with no logs and no error anywhere.
+lab_prove_log_path() {
+  marker="lab-probe-$(date +%s)-$$"
+  # The driver is synchronous: a daemon that can't reach the collector
+  # refuses to start the probe ("failed to initialize logging driver").
+  if ! lab_compose run --rm --no-deps probe "$marker" >/dev/null; then
+    lab_log_path_failed "the probe container couldn't start - compose's error" \
+      "is above."
+  fi
+  tries=0
+  until lab_compose logs collector 2>/dev/null | grep -qF "$marker"; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 10 ]; then
+      lab_log_path_failed "a probe line sent through Docker's fluentd log" \
+        "driver never reached the collector in 10 s."
+    fi
+    sleep 1
+  done
+  lab_note "log path checked: a probe line reached the collector through" \
+    "Docker's fluentd log driver."
+}

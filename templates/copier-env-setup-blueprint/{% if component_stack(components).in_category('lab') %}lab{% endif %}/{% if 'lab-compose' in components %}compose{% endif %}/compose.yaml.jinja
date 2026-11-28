@@ -1,0 +1,150 @@
+{%- set service = component_stack(components).service_image -%}
+{%- set lgtm = component("otel-lgtm").service -%}
+# The compose lab: the production image as a deployment runs it, an
+# OpenTelemetry Collector, and otel-lgtm standing in for the backend. Run it
+# through lab/compose/up, which builds the image and proves the log path
+# first; the README's "Lab" section has the rest. Run from the host.
+#
+# {% if service.runs_once %}Only Grafana is published{% else %}Only Grafana and the API are published{% endif %}, on 127.0.0.1: the collector's
+# receivers stay on the lab network.
+name: {{ lab_name(repo_name) }}
+
+x-service-name: &service-name {{ repo_name }}
+
+# The service's stderr goes to the collector over Fluent's forward protocol,
+# sent by the Docker daemon itself: no Docker socket and no host log files in
+# any container. The daemon connects from the host's network namespace, where
+# a service name doesn't resolve, so the collector has a fixed address on the
+# lab network: reachable from the daemon, published nowhere.
+# `docker compose logs` still works: Docker keeps a local copy (dual logging).
+x-logging: &service-logging
+  driver: fluentd
+  options:
+    fluentd-address: tcp://${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.2:24224
+    # Synchronous, Docker's default: a container whose daemon can't reach the
+    # collector doesn't start, and its last lines are sent before it is gone.
+    # The async mode would drop lines still queued when a container exits - a
+    # run's last log line, its crash among them. So lab/compose/up starts the
+    # collector first and proves the path before it starts the service.
+    fluentd-sub-second-precision: "true"
+    # The collector's service.name for these logs: the traces' too.
+    tag: *service-name
+    # Marks lab/compose/up's probe, which the collector keeps out of Grafana.
+    labels: lab.probe
+
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  # Its Grafana lets anyone who reaches it in as admin: fine on 127.0.0.1 of
+  # your own machine, never on a shared one.
+  lgtm:
+    image: {{ docker_image("otel-lgtm", docker_image_lock) }}
+    environment:
+      # Kept local where the image allows, as in the devcontainer: these
+      # turn off its usage reports and update checks.
+      {%- for name, value in lgtm.environment | items %}
+      {{ name }}: {{ value | tojson }}
+      {%- endfor %}
+    ports:
+      - 127.0.0.1:${LAB_GRAFANA_PORT:?run lab/compose/up, or pass --env-file lab/.env}:3000
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "{{ lgtm.healthcheck | replace('$', '$$') }}"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    # Runs as root in the image; its own processes need their capabilities.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks:
+      - lab
+
+  collector:
+    image: {{ docker_image("otel-collector", docker_image_lock) }}
+    command:
+      - --config=/etc/otelcol/common.yaml
+      - --config=/etc/otelcol/logs.yaml
+    volumes:
+      - ../collector/common.yaml:/etc/otelcol/common.yaml:ro
+      - ./collector-logs.yaml:/etc/otelcol/logs.yaml:ro
+    depends_on:
+      lgtm:
+        condition: service_healthy
+    read_only: true
+    <<: *hardening
+    networks:
+      lab:
+        ipv4_address: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.2
+
+  service:
+    image: {{ lab_name(repo_name) }}:local
+    # Built or retagged by lab/compose/up: never pulled.
+    pull_policy: never
+{%- if service.runs_once %}
+    # Not started by `up`: lab/compose/run runs it once, with its arguments.
+    profiles:
+      - run
+{%- endif %}
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://collector:4318
+      OTEL_SERVICE_NAME: *service-name
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=lab
+    logging: *service-logging
+{%- if not service.runs_once %}
+    ports:
+      - 127.0.0.1:${LAB_API_PORT:?run lab/compose/up, or pass --env-file lab/.env}:{{ service.port }}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:{{ service.port }}/health')
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+{%- endif %}
+    depends_on:
+      - collector
+    read_only: true
+    tmpfs:
+      - /tmp
+    <<: *hardening
+    networks:
+      - lab
+
+  # lab/compose/up's proof that the daemon reaches the collector: the same
+  # image and log driver, printing one marker line.
+  probe:
+    image: {{ lab_name(repo_name) }}:local
+    pull_policy: never
+    profiles:
+      - probe
+    entrypoint:
+      - python
+      - -c
+      - import sys; print(sys.argv[1])
+    labels:
+      lab.probe: "true"
+    logging: *service-logging
+    read_only: true
+    <<: *hardening
+    networks:
+      - lab
+
+networks:
+  lab:
+    # Docker hands out the other containers' addresses from .8-.14 only, so the
+    # collector's fixed .2 is free whichever container starts first.
+    ipam:
+      config:
+        - subnet: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.0/28
+          ip_range: ${LAB_NETWORK_PREFIX:?run lab/compose/up, or pass --env-file lab/.env}.8/29

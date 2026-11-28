@@ -131,6 +131,30 @@ def test_examples_pass_every_gate(tmp_path: Path) -> None:
     assert_gates_pass(tmp_path, ["uv", "run", "mypy"], PYTEST_GATE)
 
 
+@pytest.mark.parametrize("project_type", ["fastapi-service", "crawler-service"])
+def test_lab_project_passes_every_gate(tmp_path: Path, project_type: str) -> None:
+    # Both labs: their scripts under shellcheck, their YAML under prettier. The
+    # collector and kubeconform check them in tests/e2e/test_lab_configs.py.
+    generate(
+        tmp_path,
+        f"project_type={project_type}",
+        f"lab={json.dumps(list(component_choices('lab').values()))}",
+    )
+    # Copier creates this machine's lab settings, which git never tracks: a
+    # change there would cost the lab's image its commit.
+    lab = tmp_path / "lab"
+    assert (lab / ".env").read_text() == (lab / ".env.example").read_text()
+    ignored = subprocess.run(
+        ["git", "check-ignore", "lab/.env", "lab/.env.example"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ignored.stdout.split() == ["lab/.env"]
+    assert_gates_pass(tmp_path, *STATIC_GATES, PYTEST_GATE)
+
+
 def test_web_automation_project_passes_every_gate(tmp_path: Path) -> None:
     # Chromium included. Deleting the examples must leave every gate passing too.
     generate(

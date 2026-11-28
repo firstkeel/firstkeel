@@ -1,0 +1,19 @@
+#!/bin/sh
+{% set service = component_stack(components).service_image -%}
+# Runs the service once in the compose lab, as a scheduler would, and exits
+# with its status. Without arguments it takes the example ones:
+#   lab/compose/run
+{%- for argument in service.example_arguments %} {{ argument | shell_quote }}{% endfor %}
+# Rebuilds the image first, so a change shows up. Start the lab with
+# lab/compose/up.
+. "$(dirname -- "$0")/lib.sh"
+
+lab_require_compose
+if ! lab_collector_running; then
+  lab_fail "the lab isn't running - start it with lab/compose/up."
+fi
+if [ "$#" -eq 0 ]; then
+  set --{% for argument in service.example_arguments %} {{ argument | shell_quote }}{% endfor %}
+fi
+lab_build_image
+lab_compose run --rm --no-deps service "$@"

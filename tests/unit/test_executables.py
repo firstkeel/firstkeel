@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from jinja2 import Environment
 
+from blueprint_kit.components.catalog import component_stack
 from blueprint_kit.executables import (
     ExecutablesError,
     executable_paths,
@@ -40,6 +41,8 @@ def test_a_template_gets_the_names_of_its_own_render() -> None:
     environment = Environment()
     environment.globals["executable_paths"] = executable_paths
     environment.globals["release_workflows"] = release_workflows
+    # The lab's scripts are gated on the components' facts.
+    environment.globals["component_stack"] = component_stack
     template = environment.from_string("{{ executable_paths() | join(' ') }}")
     names = template.render(features=[], components=["cli"]).split()
     assert "scripts/lint" in names
@@ -48,6 +51,11 @@ def test_a_template_gets_the_names_of_its_own_render() -> None:
     package = template.render(features=["distributable"], components=["cli"])
     assert "scripts/check_build" in package
     assert "scripts/first_release" in package
+    labs = template.render(
+        features=[], components=["crawler-service", "opentelemetry", "lab-kind"]
+    ).split()
+    assert {"lab/kind/up", "lab/kind/run", "lab/kind/down"} <= set(labs)
+    assert not any(name.startswith("lab/compose/") for name in labs)
 
 
 @pytest.mark.parametrize("content", ["", "paths = 'scripts/lint'\n", "paths = [1]\n"])

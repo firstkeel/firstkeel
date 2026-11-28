@@ -8,6 +8,9 @@ harnesses:
   - claude_code
   - openai_codex
 include_examples: true
+lab:
+  - lab-compose
+  - lab-kind
 license_type: apache_2_0
 notebooks:
   - marimo

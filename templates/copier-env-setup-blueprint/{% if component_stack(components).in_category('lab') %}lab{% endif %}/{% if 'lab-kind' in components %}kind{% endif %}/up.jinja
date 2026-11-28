@@ -1,0 +1,32 @@
+#!/bin/sh
+{% set service = component_stack(components).service_image -%}
+# Starts the kind lab - see the README's "Lab" section. Builds the production
+# image from this checkout (or pulls LAB_IMAGE), creates the cluster if it
+# doesn't exist, loads the image into it, and applies lab/kind/. Run it again
+# after a change: it rebuilds, reloads and restarts the service. Then
+# lab/kind/port-forward reaches Grafana
+{%- if not service.runs_once %} and the API{% endif %}.
+. "$(dirname -- "$0")/lib.sh"
+
+lab_require_kind
+lab_build_image
+if ! lab_cluster_exists; then
+  kind create cluster --name "$lab_name" --wait 120s
+fi
+lab_check_kubectl
+lab_load_image
+lab_kubectl apply --kustomize "$lab_dir/kind"
+lab_kubectl rollout status daemonset/collector --timeout 120s
+lab_note "waiting for otel-lgtm - its first pull, by the node, is about 1 GB."
+lab_kubectl rollout status deployment/lgtm --timeout 600s
+{%- if service.runs_once %}
+
+lab_note "ready. Reach Grafana with lab/kind/port-forward, and run the" \
+  "service once with lab/kind/run [ARGUMENTS]."
+{%- else %}
+# The image's tag stays the same, so a new build needs a restart.
+lab_kubectl rollout restart deployment/service
+lab_kubectl rollout status deployment/service --timeout 120s
+
+lab_note "ready. Reach Grafana and the API with lab/kind/port-forward."
+{%- endif %}

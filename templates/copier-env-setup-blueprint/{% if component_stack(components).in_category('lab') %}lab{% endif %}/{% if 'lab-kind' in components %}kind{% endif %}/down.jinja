@@ -1,0 +1,7 @@
+#!/bin/sh
+# Deletes the kind lab's cluster, and with it everything the lab ran and
+# recorded. The image stays; `docker image rm` it to free the space.
+. "$(dirname -- "$0")/lib.sh"
+
+lab_require_kind
+kind delete cluster --name "$lab_name"

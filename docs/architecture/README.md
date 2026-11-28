@@ -14,7 +14,8 @@ Read the page for the area you are about to change:
   and the missing-commands log.
 - [Layout](layout.md) - the template, the package behind it, and which logic goes where.
 - [Observability](observability.md) - logs, trace IDs and OpenTelemetry in generated
-  services, and why the template picks no backend.
+  services, why the template picks no backend, and the labs that run the production
+  image as a deployment would.
 - [Testing](testing.md) - what the gates catch, and what a passing run does not prove.
 
 ## Principles

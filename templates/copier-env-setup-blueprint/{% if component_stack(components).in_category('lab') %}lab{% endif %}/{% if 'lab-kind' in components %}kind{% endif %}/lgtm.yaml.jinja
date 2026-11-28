@@ -1,0 +1,91 @@
+{%- set lgtm = component("otel-lgtm").service -%}
+# otel-lgtm, standing in for the backend: an OpenTelemetry Collector, Tempo,
+# Loki, Prometheus and Grafana in one container. Its Grafana lets anyone who
+# reaches it in as admin: lab/kind/port-forward puts it on 127.0.0.1 of your
+# own machine - never run this on a shared one.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lgtm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lgtm
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: lgtm
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: lgtm
+          image: {{ docker_image("otel-lgtm", docker_image_lock) }}
+          env:
+            # Kept local where the image allows, as in the devcontainer: these
+            # turn off its usage reports and update checks.
+            {%- for name, value in lgtm.environment | items %}
+            - name: {{ name }}
+              value: {{ value | tojson }}
+            {%- endfor %}
+          ports:
+            - name: grafana
+              containerPort: 3000
+            - name: otlp-http
+              containerPort: {{ lgtm.port }}
+          # The image's own check: true once every backend reports ready.
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -c
+                - {{ lgtm.healthcheck | tojson }}
+            periodSeconds: 5
+          resources:
+            requests:
+              memory: 1Gi
+          # Runs as root in the image; its own processes need their
+          # capabilities.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - NET_RAW
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lgtm
+spec:
+  selector:
+    app.kubernetes.io/name: lgtm
+  ports:
+    - name: grafana
+      port: 3000
+      targetPort: grafana
+    - name: otlp-http
+      port: {{ lgtm.port }}
+      targetPort: otlp-http
+---
+# Only the collector sends it telemetry. Grafana is reached through
+# port-forward, which doesn't pass through the pod network.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: lgtm
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: lgtm
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: collector
+      ports:
+        - port: otlp-http

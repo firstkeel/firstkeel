@@ -75,6 +75,7 @@ def test_shipped_images_and_actions() -> None:
         "neo4j",
         "redis",
         "otel-lgtm",
+        "otel-collector",
     }
     assert set(SHIPPED[Datasource.GITHUB_TAGS]) == {
         "checkout",
@@ -85,6 +86,8 @@ def test_shipped_images_and_actions() -> None:
         "upload-artifact",
         "download-artifact",
         "pypi-publish",
+        # Not an action: the kind lab's minimum kind.
+        "kind",
     }
 
 
@@ -413,3 +416,13 @@ def test_python_package_version_reads_the_pin() -> None:
     assert catalog.python_package_version("marimo") == pins["marimo"].version
     with pytest.raises(ValueError, match="unknown pypi pin 'nope'"):
         catalog.python_package_version("nope")
+
+
+def test_github_release_version_drops_the_v() -> None:
+    pins = catalog.load_pins()[Datasource.GITHUB_TAGS]
+    tag = pins["kind"].version
+    assert tag is not None
+    assert tag.startswith("v")
+    assert catalog.github_release_version("kind") == tag[1:]
+    with pytest.raises(ValueError, match="unknown github-tags pin 'nope'"):
+        catalog.github_release_version("nope")
