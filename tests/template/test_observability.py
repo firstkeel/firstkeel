@@ -12,6 +12,24 @@ from tests.rendering import Rendered, render
 
 VIEWERS = list(component_choices("observability").values())
 FASTAPI = "project_type=fastapi-service"
+PROVIDER = "/otel-lgtm/grafana/conf/provisioning/dashboards/project.yaml"
+DASHBOARD_MOUNTS = [
+    f"../observability/grafana/dashboards.yaml:{PROVIDER}:ro",
+    "../observability/grafana/dashboards:/otel-lgtm/project-dashboards:ro",
+]
+API_STARTERS = {
+    "observability/grafana/dashboards.yaml",
+    "observability/grafana/dashboards/api.json",
+    "observability/rules/api.yaml",
+}
+
+
+def observability_files(project_dir: Path) -> set[str]:
+    return {
+        str(path.relative_to(project_dir))
+        for path in (project_dir / "observability").rglob("*")
+        if path.is_file()
+    }
 
 
 def test_the_viewer_is_offered() -> None:
@@ -37,9 +55,10 @@ def test_otel_lgtm_is_a_dev_only_service(
     assert list(services) == ["workspace", *databases, "otel-lgtm"]
     viewer = services["otel-lgtm"]
     assert viewer["image"] == docker_image("otel-lgtm", "digest")
-    # Forwarded by VS Code, never published; no volume to outlive a rebuild.
+    # Forwarded by VS Code, never published; no volume to outlive a rebuild,
+    # only the starter dashboards, read-only.
     assert "ports" not in viewer
-    assert "volumes" not in viewer
+    assert viewer["volumes"] == DASHBOARD_MOUNTS
     assert not any("otel-lgtm" in volume for volume in compose.get("volumes", {}))
     assert viewer["healthcheck"]["test"] == ["CMD-SHELL", spec.healthcheck]
     assert viewer["security_opt"] == services["workspace"]["security_opt"]
@@ -69,6 +88,9 @@ def test_otel_lgtm_is_a_dev_only_service(
     workspace = services["workspace"]
     assert workspace["environment"]["OTEL_EXPORTER_OTLP_ENDPOINT"] == (
         f"http://otel-lgtm:{spec.port}"
+    )
+    assert workspace["environment"]["OTEL_RESOURCE_ATTRIBUTES"] == (
+        "deployment.environment.name=development"
     )
     assert "otel-lgtm" not in workspace.get("depends_on", {})
     assert list(workspace.get("depends_on", {})) == databases
@@ -137,6 +159,8 @@ def test_the_crawler_service_exports_to_the_viewer(rendered: Rendered) -> None:
     assert "otel-lgtm" in compose["services"]
     workspace_env = compose["services"]["workspace"]["environment"]
     assert workspace_env["OTEL_EXPORTER_OTLP_ENDPOINT"] == "http://otel-lgtm:4318"
+    # No starter dashboard yet: nothing to mount.
+    assert "volumes" not in compose["services"]["otel-lgtm"]
     readme = (project_dir / "README.md").read_text()
     assert "## Local telemetry" in readme
     assert "http_client_request_duration_seconds" in readme
@@ -147,3 +171,31 @@ def test_a_viewer_without_opentelemetry_is_refused(tmp_path: Path) -> None:
     result = render(tmp_path, 'observability=["otel-lgtm"]')
     assert result.returncode != 0
     assert "otel-lgtm is only used with opentelemetry" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("project_type", "expected"),
+    [
+        ("fastapi-service", API_STARTERS),
+        # Its own dashboard and rules come later: nothing yet.
+        ("crawler-service", set()),
+        ("python-project", set()),
+    ],
+)
+def test_the_starter_dashboard_and_rules_ship_with_the_api(
+    rendered: Rendered, project_type: str, expected: set[str]
+) -> None:
+    # With no viewer and no lab: the files are the project's, whatever runs them.
+    project_dir = rendered(f"project_type={project_type}")
+    assert observability_files(project_dir) == expected
+    readme = (project_dir / "README.md").read_text()
+    assert ("\n## Dashboards and alerts\n" in readme) is bool(expected)
+    if expected:
+        # Copied verbatim: Grafana's {{label}} legends and the rules'
+        # {{ $labels.x }} templates are no Jinja.
+        dashboard = json.loads(
+            (project_dir / "observability/grafana/dashboards/api.json").read_text()
+        )
+        assert "{{http_route}}" in json.dumps(dashboard)
+        rules = (project_dir / "observability/rules/api.yaml").read_text()
+        assert "{{ $labels.service_name }} {{ $labels.http_route }}" in rules

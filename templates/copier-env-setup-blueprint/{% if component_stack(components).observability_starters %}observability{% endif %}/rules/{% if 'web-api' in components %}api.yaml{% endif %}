@@ -1,0 +1,72 @@
+# Starter alert rules for the API, in Prometheus rule format: they load as
+# they are into Prometheus, Mimir or a cloud's managed Prometheus. Both labs
+# load them into their Grafana (lab/lib.sh); the devcontainer doesn't. They
+# notify no one: Grafana's Alerting page shows their state.
+#
+# The numbers to tune. Prometheus rules have no variables, so each appears in
+# the expressions below - change every occurrence, then check the file with
+# `promtool check rules observability/rules/api.yaml`:
+#
+#   SLO          99.9% of requests answer without a 5xx: an error budget of
+#                (1 - 0.999), which the two burn-rate alerts use twice each.
+#   Latency      p95 above 0.5 s for 10 minutes.
+#
+# The burn-rate alerts follow the Google SRE workbook's multi-window pattern,
+# for a 30-day budget: each fires only while the long window and a short one
+# both burn too fast, so it stops soon after the errors do. At low traffic a
+# single 5xx can be enough.
+#
+# Each alert is per service, environment and route.
+groups:
+  - name: api-availability
+    rules:
+      # 2% of the month's budget gone in an hour: 14.4 times the rate that
+      # would use it up in exactly 30 days.
+      - alert: ApiErrorBudgetBurnFast
+        expr: |
+          (
+              sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[1h]))
+            / sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count[1h]))
+          ) > 14.4 * (1 - 0.999)
+          and
+          (
+              sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count[5m]))
+          ) > 14.4 * (1 - 0.999)
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.service_name }} {{ $labels.http_route }}: 5xx errors are using the error budget 14.4 times too fast"
+          description: "{{ $value | humanizePercentage }} of {{ $labels.http_route }}'s requests in the last hour answered with a 5xx ({{ $labels.deployment_environment_name }}). At this rate the month's budget is gone in about two days."
+
+      # 5% of the month's budget gone in six hours: 6 times too fast.
+      - alert: ApiErrorBudgetBurnSlow
+        expr: |
+          (
+              sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[6h]))
+            / sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count[6h]))
+          ) > 6 * (1 - 0.999)
+          and
+          (
+              sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[30m]))
+            / sum by (service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_count[30m]))
+          ) > 6 * (1 - 0.999)
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.service_name }} {{ $labels.http_route }}: 5xx errors are using the error budget 6 times too fast"
+          description: "{{ $value | humanizePercentage }} of {{ $labels.http_route }}'s requests in the last 6 hours answered with a 5xx ({{ $labels.deployment_environment_name }}). At this rate the month's budget is gone in five days."
+
+  - name: api-latency
+    rules:
+      - alert: ApiLatencyHigh
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le, service_name, deployment_environment_name, http_route) (rate(http_server_request_duration_seconds_bucket[5m]))
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.service_name }} {{ $labels.http_route }}: p95 latency above 0.5 s"
+          description: "{{ $labels.http_route }}'s p95 has been {{ $value | humanizeDuration }} for 10 minutes ({{ $labels.deployment_environment_name }})."

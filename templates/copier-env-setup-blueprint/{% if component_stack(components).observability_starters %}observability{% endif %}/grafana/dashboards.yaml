@@ -1,0 +1,12 @@
+# Grafana's dashboard provider for the project's starter dashboards: every
+# JSON file in dashboards/. The devcontainer's otel-lgtm and both labs mount
+# this file into Grafana's provisioning folder and dashboards/ at the path
+# below. Grafana won't save over a provisioned dashboard: "Save as" makes an
+# editable copy, and a change worth keeping goes in the JSON file.
+apiVersion: 1
+
+providers:
+  - name: project
+    type: file
+    options:
+      path: /otel-lgtm/project-dashboards

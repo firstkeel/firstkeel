@@ -392,6 +392,7 @@ def test_the_stack_adds_up_the_facts() -> None:
                 console_script="{package}.cli:main",
                 ports=(Port(80, "App"),),
                 requires=("db",),
+                observability_starter="app",
             ),
             spec(
                 "db",
@@ -458,6 +459,8 @@ def test_the_stack_adds_up_the_facts() -> None:
     assert stack.examples == ("db",)
     assert stack.package_sets == ("db",)
     assert stack.required_by == {"db": ("app",)}
+    # Only the components with a dashboard and rules of their own.
+    assert stack.observability_starters == ("app",)
 
 
 def test_an_empty_stack_adds_up_to_nothing() -> None:
@@ -465,6 +468,7 @@ def test_an_empty_stack_adds_up_to_nothing() -> None:
     assert stack.service_image is None
     assert stack.console_script is None
     assert stack.volumes == ()
+    assert stack.observability_starters == ()
 
 
 def test_component_stack_checks_the_choice() -> None:

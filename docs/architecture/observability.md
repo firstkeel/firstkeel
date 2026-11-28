@@ -720,3 +720,107 @@ per ecosystem. The phone-home settings stay best effort, as for the dev viewer: 
 nobody rechecks may add a report they don't cover.
 
 **Revisit when:** Dependabot groups updates across ecosystems.
+
+## Starter dashboards and alert rules are the project's files, one copy each
+
+**Decision:** A component with `observability_starter` (the `web-api`'s is `api`)
+renders two plain files, gated on its name:
+
+- `observability/grafana/dashboards/<stem>.json`, a Grafana dashboard;
+- `observability/rules/<stem>.yaml`, alert rules in Prometheus rule format.
+
+They ship with every project that has the component, viewer or lab or not.
+`observability/grafana/dashboards.yaml` is the dashboard provider. The devcontainer's
+otel-lgtm and both labs mount it into Grafana's provisioning folder, and `dashboards/`
+next to it. The kind lab does it through ConfigMaps from
+`observability/grafana/kustomization.yaml`, as `lab/collector/` does. Each lab's `up`
+loads every file in `observability/rules/`. `Stack.observability_starters` is what the
+shared templates read, so the crawler adds its own pair beside the API's, and nothing
+else changes. Both files are copied verbatim, not Jinja: Grafana's `{{label}}` legends
+and the rules' `{{ $labels.x }}` would clash. They are starter examples, not a managed
+configuration. We turned down a second copy of the rules in Grafana's own provisioning
+format, generated at render time.
+
+**Why:** One file per thing, in the generated project, is what a developer edits and
+what a real backend takes: the rules load as they are into Prometheus, Mimir or a
+cloud's managed Prometheus. A Grafana-format copy made at render time would stop
+following the rules file at the first hand edit, because nothing renders a generated
+project again.
+
+**Revisit when:** A component wants a dashboard without rules, or the reverse.
+
+## The dashboard reads Prometheus through a variable; exemplars link to Tempo
+
+**Decision:** `api.json` picks its Prometheus through a datasource variable, so no UID
+is hard-coded, and filters on `service_name` and `deployment_environment_name`.
+Development's workspace sets
+`OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=development` (otel-lgtm's
+`workspace_env`); the labs set `lab`. A request no route matched has no `http_route` and
+shows as `(unmatched)`. The latency queries ask for exemplars, which open the request's
+trace. We turned down a hand-built Explore URL to the route's traces in Tempo. Grafana
+won't save over a file-provisioned dashboard: "Save as" makes a copy.
+
+**Why:** Read 2026-11-28 in the pinned otel-lgtm (0.41.2: Grafana 13.3.1, Prometheus
+3.16.0) and checked against a running one:
+
+- **Names.** Prometheus's OTLP receiver names the metric
+  `http_server_request_duration_seconds_*`, and the image's
+  `promote_resource_attributes` makes `service_name` and `deployment_environment_name`
+  labels.
+- **`/health`.** It is in no series: FastAPI's `exclude` returns before the histogram
+  records.
+- **Exemplars.** They arrive with `trace_id`: Prometheus runs with exemplar storage, the
+  image's Prometheus datasource links `trace_id` to `tempo`, and FastAPI records while
+  the request's span is current. That link needs no dashboard code. An Explore URL is
+  Grafana's internal JSON and would be untested code.
+- **Development's environment.** Without it, development's series have no environment
+  label and the selector shows nothing.
+
+**Revisit when:** Grafana offers a stable data link from a panel to a TraceQL search, or
+the image changes its promoted attributes or its provisioning path
+(`/otel-lgtm/grafana/conf/provisioning/dashboards/`).
+
+## The labs load the rules through Grafana's Prometheus rule import
+
+**Decision:** `lab_load_alert_rules` (`lab/lib.sh`) posts each rules file to Grafana's
+`POST /api/convert/prometheus/config/v1/rules`, with
+`X-Grafana-Alerting-Datasource-UID: prometheus`. It runs curl inside the otel-lgtm
+container (`compose exec`, `kubectl exec`), after the container is healthy. The file's
+top-level `groups:` becomes the folder, named after the file. A refusal stops `up` with
+Grafana's answer. Grafana evaluates the rules against Prometheus and shows their state.
+There are no contact points and no notifications. The devcontainer doesn't load them. We
+turned down mounting a `prometheus.yaml` with `rule_files` over the image's, and
+recording rules.
+
+**Why:** The image's Prometheus reads a fixed `./prometheus.yaml` without `rule_files`,
+and no flag adds one. Ours over it would be a copy of upstream's promoted attributes and
+settings, left behind by every Dependabot bump. The import needs no copy and no mount,
+and takes the file unchanged. Checked against Grafana 13.3.1 (2026-11-28): no feature
+toggle, 202 on success, a second post replaces the group rather than duplicating it,
+`for` is kept (pending, then firing two minutes later), annotation templates render, and
+a `DELETE` on the folder removes it. Imported rules are provisioned, so they are
+read-only in the UI. Grafana keeps them in its database, which has no volume, so each
+`up` loads them again. curl runs in the container so the host needs no curl, and the
+kind lab needs no port-forward. Alerts that page nobody are fine in a lab.
+
+**Revisit when:** The image lets Prometheus load rule files, or Grafana can provision
+Prometheus-format rules from a file.
+
+## The SLO and the latency threshold are literals in the rules file
+
+**Decision:** The rules file's header names the SLO (99.9%, written `(1 - 0.999)` in
+four places) and the p95 threshold (0.5 s, in one). The burn-rate alerts follow the
+Google SRE workbook's multi-window pattern for a 30-day budget: page at 14.4x over 1 h
+and 5 min, ticket at 6x over 6 h and 30 min. Each alert is per service, environment and
+route. We turned down a recording rule holding the objective, which every expression
+would read.
+
+**Why:** Prometheus rules have no variables. Under Grafana's import, a recording rule
+becomes a Grafana-managed rule writing back into Prometheus. If that write broke, the
+alerts would compare against nothing and never fire, without an error anywhere. Literals
+fail loudly or not at all. `tests/e2e/test_alert_rules.py` runs
+`promtool check rules --lint=all` with the promtool from the pinned otel-lgtm image: no
+new pin, and the labs' own Prometheus version.
+
+**Revisit when:** The rules grow past a few SLOs. Then a generator such as Sloth or
+Pyrra, which writes the rules from an SLO definition, earns its place.

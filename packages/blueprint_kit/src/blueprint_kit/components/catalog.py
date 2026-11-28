@@ -522,6 +522,15 @@ class Stack:
         )
 
     @cached_property
+    def observability_starters(self) -> tuple[str, ...]:
+        """The stems of the chosen components' starter dashboards and alert rules."""
+        return tuple(
+            spec.observability_starter
+            for spec in self.components
+            if spec.observability_starter is not None
+        )
+
+    @cached_property
     def examples(self) -> tuple[str, ...]:
         """The chosen components with a starter example."""
         return tuple(spec.name for spec in self.components if spec.example)

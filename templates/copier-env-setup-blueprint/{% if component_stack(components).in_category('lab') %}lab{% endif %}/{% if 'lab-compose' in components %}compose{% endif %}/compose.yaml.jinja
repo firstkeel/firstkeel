@@ -49,6 +49,13 @@ services:
       {%- for name, value in lgtm.environment | items %}
       {{ name }}: {{ value | tojson }}
       {%- endfor %}
+{%- if component_stack(components).observability_starters %}
+    # The project's starter dashboards, as in the devcontainer. lab/compose/up
+    # loads the alert rules through Grafana's API.
+    volumes:
+      - ../../observability/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/project.yaml:ro
+      - ../../observability/grafana/dashboards:/otel-lgtm/project-dashboards:ro
+{%- endif %}
     ports:
       - 127.0.0.1:${LAB_GRAFANA_PORT:?run lab/compose/up, or pass --env-file lab/.env}:3000
     healthcheck:

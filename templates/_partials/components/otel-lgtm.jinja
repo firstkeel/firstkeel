@@ -7,6 +7,9 @@ What runs in the workspace exports its traces and metrics to the otel-lgtm
 service. The tests export nothing: tests/conftest.py clears every OTEL_* variable.
 {% endfilter %}
 OTEL_EXPORTER_OTLP_ENDPOINT: http://{{ host }}:{{ server.port }}
+# Keeps development's telemetry apart from a lab's or a deployment's, in the
+# starter dashboards' Environment variable too.
+OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=development
 {%- endmacro %}
 
 {%- macro service_env(credential) -%}
@@ -25,6 +28,13 @@ OTEL_EXPORTER_OTLP_ENDPOINT: http://{{ host }}:{{ server.port }}
 # and its telemetry goes when compose recreates the container. Never set
 # OTEL_EXPORTER_OTLP_ENDPOINT here - its collector would forward everything
 # there.
+{%- if component_stack(components).observability_starters %}
+# The project's starter dashboards (observability/grafana/), read-only:
+# Grafana won't save over them - "Save as" makes a copy.
+volumes:
+  - ../observability/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/project.yaml:ro
+  - ../observability/grafana/dashboards:/otel-lgtm/project-dashboards:ro
+{%- endif %}
 {%- endmacro %}
 
 {%- macro development_security_note() -%}

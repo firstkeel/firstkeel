@@ -28,6 +28,9 @@ COMPONENTS: tuple[Component, ...] = (
             ),
             port=8000,
         ),
+        # Request rate, errors and latency, and burn-rate and latency alerts,
+        # on FastAPI's http.server.request.duration.
+        observability_starter="api",
     ),
     Component(
         name="crawler-service",

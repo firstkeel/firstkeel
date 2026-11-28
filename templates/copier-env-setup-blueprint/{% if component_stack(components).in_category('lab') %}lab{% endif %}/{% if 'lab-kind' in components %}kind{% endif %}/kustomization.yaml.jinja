@@ -11,6 +11,10 @@ resources:
   # The collector config both labs share, as a ConfigMap: kustomize reads no
   # file outside a kustomization's own directory.
   - ../collector
+{%- if component_stack(components).observability_starters %}
+  # The starter dashboards and their provider, as ConfigMaps.
+  - ../../observability/grafana
+{%- endif %}
   - collector.yaml
   - lgtm.yaml
 {%- if not service.runs_once %}
