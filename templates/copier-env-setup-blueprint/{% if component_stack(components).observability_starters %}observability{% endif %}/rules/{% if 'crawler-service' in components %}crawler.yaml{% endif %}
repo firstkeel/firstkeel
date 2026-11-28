@@ -1,0 +1,56 @@
+# Starter alert rules for the crawler, in Prometheus rule format: they load as
+# they are into Prometheus, Mimir or a cloud's managed Prometheus. Both labs
+# load them into their Grafana (lab/lib.sh); the devcontainer doesn't. They
+# notify no one: Grafana's Alerting page shows their state.
+#
+# The numbers to tune. Prometheus rules have no variables, so each appears in
+# its expression below - change it there, then check the file with
+# `promtool check rules observability/rules/crawler.yaml`:
+#
+#   Failed requests   a run gave up on more than 10% (0.1) of its requests.
+#   Failing host      more than half (0.5) of a host's fetches failed, once
+#                     the window holds at least 10 of its fetches.
+#   Window            1h: how long an alert stays firing after the run that
+#                     raised it.
+#
+# A run exports its counters once, as it exits, under its own
+# service.instance.id: one sample per run, which rate() can't read. So each
+# rule takes every run's last value in the window (max_over_time). Without a
+# run in the last hour, nothing fires - add an `absent_over_time` rule on
+# crawler_requests_total once the crawler runs on a schedule.
+groups:
+  - name: crawler
+    rules:
+      # Per run: Crawlee's own count, which includes a request handler that
+      # raised, as well as fetches that failed after their retries.
+      - alert: CrawlerRequestsFailed
+        expr: |
+          (
+              sum by (service_name, deployment_environment_name, instance) (max_over_time(crawler_requests_total{crawler_request_outcome="failed"}[1h]))
+            / sum by (service_name, deployment_environment_name, instance) (max_over_time(crawler_requests_total[1h]))
+          )
+          > 0.1
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.service_name }}: a crawl gave up on {{ $value | humanizePercentage }} of its requests"
+          description: "A run of {{ $labels.service_name }} ({{ $labels.deployment_environment_name }}, instance {{ $labels.instance }}) failed more than 10% of its requests in the last hour. Its trace in Tempo - the span named crawl - has the failed fetches."
+
+      # Per host, across the window's runs: every fetch with an error.type - a
+      # 4xx (a page that isn't there included), a 5xx or no response at all.
+      # Only from 10 fetches up: robots.txt answers 404 on most sites, so a
+      # crawl of one page would otherwise sit at half its fetches failed.
+      - alert: CrawlerHostFailing
+        expr: |
+          (
+              sum by (service_name, deployment_environment_name, server_address) (max_over_time(http_client_request_duration_seconds_count{error_type!=""}[1h]))
+            / sum by (service_name, deployment_environment_name, server_address) (max_over_time(http_client_request_duration_seconds_count[1h]))
+          )
+          > 0.5
+          and
+          sum by (service_name, deployment_environment_name, server_address) (max_over_time(http_client_request_duration_seconds_count[1h])) >= 10
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $labels.service_name }}: {{ $value | humanizePercentage }} of the fetches from {{ $labels.server_address }} failed"
+          description: "More than half of {{ $labels.service_name }}'s fetches from {{ $labels.server_address }} in the last hour failed ({{ $labels.deployment_environment_name }}): the host may be down or blocking the crawler (403, 429), or the pages may be gone (404)."

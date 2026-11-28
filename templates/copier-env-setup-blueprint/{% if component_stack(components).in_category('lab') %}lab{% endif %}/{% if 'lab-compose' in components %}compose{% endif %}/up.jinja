@@ -21,6 +21,7 @@ if ! lab_compose up --detach --wait lgtm collector; then
 fi
 lab_wait_for_collector
 lab_prove_log_path
+lab_load_alert_rules lab_compose exec -T lgtm
 {%- if service.runs_once %}
 
 lab_note "ready. Grafana: http://127.0.0.1:$LAB_GRAFANA_PORT (admin without a" \

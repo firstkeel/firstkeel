@@ -221,6 +221,7 @@ def test_the_kind_lab_runs_a_server_as_a_deployment(rendered: Rendered) -> None:
     assert kustomization["resources"] == [
         "namespace.yaml",
         "../collector",
+        "../../observability/grafana",
         "collector.yaml",
         "lgtm.yaml",
         "service.yaml",
@@ -432,3 +433,47 @@ def test_dependabot_reads_both_compose_files_in_one_entry(rendered: Rendered) ->
         "python",
         "node",
     ]
+
+
+@pytest.mark.parametrize("project_type", SERVICES)
+@pytest.mark.parametrize("labs", [["lab-compose"], ["lab-kind"], LABS])
+def test_the_labs_show_the_starter_dashboards_and_load_the_rules(
+    rendered: Rendered, project_type: str, labs: list[str]
+) -> None:
+    project_dir = rendered(f"project_type={project_type}", lab_answer(labs))
+    stem = {"fastapi-service": "api", "crawler-service": "crawler"}[project_type]
+    provider = "/otel-lgtm/grafana/conf/provisioning/dashboards/project.yaml"
+    dashboards = "/otel-lgtm/project-dashboards"
+    if "lab-compose" in labs:
+        compose = yaml.safe_load((project_dir / "lab/compose/compose.yaml").read_text())
+        assert compose["services"]["lgtm"]["volumes"] == [
+            f"../../observability/grafana/dashboards.yaml:{provider}:ro",
+            f"../../observability/grafana/dashboards:{dashboards}:ro",
+        ]
+    kustomization = project_dir / "observability/grafana/kustomization.yaml"
+    assert kustomization.is_file() is ("lab-kind" in labs)
+    if "lab-kind" in labs:
+        resources = yaml.safe_load(
+            (project_dir / "lab/kind/kustomization.yaml").read_text()
+        )["resources"]
+        assert "../../observability/grafana" in resources
+        pod = documents(project_dir / "lab/kind/lgtm.yaml")["Deployment/lgtm"]["spec"][
+            "template"
+        ]["spec"]
+        mounts = pod["containers"][0].get("volumeMounts", [])
+        assert [mount["mountPath"] for mount in mounts] == [provider, dashboards]
+        assert all(mount["readOnly"] for mount in mounts)
+        generated = yaml.safe_load(kustomization.read_text())["configMapGenerator"]
+        assert generated == [
+            {"name": "grafana-dashboard-provider", "files": ["dashboards.yaml"]},
+            {"name": "grafana-dashboards", "files": [f"dashboards/{stem}.json"]},
+        ]
+    # Every file in observability/rules/, inside the otel-lgtm container.
+    assert "lab_load_alert_rules() {" in (project_dir / "lab/lib.sh").read_text()
+    calls = {
+        "lab-compose": "lab_load_alert_rules lab_compose exec -T lgtm\n",
+        "lab-kind": "lab_load_alert_rules lab_kubectl exec -i deployment/lgtm --\n",
+    }
+    for lab in labs:
+        up = (project_dir / f"lab/{lab.removeprefix('lab-')}/up").read_text()
+        assert calls[lab] in up, lab

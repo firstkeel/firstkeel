@@ -28,6 +28,9 @@ COMPONENTS: tuple[Component, ...] = (
             ),
             port=8000,
         ),
+        # Request rate, errors and latency, and burn-rate and latency alerts,
+        # on FastAPI's http.server.request.duration.
+        observability_starter="api",
     ),
     Component(
         name="crawler-service",
@@ -42,6 +45,9 @@ COMPONENTS: tuple[Component, ...] = (
             takes_arguments=True,
             example_arguments=("https://example.com",),
         ),
+        # Runs, requests, fetches by host, and failure alerts, on its
+        # crawler.* counters and http.client.request.duration.
+        observability_starter="crawler",
     ),
     # Never offered: what owns a production image requires it - see
     # docs/architecture/observability.md.

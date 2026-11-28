@@ -18,3 +18,54 @@ a `traceresponse` header, and `/health` is never traced.
 - `app.py` and `tests/test_app.py`: the `/greetings` routes. Delete them; `/health`
   stays.
 {%- endmacro %}
+
+{%- macro readme_section() -%}
+## Dashboards and alerts
+
+{% filter reflow_text %}
+`observability/` holds starters to build on, from the one metric FastAPI records for each
+request: `http.server.request.duration`, which Prometheus names
+`http_server_request_duration_seconds`.
+{% endfilter %}
+
+{% filter reflow_text %}
+`observability/grafana/dashboards/api.json` is a Grafana dashboard, "API - requests,
+errors, latency": the request rate by route and status class, the 5xx ratio by route, and
+latency p50, p95 and p99 by route. Its Service and Environment selectors pick
+`service.name` and `deployment.environment.name`; development reports `development`, the
+labs `lab`. The points on the latency panel are exemplars: click one for that request's
+trace in Tempo. A request no route matched shows as `(unmatched)`, and `/health` is never
+measured. The local viewer (`observability`) and both labs (`lab`) load it into their
+Grafana. Grafana won't save over it: "Save as" makes an editable copy, and a change worth
+keeping goes into the JSON file (Export > Export as JSON).
+{% endfilter %}
+
+{% filter reflow_text %}
+`observability/rules/api.yaml` holds alert rules in Prometheus rule format, so they load
+unchanged into Prometheus (`rule_files`), Mimir (`mimirtool rules load`) or a cloud's
+managed Prometheus:
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `ApiErrorBudgetBurnFast` | A route's 5xx ratio uses the error budget 14.4 times too fast over 1 h, and still over 5 min | `page` |
+| `ApiErrorBudgetBurnSlow` | 6 times too fast over 6 h, and still over 30 min | `ticket` |
+| `ApiLatencyHigh` | A route's p95 latency stays above 0.5 s for 10 min | `ticket` |
+
+{% filter reflow_text %}
+The burn rates follow the Google SRE workbook's multi-window pattern, for an SLO of 99.9%
+of requests without a 5xx over 30 days. At low traffic a single 5xx can fire the fast
+alert. Each lab's `up` loads every file in `observability/rules/` into its Grafana, where
+Alerting > Alert rules shows their state; the local viewer doesn't load them. Nothing
+notifies anyone.
+{% endfilter %}
+
+{% filter reflow_text %}
+To change the SLO or the latency threshold, edit the numbers the file's header lists:
+Prometheus rules have no variables, so the SLO's `0.999` appears four times and the
+threshold's `0.5` once. Check the file with `promtool check rules
+observability/rules/api.yaml`, or run a lab's `up` again - Grafana refuses a broken file,
+and `up` stops with its answer.
+{% endfilter %}
+{%- endmacro %}

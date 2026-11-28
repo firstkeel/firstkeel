@@ -105,4 +105,37 @@ lab_build_image() {
   docker build "$@" "$project_dir"
 }
 
+# Loads each file in observability/rules/ - Prometheus rule format - into the
+# lab's Grafana, through its Prometheus rule import: Grafana evaluates them
+# against Prometheus and shows their state, and notifies no one. A file's name
+# becomes the Grafana folder its groups go in; loading it again replaces them.
+# Grafana keeps them until its container goes, so each `up` loads them again.
+# "$@" runs a command in the otel-lgtm container, reading stdin: the image's
+# curl reaches Grafana there on 127.0.0.1, published or not.
+lab_load_alert_rules() {
+  for rules in "$project_dir"/observability/rules/*.yaml; do
+    [ -f "$rules" ] || continue
+    folder="$(basename -- "$rules" .yaml)"
+    case "$folder" in
+      '' | *[!A-Za-z0-9_-]*)
+        lab_fail "observability/rules/$folder.yaml: name it with letters," \
+          "digits, - and _ only - it becomes a Grafana folder."
+        ;;
+    esac
+    # The import takes {folder: [groups]}: the file's top-level `groups:`
+    # becomes the folder.
+    if ! answer="$(sed "s/^groups:/$folder:/" "$rules" | "$@" curl --silent \
+      --show-error --fail-with-body --request POST \
+      --header 'Content-Type: application/yaml' \
+      --header 'X-Grafana-Alerting-Datasource-UID: prometheus' \
+      --data-binary @- \
+      http://127.0.0.1:3000/api/convert/prometheus/config/v1/rules 2>&1)"; then
+      lab_fail "Grafana refused observability/rules/$folder.yaml: $answer -" \
+        "check the file with \`promtool check rules\`, then run this again."
+    fi
+    lab_note "alert rules loaded into Grafana: observability/rules/$folder.yaml" \
+      "(Alerting > Alert rules, folder $folder)."
+  done
+}
+
 lab_load_settings

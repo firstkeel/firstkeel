@@ -54,6 +54,27 @@ spec:
             capabilities:
               drop:
                 - NET_RAW
+{%- if component_stack(components).observability_starters %}
+          # The project's starter dashboards, as in the devcontainer.
+          # lab/kind/up loads the alert rules through Grafana's API.
+          volumeMounts:
+            - name: dashboard-provider
+              mountPath: /otel-lgtm/grafana/conf/provisioning/dashboards/project.yaml
+              subPath: dashboards.yaml
+              readOnly: true
+            - name: dashboards
+              mountPath: /otel-lgtm/project-dashboards
+              readOnly: true
+      volumes:
+        # From observability/grafana/kustomization.yaml: a change gives them
+        # a new name, which restarts Grafana with it.
+        - name: dashboard-provider
+          configMap:
+            name: grafana-dashboard-provider
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards
+{%- endif %}
 ---
 apiVersion: v1
 kind: Service

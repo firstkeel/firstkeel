@@ -1,0 +1,14 @@
+# The starter dashboards and their provider as ConfigMaps, for
+# lab/kind/kustomization.yaml: kustomize reads no file outside a
+# kustomization's own directory.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+configMapGenerator:
+  - name: grafana-dashboard-provider
+    files:
+      - dashboards.yaml
+  - name: grafana-dashboards
+    files:
+      {%- for stem in component_stack(components).observability_starters %}
+      - dashboards/{{ stem }}.json
+      {%- endfor %}

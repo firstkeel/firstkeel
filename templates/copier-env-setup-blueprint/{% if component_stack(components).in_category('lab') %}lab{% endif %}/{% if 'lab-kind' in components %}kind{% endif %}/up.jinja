@@ -19,6 +19,7 @@ lab_kubectl apply --kustomize "$lab_dir/kind"
 lab_kubectl rollout status daemonset/collector --timeout 120s
 lab_note "waiting for otel-lgtm - its first pull, by the node, is about 1 GB."
 lab_kubectl rollout status deployment/lgtm --timeout 600s
+lab_load_alert_rules lab_kubectl exec -i deployment/lgtm --
 {%- if service.runs_once %}
 
 lab_note "ready. Reach Grafana with lab/kind/port-forward, and run the" \

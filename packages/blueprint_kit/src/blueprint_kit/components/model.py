@@ -210,6 +210,12 @@ class Component:
     gitignore: tuple[Ignore, ...] = ()
     # Its own files that pin images, joining the ecosystem's entry.
     dependabot: tuple[WatchedDirectory, ...] = ()
+    # The stem of its starter Grafana dashboard and Prometheus alert rules,
+    # observability/grafana/dashboards/<stem>.json and
+    # observability/rules/<stem>.yaml - its own files, gated on its name. The
+    # dev viewer and the labs provision every dashboard, the labs load every
+    # rules file. See docs/architecture/observability.md.
+    observability_starter: str | None = None
 
 
 # The extension points a partial may define, rendered for every chosen
