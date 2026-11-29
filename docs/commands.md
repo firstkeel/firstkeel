@@ -36,6 +36,23 @@ docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD/.hands_on_test_tem
   copier-env-setup-blueprint my-project
 ```
 
+## Publishing it
+
+Publish a GitHub Release whose tag (`v1.2.3`) is a commit on `main` with CI green.
+`.github/workflows/publish-image.yml` checks both, builds the `cli` stage of
+`.devcontainer/Dockerfile`, scans it with Grype and pushes
+`ghcr.io/ka-rb0/copier-env-setup-blueprint:1.2.3`. The release then gets the image's
+SBOM, written by Syft, as `copier-env-setup-blueprint-1.2.3.spdx.json`. The weekly audit
+scans the latest release's image again. Restrict the `production` environment under
+Settings -> Environments -> Deployment branches and tags to `v*`. To build it locally,
+from the host:
+
+```sh
+docker build --file .devcontainer/Dockerfile --target cli --tag copier-env-setup-blueprint .
+```
+
+See [docs/architecture/cli-image.md](architecture/cli-image.md).
+
 ## For hands-on testing
 
 `scripts/hands_on_test_create_project` asks for a location (internal:
@@ -113,3 +130,10 @@ uv run pytest tests/template/test_databases.py
 ```sh
 uv build --package blueprint-kit --out-dir /tmp/blueprint-kit-dist
 ```
+
+## References
+
+- [Copier documentation](https://copier.readthedocs.io/en/stable/) and
+  [Copier on GitHub](https://github.com/copier-org/copier)
+- [Jinja template documentation](https://jinja.palletsprojects.com/en/stable/templates/)
+- [Jinja syntax highlighting for VS Code](https://github.com/samuelcolvin/jinjahtml-vscode)

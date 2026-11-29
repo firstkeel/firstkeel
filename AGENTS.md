@@ -1,4 +1,4 @@
-# Copier Playground - Agent Notes
+# Agent Notes
 
 ## Safety check - read this first
 
@@ -46,9 +46,26 @@ the ones the user turns down.
 ## What this is
 
 A project generator: each generated project is one small, independent service. See
-[docs/project_description.md](docs/project_description.md) for its goals, where it is
-and where it is going. Read it before you propose or accept a feature, and push back on
-a request that doesn't serve those goals.
+[README.md](README.md) for its goals, where it is and where it is going. Read it before
+you propose or accept a feature: a request that doesn't serve these goals should be
+challenged, however good it sounds on its own.
+
+## How to judge a new feature
+
+A request fits when the answers below are yes. When one is no, say so before building
+it.
+
+- **Does it serve one of the [goals](README.md#goals) in the README**, for a real user,
+  rather than adding a checkbox?
+- **Does it belong to one service?** A feature that runs as its own process (a UI, a
+  worker, a gateway) is a project type of its own, not an option bolted onto another
+  type.
+- **Does it keep each service independent?** It must not make one service need another's
+  code, process or repository to run or test.
+- **Is it the modern, maintained choice**, preferably from the CNCF landscape, and the
+  best one for this job, not just a familiar one?
+- **Does it keep the security and quality bar** for every project that chooses it?
+- **Can it be kept up to date** across hundreds of projects with `copier update`?
 
 ## Where code goes
 
