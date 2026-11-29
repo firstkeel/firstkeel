@@ -124,22 +124,27 @@ def test_database_project_passes_its_static_gates(tmp_path: Path) -> None:
 
 
 def test_object_storage_project_passes_its_static_gates(tmp_path: Path) -> None:
-    # The console variant renders every RustFS file, and Polars goes to runtime
-    # with object storage alone. Only the test that needs no server runs: the
-    # others need a RustFS service this devcontainer doesn't run.
-    generate(tmp_path, "object_storage=rustfs-console", 'dataframes=["polars"]')
-    assert_gates_pass(
+    # The console variant renders every RustFS file, its example included, and
+    # Polars goes to runtime with object storage alone. Only the test that
+    # needs no server runs: the others need a RustFS service this repository's
+    # CI doesn't run. Deleting the example must leave the types passing too.
+    generate(
         tmp_path,
-        *STATIC_GATES,
-        [
-            "uv",
-            "run",
-            "pytest",
-            "-p",
-            "no:cacheprovider",
-            "tests/test_object_storage.py::test_connect_names_a_missing_bucket",
-        ],
+        "object_storage=rustfs-console",
+        'dataframes=["polars"]',
+        "include_examples=true",
     )
+    offline_test = [
+        "uv",
+        "run",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "tests/test_object_storage.py::test_connect_names_a_missing_bucket",
+    ]
+    assert_gates_pass(tmp_path, *STATIC_GATES, offline_test)
+    delete_examples(tmp_path)
+    assert_gates_pass(tmp_path, ["uv", "run", "mypy"], offline_test)
 
 
 def test_a_written_migration_passes_every_gate(tmp_path: Path) -> None:

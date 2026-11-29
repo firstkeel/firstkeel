@@ -15,6 +15,7 @@ COMPONENTS: tuple[Component, ...] = (
         category=Category.OBJECT_STORAGE,
         label="RustFS (S3-compatible object storage)",
         package_sets=("obstore",),
+        example=True,
         service=Service(
             port=9000,
             # The image's own RUSTFS_VOLUMES, owned by its user (10001).

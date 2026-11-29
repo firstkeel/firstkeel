@@ -122,3 +122,31 @@ def test_object_storage_takes_one_answer(tmp_path: Path) -> None:
     result = render(tmp_path, 'object_storage=["rustfs"]')
     assert result.returncode != 0
     assert "Invalid choice for 'object_storage'" in result.stderr
+
+
+@pytest.mark.parametrize("include", [True, False])
+def test_the_example_follows_include_examples(
+    rendered: Rendered, include: bool
+) -> None:
+    project_dir = rendered(
+        "object_storage=rustfs", f"include_examples={str(include).lower()}"
+    )
+    example = project_dir / "src/sample_project/examples/rustfs"
+    assert example.is_dir() is include
+    assert (project_dir / "tests/examples/test_rustfs_example.py").is_file() is include
+    readme = (project_dir / "README.md").read_text()
+    assert ("`src/sample_project/examples/rustfs/`" in readme) is include
+    if not include:
+        return
+    # Sample exports named after their day, which `days` lists them by.
+    assert {p.name for p in example.iterdir()} == {
+        "__init__.py",
+        "__main__.py",
+        "exports",
+    }
+    assert sorted(p.name for p in (example / "exports").iterdir()) == [
+        "2026-11-27.csv",
+        "2026-11-28.csv",
+    ]
+    for path in example.rglob("*.py"):
+        compile(path.read_text(), str(path), "exec")

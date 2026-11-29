@@ -52,6 +52,12 @@ The `rustfs` service creates the buckets in `.devcontainer/rustfs/buckets.json` 
 starts, with public access blocked - `{{ DEVELOPMENT_BUCKET }}`, which `S3_BUCKET` names. Add a
 name there and restart the service for another. Its root credentials live in
 `.devcontainer/.env`.
+{%- if use_examples %}
+
+A starter example - daily exports, one folder per day, and a shareable link - is in
+`src/{{ package_name }}/examples/rustfs/`, tested in `tests/examples/`. Once you are
+done with it, delete both folders.
+{%- endif %}
 {%- endmacro %}
 
 {%- macro upgrade_note() -%}
