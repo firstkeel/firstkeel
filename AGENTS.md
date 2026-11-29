@@ -45,7 +45,10 @@ the ones the user turns down.
 
 ## What this is
 
-A Copier Playground. See [README.md](README.md) for the full feature description.
+A project generator: each generated project is one small, independent service. See
+[docs/project_description.md](docs/project_description.md) for its goals, where it is
+and where it is going. Read it before you propose or accept a feature, and push back on
+a request that doesn't serve those goals.
 
 ## Where code goes
 
