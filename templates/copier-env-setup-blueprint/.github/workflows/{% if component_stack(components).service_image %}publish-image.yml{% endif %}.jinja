@@ -1,4 +1,3 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 {%- from "templates/_partials/release.yml.jinja" import verify_job with context -%}
 {%- from "templates/_partials/service_image.yml.jinja" import build_step, name_step, login_step, logout_step with context -%}
 # Publishes a GitHub Release's production image to GitHub's container
@@ -46,7 +45,7 @@ jobs:
       attestations: write
 {%- endif %}
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
       {{ name_step("${{ github.event.release.tag_name }}") | indent(6) }}
@@ -105,7 +104,7 @@ jobs:
       # goes public, the step is skipped.
       - name: Attest the image's build provenance
         if: github.event.repository.visibility == 'public'
-        uses: {{ action("attest") }}
+        uses: {{ github_action("attest") }}
         with:
           subject-name: {% raw %}${{ steps.name.outputs.image }}{% endraw %}
           subject-digest: {% raw %}${{ steps.push.outputs.digest }}{% endraw %}
@@ -116,7 +115,7 @@ jobs:
       # for `gh attestation verify ... --predicate-type https://spdx.dev/Document/v2.3`.
       - name: Attest the image's SBOM
         if: github.event.repository.visibility == 'public'
-        uses: {{ action("attest") }}
+        uses: {{ github_action("attest") }}
         with:
           subject-name: {% raw %}${{ steps.name.outputs.image }}{% endraw %}
           subject-digest: {% raw %}${{ steps.push.outputs.digest }}{% endraw %}
@@ -128,7 +127,7 @@ jobs:
       # published, never of one that failed. The artifact only carries it to
       # the sbom job.
       - name: Hand the SBOM to the sbom job
-        uses: {{ action("upload-artifact") }}
+        uses: {{ github_action("upload-artifact") }}
         with:
           name: sbom
           path: {% raw %}${{ steps.sbom.outputs.path }}{% endraw %}
@@ -148,7 +147,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: {{ action("download-artifact") }}
+      - uses: {{ github_action("download-artifact") }}
         with:
           name: sbom
           path: {% raw %}${{ runner.temp }}{% endraw %}/sbom

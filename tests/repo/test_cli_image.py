@@ -62,13 +62,12 @@ def unpinned(job: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.fixture(scope="module")
 def service_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """A public project with a service image, its actions pinned by SHA like ours."""
+    """A public project with a service image: its actions pinned by SHA like ours."""
     project_dir = tmp_path_factory.mktemp("service") / "project"
     result = render(
         project_dir,
         "project_type=crawler-service",
         "repository_visibility=public",
-        "github_action_lock=sha",
     )
     assert result.returncode == 0, result.stderr
     return project_dir

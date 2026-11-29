@@ -1,4 +1,3 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 # The one place CI installs uv: at the tag of the Dockerfile's uv stage, so CI
 # runs the uv the container does - without `version`, setup-uv installs the
 # newest release. Call it after actions/checkout: it reads the checked-out
@@ -28,7 +27,7 @@ runs:
           exit 1
         fi
         echo "version=$version" >> "$GITHUB_OUTPUT"
-    - uses: {{ action("setup-uv") }}
+    - uses: {{ github_action("setup-uv") }}
       with:
         version: {% raw %}${{ steps.uv.outputs.version }}{% endraw %}
 {%- if 'distributable' in features %}

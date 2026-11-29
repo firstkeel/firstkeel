@@ -42,7 +42,7 @@ services:
   # Its Grafana lets anyone who reaches it in as admin: fine on 127.0.0.1 of
   # your own machine, never on a shared one.
   lgtm:
-    image: {{ docker_image("otel-lgtm", docker_image_lock) }}
+    image: {{ docker_image("otel-lgtm") }}
     environment:
       # Kept local where the image allows, as in the devcontainer: these
       # turn off its usage reports and update checks.
@@ -75,7 +75,7 @@ services:
       - lab
 
   collector:
-    image: {{ docker_image("otel-collector", docker_image_lock) }}
+    image: {{ docker_image("otel-collector") }}
     command:
       - --config=/etc/otelcol/common.yaml
       - --config=/etc/otelcol/logs.yaml

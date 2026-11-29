@@ -44,7 +44,6 @@ SCAN_FILES = (
     ".github/workflows/publish-image.yml",
     "tests/test_scan_gate.py",
 )
-IMAGE_LOCKS = ["digest", "version", "latest"]
 
 
 def workflow(project_dir: Path, name: str) -> dict[Any, Any]:
@@ -83,12 +82,9 @@ def test_the_scan_comes_with_the_production_image(
     assert ("image" in audit["jobs"]) is scanned
 
 
-@pytest.mark.parametrize("lock", IMAGE_LOCKS)
-def test_the_scan_runs_the_grype_the_dockerfile_names(
-    rendered: Rendered, lock: str
-) -> None:
-    project_dir = rendered("project_type=fastapi-service", f"docker_image_lock={lock}")
-    image = docker_image("grype", lock)
+def test_the_scan_runs_the_grype_the_dockerfile_names(rendered: Rendered) -> None:
+    project_dir = rendered("project_type=fastapi-service")
+    image = docker_image("grype")
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert f"\nFROM {image} AS grype\n" in dockerfile
     # Executed, so a regex that stops matching the stage fails here.
@@ -97,12 +93,11 @@ def test_the_scan_runs_the_grype_the_dockerfile_names(
     assert not dependabot_misses_actions(project_dir)
 
 
-@pytest.mark.parametrize("lock", IMAGE_LOCKS)
 def test_the_sbom_comes_from_the_syft_the_dockerfile_names(
-    rendered: Rendered, lock: str
+    rendered: Rendered,
 ) -> None:
-    project_dir = rendered("project_type=fastapi-service", f"docker_image_lock={lock}")
-    image = docker_image("syft", lock)
+    project_dir = rendered("project_type=fastapi-service")
+    image = docker_image("syft")
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     assert f"\nFROM {image} AS syft\n" in dockerfile
     steps = action_steps(project_dir, SBOM_IMAGE)

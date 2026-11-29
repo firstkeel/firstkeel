@@ -223,7 +223,9 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
     assert answers["package_name"] == "custom_package"
     assert answers["project_type"] == "python-package"
-    assert answers["docker_image_lock"] == "digest"
+    # Pins have no question: always digests and SHAs.
+    assert "docker_image_lock" not in answers
+    assert "github_action_lock" not in answers
     license_text = (project_dir / "LICENSE").read_text()
     year = datetime.now(UTC).year
     assert f"Copyright (c) {year} sample-owner\n" in license_text

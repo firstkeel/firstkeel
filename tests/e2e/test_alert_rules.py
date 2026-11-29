@@ -21,9 +21,7 @@ pytestmark = pytest.mark.online
 
 @pytest.fixture(scope="module")
 def promtool() -> Path:
-    return image_file(
-        docker_image("otel-lgtm", "digest"), "/otel-lgtm/prometheus/promtool"
-    )
+    return image_file(docker_image("otel-lgtm"), "/otel-lgtm/prometheus/promtool")
 
 
 @pytest.mark.parametrize("project_type", ["fastapi-service", "crawler-service"])

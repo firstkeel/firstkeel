@@ -9,13 +9,13 @@
   "enabledManagers": ["custom.regex"],
   "customManagers": [
     {
-      "description": "[docker.<key>] pins: a table, fields in the order package, track, floating, version, digest.",
+      "description": "[docker.<key>] pins: a table, fields in the order package, track, version, digest.",
       "customType": "regex",
       "managerFilePatterns": [
         "/^packages/blueprint_kit/src/blueprint_kit/pins/pins\\.toml$/"
       ],
       "matchStrings": [
-        "\\[docker\\.(?<depName>[A-Za-z0-9_-]+)\\]\\n(?:#[^\\n]*\\n)*(?:package = \"(?<packageName>[^\"\\n]+)\"[^\\n]*\\n(?:#[^\\n]*\\n)*)?track = (?:'(?<extractVersion>[^'\\n]+)'|(?<depType>false))[^\\n]*\\n(?:#[^\\n]*\\n)*(?:floating = [^\\n]*\\n(?:#[^\\n]*\\n)*)?version = [\"'](?<currentValue>[^\"'\\n]+)[\"'][^\\n]*\\n(?:#[^\\n]*\\n)*digest = [\"'](?<currentDigest>[^\"'\\n]+)[\"']"
+        "\\[docker\\.(?<depName>[A-Za-z0-9_-]+)\\]\\n(?:#[^\\n]*\\n)*(?:package = \"(?<packageName>[^\"\\n]+)\"[^\\n]*\\n(?:#[^\\n]*\\n)*)?track = (?:'(?<extractVersion>[^'\\n]+)'|(?<depType>false))[^\\n]*\\n(?:#[^\\n]*\\n)*version = [\"'](?<currentValue>[^\"'\\n]+)[\"'][^\\n]*\\n(?:#[^\\n]*\\n)*digest = [\"'](?<currentDigest>[^\"'\\n]+)[\"']"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "docker",
@@ -23,13 +23,13 @@
       "depTypeTemplate": "{{#if depType}}held{{else}}tracked{{/if}}"
     },
     {
-      "description": "[github-tags.<key>] pins: a table, fields in the order package, track, floating, version, digest.",
+      "description": "[github-tags.<key>] pins: a table, fields in the order package, track, version, digest.",
       "customType": "regex",
       "managerFilePatterns": [
         "/^packages/blueprint_kit/src/blueprint_kit/pins/pins\\.toml$/"
       ],
       "matchStrings": [
-        "\\[github-tags\\.(?<depName>[A-Za-z0-9_-]+)\\]\\n(?:#[^\\n]*\\n)*(?:package = \"(?<packageName>[^\"\\n]+)\"[^\\n]*\\n(?:#[^\\n]*\\n)*)?track = (?:'(?<extractVersion>[^'\\n]+)'|(?<depType>false))[^\\n]*\\n(?:#[^\\n]*\\n)*(?:floating = [^\\n]*\\n(?:#[^\\n]*\\n)*)?version = [\"'](?<currentValue>[^\"'\\n]+)[\"'][^\\n]*\\n(?:#[^\\n]*\\n)*digest = [\"'](?<currentDigest>[^\"'\\n]+)[\"']"
+        "\\[github-tags\\.(?<depName>[A-Za-z0-9_-]+)\\]\\n(?:#[^\\n]*\\n)*(?:package = \"(?<packageName>[^\"\\n]+)\"[^\\n]*\\n(?:#[^\\n]*\\n)*)?track = (?:'(?<extractVersion>[^'\\n]+)'|(?<depType>false))[^\\n]*\\n(?:#[^\\n]*\\n)*version = [\"'](?<currentValue>[^\"'\\n]+)[\"'][^\\n]*\\n(?:#[^\\n]*\\n)*digest = [\"'](?<currentDigest>[^\"'\\n]+)[\"']"
       ],
       "datasourceTemplate": "github-tags",
       "versioningTemplate": "semver-coerced",

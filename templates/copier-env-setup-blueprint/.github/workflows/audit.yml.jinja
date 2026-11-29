@@ -1,4 +1,3 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 {%- from "templates/_partials/service_image.yml.jinja" import name_step, login_step, logout_step with context -%}
 # Weekly, so a repo with no pushes still learns of new advisories. GitHub
 # disables scheduled workflows after 60 days of inactivity on public repos;
@@ -27,14 +26,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
       - uses: $/.github/actions/setup-uv
       - name: Install audit tools
         run: uv sync --locked --only-group lint
       # No `npm ci`: npm audit reads only the lockfiles.
-      - uses: {{ action("setup-node") }}
+      - uses: {{ github_action("setup-node") }}
         with:
           node-version-file: package.json
       # GH_TOKEN enables zizmor's online audits; read-only is enough.
@@ -81,7 +80,7 @@ jobs:
       packages: read
     steps:
       # main's .grype.yaml and Grype: what is accepted today, by today's scanner.
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
       {{ name_step("${{ needs.release.outputs.tag }}") | indent(6) }}

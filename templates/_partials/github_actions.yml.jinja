@@ -1,7 +1,0 @@
-{#- Import `with context`: the macros read the answers. -#}
-{%- macro action(key, path="") -%}
-{{ github_action(key, github_action_lock, path) }}
-{%- endmacro -%}
-{%- macro pinned_to() -%}
-{{ {"major": "floating majors", "version": "release tags", "sha": "commit SHAs"}[github_action_lock] }}
-{%- endmacro -%}

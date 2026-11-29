@@ -1,9 +1,0 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import pinned_to with context -%}
-# The workflows pin {{ pinned_to() }}, not SHAs (github_action_lock). Answer
-# `sha` on copier update to drop this file.
-# https://docs.zizmor.sh/audits/#unpinned-uses
-rules:
-  unpinned-uses:
-    config:
-      policies:
-        "*": ref-pin

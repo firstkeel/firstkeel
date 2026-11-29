@@ -1,4 +1,3 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 # Advisory, not a merge gate. Runs where code scanning is available - see the
 # code-scanning job.
 name: CodeQL
@@ -74,10 +73,10 @@ jobs:
       matrix:
         language: [actions, python]
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
-      - uses: {{ action("codeql", "init") }}
+      - uses: {{ github_action("codeql", "init") }}
         with:
           languages: {% raw %}${{ matrix.language }}{% endraw %}
-      - uses: {{ action("codeql", "analyze") }}
+      - uses: {{ github_action("codeql", "analyze") }}

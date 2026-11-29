@@ -39,7 +39,7 @@ def dockerfile_image(stage: str) -> str:
 
 @pytest.fixture(scope="module")
 def collector() -> Path:
-    return image_file(docker_image("otel-collector", "digest"), "/otelcol-k8s")
+    return image_file(docker_image("otel-collector"), "/otelcol-k8s")
 
 
 @pytest.fixture(scope="module")

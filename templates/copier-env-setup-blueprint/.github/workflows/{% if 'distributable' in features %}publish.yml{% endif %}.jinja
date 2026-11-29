@@ -1,4 +1,3 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 {%- from "templates/_partials/release.yml.jinja" import verify_job with context -%}
 # Publishes a GitHub Release to PyPI via Trusted Publishing. An OIDC token is
 # minted only for a run
@@ -47,7 +46,7 @@ jobs:
       # PEP 740 attestations. This job's only: verify never holds it.
       id-token: write
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -61,7 +60,7 @@ jobs:
       # Not `uv publish`: it can't produce PEP 740 attestations. No `password`,
       # so it fails loudly without Trusted Publishing.
       - name: Publish to PyPI
-        uses: {{ action("pypi-publish") }}
+        uses: {{ github_action("pypi-publish") }}
         with:
           attestations: true
           print-hash: true

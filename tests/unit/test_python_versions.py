@@ -53,16 +53,12 @@ def test_every_version_has_a_base_image_on_its_line() -> None:
     # together, and pins.toml free of python images no answer pulls.
     images = load_pins()[Datasource.DOCKER]
     versions = catalog.load_python_versions()
-    newest = max(version.line for version in versions.values())
     for version in versions.values():
         image = images[version.image]
         assert image.package == "python", version.name
         # The line moves by hand, with versions.toml - never by a refresh.
         assert image.held, version.name
         assert image.version == f"{version.line}-slim", version.name
-        # `slim` is the newest line's - an older line floats on its own tag.
-        floating = "slim" if version.line == newest else None
-        assert image.floating == floating, version.name
     python_images = {key for key, image in images.items() if image.package == "python"}
     assert python_images == {version.image for version in versions.values()}
 

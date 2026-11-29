@@ -7,11 +7,11 @@ import yaml
 from jinja2 import Environment
 
 from blueprint_kit.copier_extension import CopierExtension
-from blueprint_kit.pins.catalog import Datasource, docker_image
+from blueprint_kit.pins.catalog import docker_image
 from blueprint_kit.project_types.catalog import Feature, project_types
 from blueprint_kit.python.catalog import python_version_spec, supported_python_lines
 from tests.paths import COPIER_YML
-from tests.rendering import PINS, PROJECT_TYPES, PYTHON_VERSIONS, Rendered
+from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, Rendered
 from tests.workflows import SETUP_UV
 
 
@@ -59,8 +59,7 @@ def test_python_version_reaches_every_file(
         assert "strategy" not in test_job
         assert "python-version" not in setup_uv
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
-    # The default docker_image_lock: version tag and digest.
-    base = docker_image(spec.image, "digest")
+    base = docker_image(spec.image)
     assert f"\nFROM {base} AS base\n" in dockerfile
     assert (project_dir / "tests/test_python_version_consistency.py").is_file()
     answers = yaml.safe_load((project_dir / ".copier-answers.yml").read_text())
@@ -70,24 +69,11 @@ def test_python_version_reaches_every_file(
 
 
 @pytest.mark.parametrize("python_version", PYTHON_VERSIONS)
-def test_image_lock_choices_show_the_chosen_python(python_version: str) -> None:
-    # Copier renders choice labels - render them the same way, for the image
-    # the python_version answer pulls.
+def test_python_image_is_the_chosen_lines(python_version: str) -> None:
+    # Copier renders the computed default - render it the same way.
     questions = yaml.safe_load(COPIER_YML.read_text())
     env = Environment(extensions=[CopierExtension])
     python_image = env.from_string(questions["python_image"]["default"]).render(
         python_version=python_version
     )
     assert python_image == python_version_spec(python_version).image
-    labels = {
-        answer: env.from_string(label).render(python_image=python_image)
-        for label, answer in questions["docker_image_lock"]["choices"].items()
-    }
-    image = PINS[Datasource.DOCKER][python_image]
-    assert image.version is not None
-    tagged = f"{image.package}:{image.version}"
-    assert labels["latest"].endswith(
-        f"({image.package}:{image.floating_ref(image.version)})"
-    )
-    assert labels["version"].endswith(f"({tagged})")
-    assert labels["digest"].endswith(f"({tagged}@sha256:...)")

@@ -51,11 +51,6 @@ _DIGEST: Mapping[Datasource, Callable[[str, str], str]] = {
     Datasource.DOCKER: lambda package, tag: docker.get_latest_digest(package, tag),
     Datasource.GITHUB_TAGS: lambda package, tag: github_tags.get_commit(package, tag),
 }
-_REF: Mapping[Datasource, Callable[[str, str], object]] = {
-    # A HEAD of the manifest: it fails when the tag doesn't exist.
-    Datasource.DOCKER: lambda package, ref: docker.get_latest_digest(package, ref),
-    Datasource.GITHUB_TAGS: lambda package, ref: github_tags.require_ref(package, ref),
-}
 
 
 def _latest_version(pin: Pin) -> str:
@@ -75,16 +70,11 @@ def refreshed(pin: Pin) -> Pin:
     """
     Look up where a pin stands now.
 
-    Also makes sure its floating ref exists, so pins.toml never holds a pin
-    `docker_image_lock: latest` or `github_action_lock: major` can't render.
-
     Returns:
         Pin: The pin at its track's newest version, with that version's digest.
     """
     version = _latest_version(pin)
     digest = _DIGEST.get(pin.datasource)
-    if pin.floating is not None:
-        _REF[pin.datasource](pin.package, pin.floating_ref(version))
     return replace(
         pin,
         version=version,
@@ -125,7 +115,7 @@ def in_step(current: Pins, names: Mapping[Ecosystem, set[str]]) -> Pins:
         for key in entries.keys() - names[ecosystem]:
             del entries[key]
         for key in names[ecosystem] - entries.keys():
-            entries[key] = Pin(datasource, key, key, None, False, None, None, None)
+            entries[key] = Pin(datasource, key, key, None, False, None, None)
     return wanted
 
 

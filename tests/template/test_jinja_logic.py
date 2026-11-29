@@ -97,10 +97,6 @@ BASELINE: Final[dict[tuple[str, str, str], tuple[int, str]]] = {
         3,
         "gated_jobs collects the jobs features add, each where the job is defined",
     ),
-    (f"{BLUEPRINT}CONTRIBUTING.md.jinja", TOP_LEVEL, "elif"): (
-        1,
-        "a text per github_action_lock and per docker_image_lock answer",
-    ),
     (f"{BLUEPRINT}README.md.jinja", TOP_LEVEL, "data-shaping"): (
         3,
         "selects the chosen databases and tools that have services or examples",

@@ -16,8 +16,6 @@ from blueprint_kit.validation import (
     PROJECT_NAME_MAX_LENGTH,
 )
 from tests.rendering import (
-    ACTION_LOCKS,
-    IMAGE_LOCKS,
     PROJECT_TYPES,
     Rendered,
     render,
@@ -52,12 +50,10 @@ LONGEST_NAMES = (
 
 
 @pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
-@pytest.mark.parametrize("lock", ACTION_LOCKS)
 def test_rendered_workflows_pass_zizmor(
-    rendered: Rendered, lock: str, databases: list[str], web_automation: list[str]
+    rendered: Rendered, databases: list[str], web_automation: list[str]
 ) -> None:
     project_dir = rendered(
-        f"github_action_lock={lock}",
         f"databases={json.dumps(databases)}",
         f"web_automation={json.dumps(web_automation)}",
     )
@@ -152,18 +148,15 @@ def test_generated_rumdl_blocks_dead_links(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)
-@pytest.mark.parametrize("lock", IMAGE_LOCKS)
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
 def test_rendered_dockerfile_passes_hadolint(
     rendered: Rendered,
     project_type: str,
-    lock: str,
     databases: list[str],
     web_automation: list[str],
 ) -> None:
     project_dir = rendered(
         f"project_type={project_type}",
-        f"docker_image_lock={lock}",
         f"databases={json.dumps(databases)}",
         f"web_automation={json.dumps(web_automation)}",
     )
@@ -176,23 +169,21 @@ def test_rendered_dockerfile_passes_hadolint(
         check=False,
     )
     assert hadolint.returncode == 0, hadolint.stdout + hadolint.stderr
-    # Floating tags are waived only where the answer asked for them.
-    config = (project_dir / ".hadolint.yaml").read_text()
-    assert ("DL3007" in config) is (lock == "latest")
+    # Every image is pinned, so `latest` (DL3007) is never waived.
+    assert "DL3007" not in (project_dir / ".hadolint.yaml").read_text()
 
 
-@pytest.mark.parametrize("lock", IMAGE_LOCKS)
-def test_ci_installs_the_containers_lint_tools(rendered: Rendered, lock: str) -> None:
+def test_ci_installs_the_containers_lint_tools(rendered: Rendered) -> None:
     # Each copied out of the image its stage names - by the container's build
     # and by CI's lint job alike.
-    project_dir = rendered(f"docker_image_lock={lock}")
+    project_dir = rendered()
     dockerfile = (project_dir / ".devcontainer/Dockerfile").read_text()
     for tool, path in IMAGE_TOOLS.items():
-        assert f"\nFROM {docker_image(tool, lock)} AS {tool}\n" in dockerfile
+        assert f"\nFROM {docker_image(tool)} AS {tool}\n" in dockerfile
         copy = f"\nCOPY --from={tool} {path} /usr/local/bin/{tool}\n"
         assert copy in dockerfile
     assert lint_tool_images(project_dir) == {
-        tool: docker_image(tool, lock) for tool in IMAGE_TOOLS
+        tool: docker_image(tool) for tool in IMAGE_TOOLS
     }
     assert action_callers(project_dir, LINT_TOOLS) == {"ci.yml:lint"}
 

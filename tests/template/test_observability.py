@@ -59,7 +59,7 @@ def test_otel_lgtm_is_a_dev_only_service(
     services = compose["services"]
     assert list(services) == ["workspace", *databases, "otel-lgtm"]
     viewer = services["otel-lgtm"]
-    assert viewer["image"] == docker_image("otel-lgtm", "digest")
+    assert viewer["image"] == docker_image("otel-lgtm")
     # Forwarded by VS Code, never published; no volume to outlive a rebuild,
     # only the starter dashboards, read-only.
     assert "ports" not in viewer
