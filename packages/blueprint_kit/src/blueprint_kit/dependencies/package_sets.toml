@@ -83,6 +83,10 @@ python.runtime = ["neo4j"]
 [sets.redis]
 python.runtime = ["redis"]
 
+# S3 and S3-compatible object storage - see docs/architecture/components.md.
+[sets.obstore]
+python.runtime = ["obstore"]
+
 [sets.crawlee]
 python.runtime = ["crawlee[parsel]"]
 

@@ -43,6 +43,36 @@ services:
       - cp-network
     command: sleep infinity
 
+  # The template's rustfs service, as a generated project renders it - for
+  # running a generated project's object storage tests against a real server
+  # (AWS_ENDPOINT_URL=http://rustfs:9000). Nothing in this repository's own
+  # suite needs it, so master doesn't wait for it.
+  rustfs:
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    environment:
+      RUSTFS_ACCESS_KEY: dev-only-access-key
+      RUSTFS_SECRET_KEY: dev-only-secret-key
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_OBS_LOG_DIRECTORY: ""
+      RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS: ""
+      RUSTFS_BOOTSTRAP_ENDPOINT: "http://127.0.0.1:9000"
+    volumes:
+      - ./rustfs/buckets.json:/etc/rustfs/bootstrap/buckets.json:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "curl --fail --silent --output /dev/null http://127.0.0.1:9000/health/ready"
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - NET_RAW
+    networks:
+      - cp-network
+
 networks:
   cp-network:
 

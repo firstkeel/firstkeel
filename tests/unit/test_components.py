@@ -30,7 +30,9 @@ from blueprint_kit.components.model import (
     ASKED_WITH,
     DEV_USER,
     MACROS,
+    NO_CHOICE,
     REQUIRED_MACROS,
+    SINGLE_CHOICE,
     Category,
     Component,
     Ignore,
@@ -96,7 +98,12 @@ def test_every_asked_category_is_a_question() -> None:
     for category in ASKED:
         question = questions[category]
         assert f"component_choices('{category}')" in question["choices"]
-        assert question["multiselect"] is True
+        # A single choice answers one name, NO_CHOICE by default.
+        if category in SINGLE_CHOICE:
+            assert question["multiselect"] is False
+            assert question["default"] == NO_CHOICE
+        else:
+            assert question["multiselect"] is True
     assert Category.APP not in ASKED
     # Every offered component sits in an asked category, or a project type
     # picks it (tests/unit/test_project_types.py).
@@ -119,6 +126,12 @@ def test_choices_offer_a_category_in_catalog_order() -> None:
         "playwright",
     ]
     assert list(component_choices("notebooks").values()) == ["marimo"]
+    # A single choice offers "none" first.
+    assert component_choices("object_storage") == {
+        "None": "none",
+        "RustFS (S3-compatible object storage)": "rustfs",
+        "RustFS, with its web console": "rustfs-console",
+    }
     assert list(component_choices("dataframes").values()) == [
         "pandas",
         "polars",
@@ -194,13 +207,19 @@ def test_the_dev_user_is_never_root() -> None:
 def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
     # Everything at once: no two components claim the same port or volume. The
     # web API brings OpenTelemetry, which a telemetry viewer needs.
-    answers = {
+    # A single-choice category's last choice requires the others it varies.
+    answers: dict[str, str | list[str]] = {
         category: [
             item.name
             for item in CATALOG
             if item.category == category and not item.selected_with
         ]
         for category in ASKED
+        if category not in SINGLE_CHOICE
+    }
+    answers |= {
+        category: list(component_choices(category).values())[-1]
+        for category in SINGLE_CHOICE
     }
     chosen = resolve_components(app=["web-api"], **answers)
     assert set(chosen) == {
@@ -248,7 +267,7 @@ def test_every_component_but_the_conflicting_ones_resolves_together() -> None:
         ((spec("a", named_volumes={"home": ""}),), "named volume 'home' mounts at"),
         (
             (spec("a", ports=(Port(80, "A", service="a"),)),),
-            "port 80 is on service 'a' - a port is on the workspace or",
+            "port 80 is on service 'a' - a port is on the workspace, on the",
         ),
         (
             (spec("a", service=SERVICE, ports=(Port(80, "A", service="b"),)),),
@@ -270,6 +289,42 @@ def test_a_port_may_be_on_the_components_own_service() -> None:
     assert list(check_catalog([spec("a", service=SERVICE, ports=(port,))])) == ["a"]
     assert port.forward == "a:80"
     assert Port(80, "A").forward == 80
+
+
+def test_a_port_may_be_on_a_required_components_service() -> None:
+    # A variant, like rustfs-console, forwards a port of the server it brings.
+    server = spec("server", service=SERVICE)
+    variant = spec("variant", requires=("server",), ports=(Port(81, "B", "server"),))
+    assert list(check_catalog([server, variant])) == ["server", "variant"]
+
+
+def test_a_port_is_never_on_a_required_component_without_a_service() -> None:
+    plain = spec("plain")
+    variant = spec("variant", requires=("plain",), ports=(Port(81, "B", "plain"),))
+    with pytest.raises(ComponentError, match="port 81 is on service 'plain'"):
+        check_catalog([plain, variant])
+
+
+@pytest.mark.parametrize(
+    ("mounts", "error"),
+    [
+        ({"/etc/a.json": "/a.json"}, r"mount '/etc/a\.json' - name the file from"),
+        ({"../a.json": "/a.json"}, r"mount '\.\./a\.json' - name the file from"),
+        ({"": "/a.json"}, "mount '' - name the file from"),
+        ({"a.json": "a.json"}, r"goes to 'a\.json' - give an absolute path"),
+    ],
+)
+def test_a_mount_is_a_project_file_at_an_absolute_path(
+    mounts: dict[str, str], error: str
+) -> None:
+    service = Service(port=1, data_path=None, healthcheck="true", mounts=mounts)
+    with pytest.raises(ComponentError, match=error):
+        check_catalog([spec("a", service=service)])
+
+
+def test_no_component_takes_the_no_choice_name() -> None:
+    with pytest.raises(ComponentError, match="'none' takes the name"):
+        check_catalog([spec(NO_CHOICE, Category.OBJECT_STORAGE)])
 
 
 # --- resolving the answers --------------------------------------------------------
@@ -299,6 +354,37 @@ def test_selected_with_waits_for_every_trigger(use_catalog: Any) -> None:
     )
 
 
+def test_an_any_of_trigger_holds_with_any_of_its_members(use_catalog: Any) -> None:
+    # The dataframe libraries' `-runtime` specs: a library, and a database or
+    # object storage.
+    sources = frozenset({"databases", "object_storage"})
+    use_catalog(
+        spec("db"),
+        spec("store", Category.OBJECT_STORAGE),
+        # Not DATAFRAMES, whose ASKED_WITH would refuse a library alone.
+        spec("lib", Category.NOTEBOOKS),
+        spec("lib-runtime", Category.NOTEBOOKS, selected_with=("lib", sources)),
+    )
+    assert resolve_components(notebooks=["lib"]) == ("lib",)
+    assert resolve_components(databases=["db"]) == ("db",)
+    assert resolve_components(databases=["db"], notebooks=["lib"]) == (
+        "db",
+        "lib",
+        "lib-runtime",
+    )
+    assert resolve_components(object_storage="store", notebooks=["lib"]) == (
+        "store",
+        "lib",
+        "lib-runtime",
+    )
+
+
+def test_an_any_of_trigger_names_only_known_components() -> None:
+    triggers = (frozenset({"databases", "nope"}),)
+    with pytest.raises(ComponentError, match="selected_with names unknown 'nope'"):
+        check_catalog([spec("a", selected_with=triggers)])
+
+
 def test_what_is_required_can_select_more(use_catalog: Any) -> None:
     # A component a requirement brings counts as chosen for selected_with.
     use_catalog(
@@ -311,6 +397,40 @@ def test_what_is_required_can_select_more(use_catalog: Any) -> None:
 
 def test_the_answers_order_never_matters() -> None:
     assert resolve_components(databases=["redis", "sqlite"]) == ("sqlite", "redis")
+
+
+@pytest.mark.parametrize(
+    ("answer", "chosen"),
+    [
+        ("none", ()),
+        ("rustfs", ("rustfs",)),
+        # The variant brings the server it varies.
+        ("rustfs-console", ("rustfs", "rustfs-console")),
+    ],
+)
+def test_a_single_choice_answers_one_name(answer: str, chosen: tuple[str, ...]) -> None:
+    assert resolve_components(object_storage=answer) == chosen
+
+
+@pytest.mark.parametrize(
+    ("answers", "error"),
+    [
+        (
+            {"object_storage": ["rustfs"]},
+            r"object_storage takes one component, got \['rustfs'\] - answer one",
+        ),
+        (
+            {"databases": "sqlite"},
+            r"databases takes a list of components, got 'sqlite' - answer \[sqlite\]",
+        ),
+        ({"object_storage": "sqlite"}, "unknown object_storage answer 'sqlite'"),
+    ],
+)
+def test_an_answer_of_the_wrong_shape_is_refused(
+    answers: dict[str, str | list[str]], error: str
+) -> None:
+    with pytest.raises(ComponentError, match=error):
+        resolve_components(**answers)
 
 
 @pytest.mark.parametrize(

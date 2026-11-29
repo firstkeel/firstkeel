@@ -11,7 +11,8 @@
 # Adding a category: a member of Category and ASKED (model.py), a module with
 # its COMPONENTS, and a copier.yml question of the same name passed to
 # resolve_components(). A conditional one also goes in ASKED_WITH, and its
-# question's `when:` calls is_asked().
+# question's `when:` calls is_asked(). A category of alternatives also goes in
+# SINGLE_CHOICE: its question has `multiselect: false` and `default: none`.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
@@ -25,6 +26,7 @@ from blueprint_kit.components import (
     harnesses,
     lab,
     notebooks,
+    object_storage,
     observability,
     web_automation,
 )
@@ -33,6 +35,9 @@ from blueprint_kit.components.model import (
     ASKED_WITH,
     DEPENDABOT_ECOSYSTEMS,
     DEV_USER,
+    NO_CHOICE,
+    NO_CHOICE_LABEL,
+    SINGLE_CHOICE,
     Category,
     Component,
     Ignore,
@@ -46,6 +51,7 @@ CATALOG: tuple[Component, ...] = (
     *app.COMPONENTS,
     *harnesses.COMPONENTS,
     *databases.COMPONENTS,
+    *object_storage.COMPONENTS,
     *web_automation.COMPONENTS,
     *notebooks.COMPONENTS,
     *dataframes.COMPONENTS,
@@ -71,13 +77,22 @@ class ComponentError(ValueError):
     """A component, or a choice of them, breaks a rule - the message names it."""
 
 
+def _trigger_names(triggers: Iterable[str | frozenset[str]]) -> tuple[str, ...]:
+    """Every name selected_with's triggers mention, an any-of set's in order."""
+    return tuple(
+        name
+        for trigger in triggers
+        for name in ((trigger,) if isinstance(trigger, str) else sorted(trigger))
+    )
+
+
 def _check_references(component: Component, known: Mapping[str, Component]) -> None:
     where = f"component {component.name!r}"
     categories = {str(category) for category in Category}
     for field_name, names in (
         ("requires", component.requires),
         ("conflicts", component.conflicts),
-        ("selected_with", component.selected_with),
+        ("selected_with", _trigger_names(component.selected_with)),
     ):
         for name in names:
             if name == component.name:
@@ -103,15 +118,34 @@ def _check_named_volumes(component: Component) -> None:
             )
 
 
-def _check_ports(component: Component) -> None:
+def _check_ports(component: Component, known: Mapping[str, Component]) -> None:
+    # Whose services the port may be on: its own, or one it requires - a
+    # variant like rustfs-console forwards a port of the server it brings.
+    owners = {component.name, *component.requires}
     for port in component.ports:
         if port.service is not None and (
-            port.service != component.name or component.service is None
+            port.service not in owners or known[port.service].service is None
         ):
             raise ComponentError(
                 f"component {component.name!r}: port {port.number} is on service "
-                f"{port.service!r} - a port is on the workspace or on the "
-                "component's own service"
+                f"{port.service!r} - a port is on the workspace, on the "
+                "component's own service or on one it requires"
+            )
+
+
+def _check_mounts(component: Component) -> None:
+    mounts = {} if component.service is None else component.service.mounts
+    for source, target in mounts.items():
+        relative = PurePosixPath(source)
+        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+            raise ComponentError(
+                f"component {component.name!r}: mount {source!r} - name the file "
+                "from the repository root, like '.devcontainer/tool/config.json'"
+            )
+        if not target.startswith("/"):
+            raise ComponentError(
+                f"component {component.name!r}: mount {source!r} goes to "
+                f"{target!r} - give an absolute path in the container"
             )
 
 
@@ -149,12 +183,18 @@ def check_catalog(catalog: Iterable[Component]) -> dict[str, Component]:
                 f"component {component.name!r} is named after a category - "
                 "selected_with couldn't tell the two apart"
             )
+        if component.name == NO_CHOICE:
+            raise ComponentError(
+                f"component {component.name!r} takes the name a single-choice "
+                "question answers for none of them"
+            )
         known[component.name] = component
     for component in known.values():
         where = f"component {component.name!r}"
         _check_references(component, known)
         _check_named_volumes(component)
-        _check_ports(component)
+        _check_ports(component, known)
+        _check_mounts(component)
         _check_dependabot(component)
         if component.category is not Category.APP:
             if component.service_image is not None:
@@ -198,21 +238,25 @@ def component_choices(category: str) -> dict[str, str]:
 
     Returns:
         dict[str, str]: Each offered component's label mapped to its name, in
-            catalog order - never the ones only selected with others.
+            catalog order - never the ones only selected with others. A
+            single-choice category offers NO_CHOICE first.
 
     Raises:
         ComponentError: If the category isn't one copier.yml asks about.
     """
     if category not in ASKED:
         raise ComponentError(f"{category!r} is no question - expected one of {ASKED}")
-    return {
+    none = {NO_CHOICE_LABEL: NO_CHOICE} if category in SINGLE_CHOICE else {}
+    return none | {
         spec.label: spec.name
         for spec in components().values()
         if spec.category == category and not spec.selected_with
     }
 
 
-def _holds(trigger: str, selected: set[str]) -> bool:
+def _holds(trigger: str | frozenset[str], selected: set[str]) -> bool:
+    if not isinstance(trigger, str):
+        return any(_holds(member, selected) for member in trigger)
     if trigger in {str(category) for category in Category}:
         return any(components()[name].category == trigger for name in selected)
     return trigger in selected
@@ -292,12 +336,29 @@ def check_selection(selected: list[Component]) -> None:
     _unique("volume", volumes)
 
 
-def _chosen(answers: Mapping[str, Iterable[str]]) -> set[str]:
+def _answer_names(category: str, answer: str | Iterable[str]) -> Iterable[str]:
+    """A question's answer as the names it chose - one at most for a single choice."""
+    if category not in SINGLE_CHOICE:
+        if isinstance(answer, str):
+            raise ComponentError(
+                f"{category} takes a list of components, got {answer!r} - "
+                f"answer [{answer}]"
+            )
+        return answer
+    if not isinstance(answer, str):
+        raise ComponentError(
+            f"{category} takes one component, got {list(answer)!r} - answer one "
+            f"of its choices, or {NO_CHOICE!r}"
+        )
+    return () if answer == NO_CHOICE else (answer,)
+
+
+def _chosen(answers: Mapping[str, str | Iterable[str]]) -> set[str]:
     chosen: set[str] = set()
-    for category, names in answers.items():
+    for category, answer in answers.items():
         if category not in {str(c) for c in Category}:
             raise ComponentError(f"unknown category {category!r}")
-        for name in names:
+        for name in _answer_names(category, answer):
             spec = components().get(name)
             if spec is None or spec.category != category or spec.selected_with:
                 raise ComponentError(f"unknown {category} answer {name!r}")
@@ -305,20 +366,22 @@ def _chosen(answers: Mapping[str, Iterable[str]]) -> set[str]:
     return chosen
 
 
-def resolve_components(**answers: Iterable[str]) -> tuple[str, ...]:
+def resolve_components(**answers: str | Iterable[str]) -> tuple[str, ...]:
     """
     Turn the answers into every component the project gets.
 
     Each keyword is a category - an asked one's question, or `app` for the
-    project type's - and its value the components chosen there.
+    project type's - and its value the components chosen there: a list, or
+    one name (NO_CHOICE for none) for a single-choice category.
 
     Returns:
         tuple[str, ...]: The chosen components, what they require and what
             they select together - in catalog order.
 
     Raises:
-        ComponentError: If an answer names no component of its category, or
-            the components break a rule together.
+        ComponentError: If an answer names no component of its category, is
+            one name where a list is asked or the reverse, or the components
+            break a rule together.
     """
     selected = _close(_chosen(answers))
     ordered = [spec for spec in components().values() if spec.name in selected]
@@ -326,7 +389,7 @@ def resolve_components(**answers: Iterable[str]) -> tuple[str, ...]:
     return tuple(spec.name for spec in ordered)
 
 
-def is_asked(category: str, **answers: Iterable[str]) -> bool:
+def is_asked(category: str, **answers: str | Iterable[str]) -> bool:
     """
     Tell whether copier.yml asks a category's question, for its `when:`.
 

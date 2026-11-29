@@ -144,6 +144,16 @@ floating = "{major}-trixie"
 version = "8.12.0-trixie"
 digest = "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed"
 
+# RustFS 1.x: a new major may change how /data is laid out - read its release
+# notes before moving the track.
+[docker.rustfs]
+package = "rustfs/rustfs"
+track = '1\.\d+\.\d+'
+# No `1` tag to float on.
+floating = "latest"
+version = "1.0.7"
+digest = "sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
+
 [docker.otel-lgtm]
 package = "grafana/otel-lgtm"
 track = '\d+\.\d+\.\d+'
@@ -234,10 +244,11 @@ fastapi = { version = "0.165.0" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
 httpx2 = { version = "2.16.2" }
-hypothesis = { version = "6.170.23" }
+hypothesis = { version = "6.170.24" }
 marimo = { version = "0.26.0" }
 mypy = { version = "2.4.1" }
 neo4j = { version = "6.4.1" }
+obstore = { version = "0.12.1" }
 opentelemetry-api = { version = "1.45.2" }
 opentelemetry-exporter-otlp-proto-http = { version = "1.45.2" }
 opentelemetry-sdk = { version = "1.45.2" }
@@ -256,7 +267,7 @@ pytest-xdist = { version = "3.8.0" }
 qdrant-client = { version = "1.20.0" }
 redis = { version = "8.2.0" }
 ruff = { version = "0.17.6" }
-rumdl = { version = "0.3.8" }
+rumdl = { version = "0.3.9" }
 sqlalchemy = { version = "2.1.9" }
 tombi = { version = "1.11.3" }
 typos = { version = "1.52.2" }

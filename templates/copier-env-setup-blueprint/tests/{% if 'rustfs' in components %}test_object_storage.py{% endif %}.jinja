@@ -1,0 +1,68 @@
+"""
+Tests for {{ package_name }}.object_storage - against a real server.
+
+The devcontainer's rustfs service, or CI's service container: both set the
+AWS_* variables and S3_BUCKET these connect with. Each test writes under a
+prefix of its own, which it deletes - never one of the developer's objects.
+"""
+
+import os
+import uuid
+from collections.abc import Iterator
+
+import obstore
+import pytest
+from obstore.store import S3Store
+
+from {{ package_name }}.environment import EnvironmentVariableError
+from {{ package_name }}.object_storage import (
+    connect,
+    first_keys,
+    main,
+)
+
+
+@pytest.fixture
+def store() -> S3Store:
+    return connect()
+
+
+@pytest.fixture
+def prefix(store: S3Store) -> Iterator[str]:
+    """A prefix nothing is under yet - emptied afterwards, whatever a test left."""
+    name = f"test-{uuid.uuid4().hex}/"
+    yield name
+    left = [
+        meta["path"] for chunk in obstore.list(store, prefix=name) for meta in chunk
+    ]
+    if left:
+        obstore.delete(store, left)
+
+
+def test_an_object_reads_back_as_written(store: S3Store, prefix: str) -> None:
+    obstore.put(store, f"{prefix}greeting.txt", b"hello")
+
+    assert obstore.get(store, f"{prefix}greeting.txt").bytes() == b"hello"
+
+
+def test_first_keys_lists_what_is_under_the_prefix(store: S3Store, prefix: str) -> None:
+    assert first_keys(prefix) == []
+    keys = [f"{prefix}{name}" for name in ("a.txt", "b.txt", "c.txt")]
+    for key in keys:
+        obstore.put(store, key, b"")
+
+    assert sorted(first_keys(prefix)) == keys
+    assert len(first_keys(prefix, limit=2)) == 2
+
+
+def test_main_logs_the_bucket(capsys: pytest.CaptureFixture[str]) -> None:
+    main()
+
+    assert f"Bucket {os.environ['S3_BUCKET']}, first keys: " in capsys.readouterr().err
+
+
+def test_connect_names_a_missing_bucket(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("S3_BUCKET", raising=False)
+
+    with pytest.raises(EnvironmentVariableError, match="S3_BUCKET is not set"):
+        connect()
