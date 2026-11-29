@@ -38,6 +38,7 @@ class Category(StrEnum):
     APP = "app"
     HARNESSES = "harnesses"
     DATABASES = "databases"
+    OBJECT_STORAGE = "object_storage"
     WEB_AUTOMATION = "web_automation"
     NOTEBOOKS = "notebooks"
     DATAFRAMES = "dataframes"
@@ -49,6 +50,7 @@ class Category(StrEnum):
 ASKED: tuple[Category, ...] = (
     Category.HARNESSES,
     Category.DATABASES,
+    Category.OBJECT_STORAGE,
     Category.WEB_AUTOMATION,
     Category.NOTEBOOKS,
     Category.DATAFRAMES,
@@ -60,13 +62,26 @@ ASKED: tuple[Category, ...] = (
 # chosen. copier.yml's `when:` asks is_asked(); an answer given anyway
 # (`--data`) fails the render.
 ASKED_WITH: Mapping[Category, frozenset[str]] = {
-    Category.DATAFRAMES: frozenset({Category.DATABASES, Category.NOTEBOOKS}),
+    # Each reads data: Polars, pandas and PyArrow read s3:// paths too.
+    Category.DATAFRAMES: frozenset(
+        {Category.DATABASES, Category.NOTEBOOKS, Category.OBJECT_STORAGE}
+    ),
     # Nothing to show without it - see docs/architecture/observability.md.
     Category.OBSERVABILITY: frozenset({"opentelemetry"}),
     # It runs the production image's telemetry - see
     # docs/architecture/observability.md.
     Category.LAB: frozenset({"opentelemetry"}),
 }
+
+# Categories answered with one component, not a list: their copier.yml question
+# has `multiselect: false` and offers NO_CHOICE first. Two of their components
+# would do the same job - two S3 servers serve one API. See "A category of
+# alternatives is a single choice" in docs/architecture/components.md.
+SINGLE_CHOICE: frozenset[Category] = frozenset({Category.OBJECT_STORAGE})
+# A single-choice question's answer for "none of them" - no component may take
+# the name.
+NO_CHOICE: Final = "none"
+NO_CHOICE_LABEL: Final = "None"
 
 
 @dataclass(frozen=True)
@@ -90,6 +105,11 @@ class Service:
     # Fixed settings of its own, wherever it runs - compose, CI, the labs. A
     # value a credential or a host decides goes in its partial's service_env.
     environment: Mapping[str, str] = field(default_factory=dict)
+    # The project's own files mounted read-only into its compose service: the
+    # path from the repository root -> where it mounts. Compose only: CI's
+    # service containers start before the checkout, so its partial's
+    # ci_test_setup must do without them.
+    mounts: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -136,8 +156,8 @@ class Port:
 
     number: int
     label: str
-    # The component's own compose service, when the port is on it rather than
-    # on the workspace.
+    # The compose service it is on, when not the workspace: the component's
+    # own, or that of a component it requires.
     service: str | None = None
 
     @property
@@ -182,9 +202,10 @@ class Component:
     # Pulled in whether chosen or not.
     requires: tuple[str, ...] = ()
     conflicts: tuple[str, ...] = ()
-    # Never offered: chosen automatically when all of these (component or
-    # category names) are.
-    selected_with: tuple[str, ...] = ()
+    # Never offered: chosen automatically when all of these triggers hold. A
+    # trigger is a component or category name, or a set of them that holds
+    # when any of its members does.
+    selected_with: tuple[str | frozenset[str], ...] = ()
     # Has src/<package>/examples/<name>/, behind include_examples.
     example: bool = False
     # copier.yml questions asked only when it is chosen, via

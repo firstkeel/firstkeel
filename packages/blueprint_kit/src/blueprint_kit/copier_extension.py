@@ -24,6 +24,7 @@ from blueprint_kit.components.catalog import (
     resolve_components,
 )
 from blueprint_kit.components.model import DEV_USER
+from blueprint_kit.components.object_storage import DEVELOPMENT_BUCKET
 from blueprint_kit.components.partials import contributions
 from blueprint_kit.github.token.url_generation import get_pat_url_for_ai_agents
 from blueprint_kit.github.user import get_default_email, get_default_username
@@ -118,6 +119,7 @@ class CopierExtension(Extension):
         environment.globals["component_stack"] = component_stack
         environment.globals["component"] = component
         environment.globals["dev_user"] = DEV_USER
+        environment.globals["DEVELOPMENT_BUCKET"] = DEVELOPMENT_BUCKET
         environment.globals["contributions"] = contributions
         environment.globals["project_type_choices"] = project_type_choices
         environment.globals["project_type_spec"] = project_type_spec

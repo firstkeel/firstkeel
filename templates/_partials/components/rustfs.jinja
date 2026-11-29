@@ -1,0 +1,82 @@
+{%- set server = component("rustfs").service %}
+
+{%- macro workspace_env(host, credential) -%}
+{% filter reflow_text(width=82, prefix="# ") %}
+{#- docker-compose.yml and ci.yml indent this by 6. #}
+The AWS SDKs' own variables, which obstore reads itself: src/{{ package_name }}/object_storage.py
+names only the bucket. In production, leave out AWS_ENDPOINT_URL and AWS_ALLOW_HTTP to
+reach AWS S3, or set them to another S3-compatible service.
+{% endfilter %}
+AWS_ENDPOINT_URL: http://{{ host }}:{{ server.port }}
+# Plain HTTP, which only the project network carries.
+AWS_ALLOW_HTTP: "true"
+AWS_REGION: us-east-1
+AWS_ACCESS_KEY_ID: {{ credential("RUSTFS_ACCESS_KEY") }}
+AWS_SECRET_ACCESS_KEY: {{ credential("RUSTFS_SECRET_KEY") }}
+# One of the buckets in .devcontainer/rustfs/buckets.json.
+S3_BUCKET: {{ DEVELOPMENT_BUCKET }}
+{%- endmacro %}
+
+{%- macro service_env(credential) -%}
+RUSTFS_ACCESS_KEY: {{ credential("RUSTFS_ACCESS_KEY") }}
+RUSTFS_SECRET_KEY: {{ credential("RUSTFS_SECRET_KEY") }}
+# The web console, on its own port: only with "RustFS, with its web console".
+RUSTFS_CONSOLE_ENABLE: "{{ 'true' if 'rustfs-console' in components else 'false' }}"
+# Logs on stdout only; the console answers its own origin only; the
+# entrypoint creates buckets.json's buckets at this address once it's ready.
+{%- for name, value in server.environment | items %}
+{{ name }}: {{ value | tojson }}
+{%- endfor %}
+{%- endmacro %}
+
+{%- macro service_keys() -%}
+# As it starts, the image's entrypoint creates the buckets in
+# .devcontainer/rustfs/buckets.json, with public access blocked: add a name
+# there and restart the service for another. CI's service container can't
+# mount the file - its test job creates the same buckets.
+{%- endmacro %}
+
+{%- macro env_example() -%}
+# RustFS - local development only: its root user, which the workspace uses as
+# AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY. At least 3 and 8 characters.
+RUSTFS_ACCESS_KEY="dev-only-access-key"
+RUSTFS_SECRET_KEY="dev-only-secret-key"
+{%- endmacro %}
+
+{%- macro readme_row() -%}
+| RustFS | The `rustfs` service, from the official `rustfs/rustfs` image | `{{ package_name }}.object_storage.connect()` |
+{%- endmacro %}
+
+{%- macro readme_note() -%}
+The `rustfs` service creates the buckets in `.devcontainer/rustfs/buckets.json` as it
+starts, with public access blocked - `{{ DEVELOPMENT_BUCKET }}`, which `S3_BUCKET` names. Add a
+name there and restart the service for another. Its root credentials live in
+`.devcontainer/.env`.
+{%- if use_examples %}
+
+A starter example - daily exports, one folder per day, and a shareable link - is in
+`src/{{ package_name }}/examples/rustfs/`, tested in `tests/examples/`. Once you are
+done with it, delete both folders.
+{%- endif %}
+{%- endmacro %}
+
+{%- macro upgrade_note() -%}
+# RustFS: a new major may lay out /data differently - read its release notes
+# first.
+{%- endmacro %}
+
+{%- macro ci_test_setup() -%}
+# The devcontainer's rustfs service creates the buckets in
+# .devcontainer/rustfs/buckets.json as it starts. A service container can't
+# mount the file, so this creates the same ones, with the image's own client.
+- name: Create the RustFS buckets
+  shell: bash
+  env:
+    RUSTFS: {% raw %}${{ job.services.rustfs.id }}{% endraw %}
+  run: |
+    export RC_HOST_ci="http://${AWS_ACCESS_KEY_ID}:${AWS_SECRET_ACCESS_KEY}@127.0.0.1:{{ server.port }}"
+    jq -r '.[]' .devcontainer/rustfs/buckets.json | while read -r bucket; do
+      docker exec --env RC_HOST_ci --env RC_CONFIG_DIR=/tmp "$RUSTFS" \
+        rc bucket create "ci/$bucket" --ignore-existing
+    done
+{%- endmacro %}

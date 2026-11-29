@@ -1,0 +1,113 @@
+"""
+Object storage example: a shop's daily sales exports, one folder per day.
+
+Each day's orders arrive as a CSV export. `upload` stores it in the bucket as
+`examples/rustfs/<day>/sales.csv`, `days` lists the days stored, and `share`
+signs a link that downloads one export without credentials. The calls are
+plain S3, so the code runs unchanged against AWS S3:
+
+- A bucket has no folders, only keys. `/` in a key reads as one, and listing
+  with a delimiter (`list_with_delimiter`) returns the "folders" one level
+  down as `common_prefixes`.
+- `mode="create"` writes only when the key is free - the server refuses the
+  second write with `AlreadyExistsError`, so an export is never overwritten,
+  even by two uploads racing.
+- `attributes` set the object's Content-Type, which a browser opening the
+  shared link uses to show or save it.
+- `sign` presigns a URL with the store's credentials: whoever holds it can
+  GET that one object until it expires, and nothing else.
+
+Run it - `uv run python -m {{ package_name }}.examples.rustfs` - to upload the
+sample exports and log a link to the latest. The link names the rustfs
+service, so open it from inside the devcontainer: `curl "<link>"`.
+"""
+
+import logging
+from datetime import timedelta
+from pathlib import Path, PurePosixPath
+from typing import Final
+
+import obstore
+from obstore.exceptions import AlreadyExistsError
+from obstore.store import S3Store
+
+from {{ package_name }}.logging_config import configure_logging
+from {{ package_name }}.object_storage import connect
+
+logger = logging.getLogger(__name__)
+
+# Where the example writes in S3_BUCKET - its tests use a prefix of their own.
+PREFIX: Final = "examples/rustfs/"
+# The sample exports, named after their day.
+EXPORTS: Final = sorted(Path(__file__).with_name("exports").glob("*.csv"))
+LINK_LIFETIME: Final = timedelta(minutes=15)
+
+
+def export_key(day: str, prefix: str = PREFIX) -> str:
+    """Name the key a day's export is stored under: `<prefix><day>/sales.csv`."""
+    return f"{prefix}{day}/sales.csv"
+
+
+def upload(store: S3Store, export: Path, prefix: str = PREFIX) -> bool:
+    """
+    Store an export under its day, unless that day is stored already.
+
+    Args:
+        store: Where it goes - `object_storage.connect()`.
+        export: A CSV file named after its day, like `2026-11-27.csv`.
+        prefix: The folder the days go in.
+
+    Returns:
+        bool: True if it was written, False if the day was already there -
+            the stored export is left as it was.
+    """
+    try:
+        obstore.put(
+            store,
+            export_key(export.stem, prefix),
+            export,
+            attributes={"Content-Type": "text/csv"},
+            mode="create",
+        )
+    except AlreadyExistsError:
+        return False
+    return True
+
+
+def days(store: S3Store, prefix: str = PREFIX) -> list[str]:
+    """
+    List the days stored - the "folders" one level under the prefix.
+
+    Returns:
+        list[str]: The days, oldest first. One listing call returns up to
+            1,000 of them.
+    """
+    listing = obstore.list_with_delimiter(store, prefix)
+    return sorted(PurePosixPath(folder).name for folder in listing["common_prefixes"])
+
+
+def share(store: S3Store, day: str, prefix: str = PREFIX) -> str:
+    """
+    Sign a link that downloads a day's export, valid for LINK_LIFETIME.
+
+    Returns:
+        str: The presigned URL - it carries its own signature, so whoever
+            holds it needs no credentials.
+    """
+    return obstore.sign(store, "GET", export_key(day, prefix), LINK_LIFETIME)
+
+
+def main() -> None:
+    """Upload the sample exports, then log the days and a link to the latest."""
+    configure_logging()
+    store = connect()
+    for export in EXPORTS:
+        if upload(store, export):
+            logger.info("Uploaded %s", export_key(export.stem))
+        else:
+            logger.info("Kept %s - already uploaded", export_key(export.stem))
+    stored = days(store)
+    latest = stored[-1]
+    link = share(store, latest)
+    logger.info("Days stored: %s", ", ".join(stored))
+    logger.info("Link to %s, valid for %s: %s", latest, LINK_LIFETIME, link)

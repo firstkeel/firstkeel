@@ -1,0 +1,15 @@
+{#- The rustfs service with RUSTFS_CONSOLE_ENABLE on (rustfs.jinja) and its
+    console port forwarded: a variant, not a question of its own, because a
+    component question can't change forwardPorts - see "A component's own
+    questions are declared on its spec" in docs/architecture/components.md. -#}
+
+{%- macro readme_note() -%}
+Its web console is forwarded to <http://localhost:9001/rustfs/console/>: log in with
+`RUSTFS_ACCESS_KEY` and `RUSTFS_SECRET_KEY` from `.devcontainer/.env`.
+{%- endmacro %}
+
+{%- macro development_security_note() -%}
+The RustFS console logs in as the server's root user, with the credentials in
+`.devcontainer/.env`: only the project network and VS Code's forwarded port on
+localhost reach it.
+{%- endmacro %}

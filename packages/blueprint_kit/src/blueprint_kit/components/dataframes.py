@@ -1,7 +1,13 @@
-# Dev dependencies, which is all a notebook needs; with a database the
-# `-runtime` component makes them runtime dependencies too.
+# Dev dependencies, which is all a notebook needs; with something the package
+# reads data from, the `-runtime` component makes them runtime dependencies too.
+
+from typing import Final
 
 from blueprint_kit.components.model import Category, Component
+
+# What the package reads its data from - any of them makes the libraries
+# runtime dependencies. Polars, pandas and PyArrow read s3:// paths too.
+DATA_SOURCES: Final = frozenset({Category.DATABASES, Category.OBJECT_STORAGE})
 
 COMPONENTS: tuple[Component, ...] = (
     Component(
@@ -14,7 +20,7 @@ COMPONENTS: tuple[Component, ...] = (
         name="pandas-runtime",
         category=Category.DATAFRAMES,
         label="pandas, for the package",
-        selected_with=("pandas", "databases"),
+        selected_with=("pandas", DATA_SOURCES),
         package_sets=("pandas_runtime",),
     ),
     Component(
@@ -27,7 +33,7 @@ COMPONENTS: tuple[Component, ...] = (
         name="polars-runtime",
         category=Category.DATAFRAMES,
         label="Polars, for the package",
-        selected_with=("polars", "databases"),
+        selected_with=("polars", DATA_SOURCES),
         package_sets=("polars_runtime",),
     ),
     Component(
@@ -40,7 +46,7 @@ COMPONENTS: tuple[Component, ...] = (
         name="pyarrow-runtime",
         category=Category.DATAFRAMES,
         label="PyArrow, for the package",
-        selected_with=("pyarrow", "databases"),
+        selected_with=("pyarrow", DATA_SOURCES),
         package_sets=("pyarrow_runtime",),
     ),
 )

@@ -48,6 +48,18 @@ instead. Without a terminal, pick a preset:
 printf '1\nmy-test\n2\n' | scripts/hands_on_test_create_project
 ```
 
+On `/mnt/data/<test-project-dir>`
+
+```sh
+copier recopy --trust --vcs-ref HEAD --overwrite --skip-answered
+```
+
+Or outside the dir
+
+```sh
+copier recopy --trust --vcs-ref HEAD /mnt/data/<test-project-dir> --overwrite --skip-answered
+```
+
 ## What the template asks
 
 The project title, GitHub owner and repository, project type, description, Python import

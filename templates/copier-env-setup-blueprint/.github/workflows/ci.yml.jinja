@@ -4,9 +4,10 @@
 {%- set gated_jobs = [] -%}
 {%- set stack = component_stack(components) -%}
 {%- set services = stack.test_services | map(attribute="name") | list -%}
-{#- Throwaway values; Neo4j wants a password of at least 8 characters. -#}
+{#- Throwaway values; Neo4j wants a password of at least 8 characters, RustFS
+    an access key of 3 and a secret key of 8. -#}
 {%- macro ci_credential(name) -%}
-{{ "ci-password" if name.endswith("_PASSWORD") else "ci" }}
+{{ "ci-password" if name.endswith(("_PASSWORD", "_KEY")) else "ci" }}
 {%- endmacro -%}
 # Runs scripts/lint and scripts/test, so CI checks exactly what a local run does.
 name: CI

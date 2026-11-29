@@ -171,6 +171,41 @@ tested in `tests/examples/`. Once you are done with them, delete both folders.
 {{ subsection }}
 {%- endfor %}
 {%- endif %}
+{%- set chosen_storage = stack.in_category("object_storage") %}
+{%- if chosen_storage %}
+
+## Object storage
+
+{% filter reflow_text %}
+`src/{{ package_name }}/object_storage.py` reaches the bucket through
+[obstore](https://developmentseed.org/obstore/), and its test writes and reads it for
+real. obstore reads the AWS SDKs' own variables - `AWS_ENDPOINT_URL`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` and `AWS_ALLOW_HTTP` - which
+`.devcontainer/docker-compose.yml` sets, and `S3_BUCKET` names the bucket. Run
+`uv run python -m {{ package_name }}.object_storage` to log the bucket's first keys and
+see the connection work.
+{% endfilter %}
+
+{% filter reflow_text %}
+In production the same code reaches AWS S3 or any S3-compatible service: leave out
+`AWS_ENDPOINT_URL` and `AWS_ALLOW_HTTP` for AWS, and let the platform supply the
+credentials, such as an IAM role's. Create production buckets with your infrastructure,
+not from the code, so the code needs no permission to create them.
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Storage | Runs | Use it with |
+| --- | --- | --- |
+{%- for row in contributions("readme_row", only=chosen_storage) %}
+{{ row }}
+{%- endfor %}
+{%- for note in contributions("readme_note", only=chosen_storage) %}
+
+{% filter reflow_text %}
+{{ note }}
+{% endfilter %}
+{%- endfor %}
+{%- endif %}
 {%- set chosen_tools = stack.in_category("web_automation") %}
 {%- if chosen_tools %}
 
@@ -206,7 +241,7 @@ with them, delete both folders.
 
 ## Dataframes
 
-{% if stack.in_category("databases") -%}
+{% if stack.in_category("databases") or stack.in_category("object_storage") -%}
 {% filter reflow_text %}
 These are runtime dependencies, so the `{{ package_name }}` package can use them
 in production.

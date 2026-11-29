@@ -74,6 +74,7 @@ def test_shipped_images_and_actions() -> None:
         "qdrant",
         "neo4j",
         "redis",
+        "rustfs",
         "otel-lgtm",
         "otel-collector",
     }

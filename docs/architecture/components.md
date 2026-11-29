@@ -80,10 +80,10 @@ stack than one image.
 
 ## A skipped question can still receive an answer
 
-**Decision:** `dataframes` is asked only with a notebook or a database, and
-`observability` only with the `opentelemetry` component. `model.ASKED_WITH` states each
-rule once, as category or component names, like `selected_with`. The question's `when:`
-in `copier.yml` calls `is_asked()`, passing the answers the rule reads, and
+**Decision:** `dataframes` is asked only with a notebook, a database or object storage,
+and `observability` only with the `opentelemetry` component. `model.ASKED_WITH` states
+each rule once, as category or component names, like `selected_with`. The question's
+`when:` in `copier.yml` calls `is_asked()`, passing the answers the rule reads, and
 `check_selection()` makes the render fail if the rule is broken.
 
 **Why:** `when:` only stops Copier asking. A value passed with `--data` still reaches
@@ -129,12 +129,15 @@ display. The full build costs about 400 MB of image (2026-11), so it is opt-in.
 
 **Decision:** Each library is a pair of components: `pandas`, which adds it to the dev
 group, and `pandas-runtime`, which `selected_with` adds at runtime once there is a
-database. `Catalog.packages()` then drops a dev entry that runtime already has.
+database or object storage (`dataframes.DATA_SOURCES`, an any-of trigger).
+`Catalog.packages()` then drops a dev entry that runtime already has.
 
 **Why:** Dev-only would pass every test and then crash in production as soon as `src/`
-imported the library to read a database. Runtime-only would put it in production for
-projects that only use it from a notebook. The pair looks redundant, but `selected_with`
-is the existing mechanism for this, so no new concept was needed.
+imported the library to read a database, or Parquet from a bucket. Runtime-only would
+put it in production for projects that only use it from a notebook. The pair looks
+redundant, but `selected_with` is the existing mechanism for this, so no new concept was
+needed. A `selected_with` trigger may be a set, which holds when any of its members
+does: without it, each library would need a third spec per data source.
 
 **Revisit when:** Components can declare a dependency group conditionally. That would
 replace the three `-runtime` specs.
@@ -240,3 +243,81 @@ development.
 
 **Revisit when:** uvicorn's CLI can leave logging unconfigured, or the API moves to
 another ASGI server.
+
+## A category of alternatives is a single choice
+
+**Decision:** `object_storage` is a single-choice question (`multiselect: false`),
+listed in `model.SINGLE_CHOICE`. `component_choices()` offers `None` (`model.NO_CHOICE`,
+`"none"`) first, which is the default. `resolve_components()` and `is_asked()` take one
+name for such a category and a list for every other one, and refuse the wrong shape with
+a message that names the fix. No component may be named `none`.
+
+**Why:** Its components are alternatives: two S3 servers would serve the same API on the
+same code, so choosing two is never right. A multiselect would accept that and need a
+`conflicts` check to refuse it after the fact. A single choice states the rule in the
+question itself.
+
+**Revisit when:** A single-choice category needs two of its components at once. Then it
+is not a category of alternatives, and it becomes a multiselect.
+
+## Object storage is RustFS, reached through obstore
+
+**Decision:** The `rustfs` component runs the official `rustfs/rustfs` image as a
+service. The generated `object_storage.py` reaches it through obstore. obstore reads the
+AWS SDKs' own variables (`AWS_ENDPOINT_URL`, `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_ALLOW_HTTP`). The module reads only
+`S3_BUCKET`, through `required_env()`, and passes no `client_options`. We turned down
+MinIO, SeaweedFS and Garage as servers, and boto3 as the client.
+
+**Why:** MinIO's community edition stopped publishing images in October 2025, went into
+maintenance mode in December 2025 and was archived in April 2026, so it would never get
+another security fix. A CI service container takes neither a command nor a mounted file,
+because it starts before the checkout. The RustFS image starts with environment
+variables alone and has `curl` for its healthcheck. SeaweedFS needs a `server -s3`
+command, and Garage needs a configuration file and a cluster layout. RustFS is Apache
+2.0 and reached 1.0 in September 2026. In production the code usually reaches a managed
+S3, so the development server's maturity matters less than its S3 API and how easily it
+starts. With the AWS variables, production only drops `AWS_ENDPOINT_URL` and
+`AWS_ALLOW_HTTP` and gets its credentials from the platform. obstore is typed for strict
+mypy without stubs, and has the same API sync and async. Passing `client_options`
+replaces the options obstore reads from the environment: `AWS_ALLOW_HTTP` then stops
+applying, and plain HTTP fails with an unhelpful "builder error".
+
+**Revisit when:** RustFS stops publishing images, or another server is added. The module
+is S3-generic, so a second server would share it and its test.
+
+## The development server creates the bucket, not the code
+
+**Decision:** The image's entrypoint creates the buckets listed in
+`.devcontainer/rustfs/buckets.json`, with public access blocked, before it reports
+ready. Compose mounts that file read-only (`Service.mounts`). CI's service container
+can't mount it, so the test job's `ci_test_setup` step runs the image's own `rc` client
+with `docker exec`, and creates the same buckets. The code never creates buckets. Each
+test writes under a fresh prefix and deletes what it wrote. The bucket is called
+`development` (`object_storage.DEVELOPMENT_BUCKET`), not after the repository.
+
+**Why:** In production, buckets come from the infrastructure, and code that could create
+them would need a permission it should not have. obstore has no bucket API either. The
+bootstrap is RustFS's own, documented mechanism, and is idempotent. A prefix per test
+keeps the developer's objects safe without needing a bucket per test. A repository name
+may be shorter than the 3 characters a bucket name needs.
+
+**Revisit when:** CI's service containers can mount files from the checkout. Then CI
+would use the same bootstrap.
+
+## The RustFS console is a variant, not a question
+
+**Decision:** `RustFS, with its web console` (`rustfs-console`) is a second choice of
+the same question. It requires `rustfs` and forwards the console's port, which is on the
+`rustfs` service. `_check_ports` allows a port on the service of a component it
+requires. Without it, `RUSTFS_CONSOLE_ENABLE` is `false`. Either way,
+`RUSTFS_CONSOLE_CORS_ALLOWED_ORIGINS` is empty, so the console answers only its own
+origin.
+
+**Why:** A component question can't change `forwardPorts`, which is outside the
+component's own files. See "A component's own questions are declared on its spec".
+Running the console without forwarding it would only add surface. The image allows every
+origin (`*`), but RustFS's own default is same-origin only.
+
+**Revisit when:** A component question needs to change shared files. Then the console
+could become a question again.

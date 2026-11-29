@@ -183,6 +183,15 @@ databases:
   multiselect: true
   default: "[]"
 
+# A single choice - model.SINGLE_CHOICE: two S3 servers would serve one API.
+object_storage:
+  type: str
+  help: >-
+    Which S3-compatible object storage should run in the devcontainer and CI?
+  choices: "{{ component_choices('object_storage') | items | list | tojson }}"
+  multiselect: false
+  default: none
+
 web_automation:
   type: str
   help: >-
@@ -207,7 +216,9 @@ dataframes:
   choices: "{{ component_choices('dataframes') | items | list | tojson }}"
   multiselect: true
   default: "[]"
-  when: "{{ is_asked('dataframes', databases=databases, notebooks=notebooks) }}"
+  when: >-
+    {{ is_asked('dataframes', databases=databases, notebooks=notebooks,
+    object_storage=object_storage) }}
 
 # Only asked with something to show - model.ASKED_WITH.
 observability:
@@ -236,9 +247,9 @@ components:
   type: yaml
   default: >-
     {{ resolve_components(app=project_type_spec(project_type).components,
-    harnesses=harnesses, databases=databases, web_automation=web_automation,
-    notebooks=notebooks, dataframes=dataframes, observability=observability,
-    lab=lab) | list | tojson }}
+    harnesses=harnesses, databases=databases, object_storage=object_storage,
+    web_automation=web_automation, notebooks=notebooks, dataframes=dataframes,
+    observability=observability, lab=lab) | list | tojson }}
   when: false
 
 # Templates read use_examples.

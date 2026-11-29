@@ -86,10 +86,15 @@ services:
     environment:
       {{ env | indent(6) }}
     {%- endfor %}
-    {%- if server.data_path %}
+    {%- if server.data_path or server.mounts %}
     volumes:
+    {%- endif %}
+    {%- if server.data_path %}
       - {{ prefix }}-{{ component.name }}-data:{{ server.data_path }}
     {%- endif %}
+    {%- for source, target in server.mounts | items %}
+      - ../{{ source }}:{{ target }}:ro
+    {%- endfor %}
     healthcheck:
       test:
         - CMD-SHELL

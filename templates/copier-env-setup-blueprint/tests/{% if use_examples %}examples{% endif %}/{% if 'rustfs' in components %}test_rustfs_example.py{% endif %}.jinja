@@ -1,0 +1,115 @@
+"""
+Tests for {{ package_name }}.examples.rustfs - against a real server.
+
+Each test stores the sample exports under a prefix of its own and deletes it.
+Running the module writes where the example does, examples/rustfs/, so that
+test empties it before and after - the example recreates it on its next run.
+"""
+
+import runpy
+import urllib.request
+import uuid
+from collections.abc import Iterator
+
+import obstore
+import pytest
+from obstore.store import S3Store
+
+from {{ package_name }}.examples.rustfs import (
+    EXPORTS,
+    PREFIX,
+    days,
+    export_key,
+    share,
+    upload,
+)
+from {{ package_name }}.object_storage import connect
+
+DAYS = ["2026-11-27", "2026-11-28"]
+
+
+def delete_under(store: S3Store, prefix: str) -> None:
+    left = [
+        meta["path"] for chunk in obstore.list(store, prefix=prefix) for meta in chunk
+    ]
+    if left:
+        obstore.delete(store, left)
+
+
+@pytest.fixture
+def store() -> S3Store:
+    return connect()
+
+
+@pytest.fixture
+def prefix(store: S3Store) -> Iterator[str]:
+    """A folder nothing is under yet - emptied afterwards."""
+    name = f"test-{uuid.uuid4().hex}/"
+    yield name
+    delete_under(store, name)
+
+
+def test_upload_stores_the_export_with_its_content_type(
+    store: S3Store, prefix: str
+) -> None:
+    export = EXPORTS[0]
+
+    assert upload(store, export, prefix)
+
+    stored = obstore.get(store, export_key(export.stem, prefix))
+    assert stored.attributes["Content-Type"] == "text/csv"
+    assert stored.bytes() == export.read_bytes()
+
+
+def test_upload_never_overwrites_a_stored_day(store: S3Store, prefix: str) -> None:
+    key = export_key(EXPORTS[0].stem, prefix)
+    obstore.put(store, key, b"already here")
+
+    assert not upload(store, EXPORTS[0], prefix)
+    assert obstore.get(store, key).bytes() == b"already here"
+
+
+def test_days_lists_one_folder_per_day(store: S3Store, prefix: str) -> None:
+    assert days(store, prefix) == []
+    for export in EXPORTS:
+        upload(store, export, prefix)
+
+    assert days(store, prefix) == DAYS
+
+
+def test_a_shared_link_downloads_without_credentials(
+    store: S3Store, prefix: str
+) -> None:
+    upload(store, EXPORTS[-1], prefix)
+    link = share(store, EXPORTS[-1].stem, prefix)
+
+    # The signature is in the URL: the request carries no credentials.
+    with urllib.request.urlopen(link) as response:
+        assert response.read() == EXPORTS[-1].read_bytes()
+
+
+@pytest.fixture
+def example_prefix(store: S3Store) -> Iterator[None]:
+    """Empty the example's own folder before and after - a run of yours included."""
+    delete_under(store, PREFIX)
+    yield
+    delete_under(store, PREFIX)
+
+
+@pytest.mark.usefixtures("example_prefix")
+def test_running_the_module_uploads_and_logs_a_link(
+    store: S3Store, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Twice: the second run keeps what the first stored.
+    for _ in range(2):
+        runpy.run_module(
+            "{{ package_name }}.examples.rustfs",
+            run_name="__main__",
+        )
+
+    assert days(store) == DAYS
+    logged = capsys.readouterr().err
+    assert f"Uploaded {export_key(DAYS[0])}" in logged
+    assert f"Kept {export_key(DAYS[0])} - already uploaded" in logged
+    assert f"Days stored: {', '.join(DAYS)}" in logged
+    assert f"Link to {DAYS[-1]}, valid for 0:15:00: http" in logged
