@@ -22,9 +22,6 @@ PINNED_VERSIONS = {
 PROJECT_TYPES = list(project_types())
 # Every python_version answer versions.toml defines - same reasoning.
 PYTHON_VERSIONS = list(python_versions())
-# The github_action_lock and docker_image_lock answers.
-ACTION_LOCKS = ["major", "version", "sha"]
-IMAGE_LOCKS = ["latest", "version", "digest"]
 # The `rendered` fixture (tests/template/conftest.py): answers in, project out.
 type Rendered = Callable[..., Path]
 

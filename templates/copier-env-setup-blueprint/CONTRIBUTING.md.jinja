@@ -20,28 +20,13 @@ devcontainer image installs)
 {%- endif %}. Never add an unlocked install step.
 {% endfilter %}
 {% filter reflow_text(prefix="  ", first_prefix="- ") %}
-{% if github_action_lock == 'sha' -%}
 GitHub Actions stay pinned to commit SHAs, the release tag in a comment - Dependabot
 keeps the pins current.
-{% elif github_action_lock == 'version' -%}
-GitHub Actions stay pinned to release tags - Dependabot keeps the tags current.
-{% else -%}
-GitHub Actions float on their major versions (`actions/checkout@v7`) - Dependabot
-proposes each new major.
-{% endif -%}
 {% endfilter %}
 {% set database_images = ' and service images' if component_stack(components).services else '' -%}
 {% filter reflow_text(prefix="  ", first_prefix="- ") %}
-{% if docker_image_lock == 'digest' -%}
 Docker base images{{ database_images }} stay pinned to version tags and digests -
 Dependabot keeps the pins current.
-{% elif docker_image_lock == 'version' -%}
-Docker base images{{ database_images }} stay pinned to version tags - each build pulls
-whatever image the tag points at, and Dependabot proposes newer tags.
-{% else -%}
-Docker base images{{ database_images }} float on their newest tags (`python:slim`) -
-each build pulls the newest image, so builds are not reproducible.
-{% endif -%}
 {% endfilter %}
 {% filter reflow_text(prefix="  ", first_prefix="- ") %}
 {% if use_paid_github_features -%}

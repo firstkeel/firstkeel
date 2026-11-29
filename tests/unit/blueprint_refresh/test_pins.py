@@ -36,7 +36,6 @@ def fake_registries(monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, ...]]:
         (docker, "get_latest_digest", NEW_DIGEST),
         (github_tags, "get_latest_tag", "v9.9.9"),
         (github_tags, "get_commit", NEW_SHA),
-        (github_tags, "require_ref", None),
     ]:
         monkeypatch.setattr(module, name, answer(f"{module.__name__}.{name}", result))
     return asked
@@ -59,20 +58,17 @@ PINS = r"""
     [docker.tool]
     package = "ghcr.io/owner/tool"
     track = '\d+\.\d+\.\d+'
-    floating = "{major}"
     version = "1.0.0"  # keeps its comment
     digest = "DIGEST"
 
     [docker.base]
     track = false
-    floating = "slim"
     version = '1-slim'
     digest = 'DIGEST'
 
     # Added by hand: no version, no digest yet.
     [docker.fresh]
     track = '\d+\.\d+\.\d+'
-    floating = false
 
     [github-tags.action]
     package = "owner/action"
@@ -96,20 +92,17 @@ REFRESHED = r"""
     [docker.tool]
     package = "ghcr.io/owner/tool"
     track = '\d+\.\d+\.\d+'
-    floating = "{major}"
     version = "9.9.9"  # keeps its comment
     digest = "NEW_DIGEST"
 
     [docker.base]
     track = false
-    floating = "slim"
     version = '1-slim'
     digest = 'NEW_DIGEST'
 
     # Added by hand: no version, no digest yet.
     [docker.fresh]
     track = '\d+\.\d+\.\d+'
-    floating = false
     version = "9.9.9"
     digest = "NEW_DIGEST"
 
@@ -177,18 +170,9 @@ def test_refresh_edits_pins_toml_in_place(
     assert ("blueprint_refresh.datasources.docker.get_latest_tag", "base") not in {
         call[:2] for call in asked
     }
-    # Every floating ref is checked - but a pin without one has none to check.
-    refs = {call[1:] for call in asked if call[0].endswith("require_ref")} | {
-        call[1:]
-        for call in asked
-        if call[0].endswith("docker.get_latest_digest") and call[2] != "9.9.9"
-    }
-    assert refs == {
-        ("owner/action", "v9"),
-        (tool, "9"),
-        ("base", "slim"),
-        ("base", "1-slim"),
-    }
+    # Only the versions it pins have their digests looked up.
+    digests = {call[1:] for call in asked if call[0].endswith("get_latest_digest")}
+    assert digests == {(tool, "9.9.9"), ("base", "1-slim"), ("fresh", "9.9.9")}
     # A second run has nothing left to do.
     assert run(capsys, files) == (0, ["pins.toml is up to date."])
 
@@ -233,7 +217,7 @@ def test_held_pin_needs_a_version(
 ) -> None:
     fake_registries(monkeypatch)
     files = (
-        write(tmp_path, "pins.toml", "[docker.a]\ntrack = false\nfloating = 'x'\n"),
+        write(tmp_path, "pins.toml", "[docker.a]\ntrack = false\n"),
         write(tmp_path, "sets.toml", SETS),
     )
     with pytest.raises(PinsError, match=r"docker\.a: `track = false` holds"):
@@ -251,7 +235,7 @@ def test_held_pin_needs_a_version(
         # Dotted keys: no table to find the pin in.
         (
             (
-                "docker.a.track = false\ndocker.a.floating = 'x'\n"
+                "docker.a.track = false\n"
                 f"docker.a.version = '1'\ndocker.a.digest = '{DIGEST}'\n"
             ),
             r"can't find docker\.a to update it",
@@ -259,10 +243,7 @@ def test_held_pin_needs_a_version(
         # A triple-quoted digest isn't edited: a second one would be added,
         # and the file would no longer parse - so nothing is written.
         (
-            (
-                "[docker.a]\ntrack = false\nfloating = 'x'\n"
-                f'version = "1"\ndigest = """{DIGEST}"""\n'
-            ),
+            (f'[docker.a]\ntrack = false\nversion = "1"\ndigest = """{DIGEST}"""\n'),
             "couldn't edit pins.toml safely",
         ),
     ],
@@ -288,18 +269,13 @@ def test_layout_it_cannot_edit_is_refused(
 
 
 def test_inline_pins_under_any_table_are_edited() -> None:
-    text = (
-        "[docker]\n"
-        f'a = {{ track = false, floating = "x", version = "1", digest = "{DIGEST}" }}\n'
-    )
+    text = f'[docker]\na = {{ track = false, version = "1", digest = "{DIGEST}" }}\n'
     old = parse_pins(text)
     pin = old[Datasource.DOCKER]["a"]
     new = {**old, Datasource.DOCKER: {"a": replace(pin, digest=NEW_DIGEST)}}
     edited = pins.rewrite(text, old, new)
     assert edited == (
-        "[docker]\n"
-        f'a = {{ track = false, floating = "x", version = "1", '
-        f'digest = "{NEW_DIGEST}" }}\n'
+        f'[docker]\na = {{ track = false, version = "1", digest = "{NEW_DIGEST}" }}\n'
     )
 
 

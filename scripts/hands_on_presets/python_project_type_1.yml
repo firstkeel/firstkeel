@@ -2,8 +2,6 @@
 databases:
   - sqlite
 dataframes: []
-docker_image_lock: digest
-github_action_lock: sha
 harnesses:
   - claude_code
 license_type: mit

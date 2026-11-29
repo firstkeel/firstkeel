@@ -16,25 +16,22 @@ NEWER = "44" * 20
 LISTING = (
     f"{OLD}\trefs/tags/v1.9.0\n"
     f"{NEWER}\trefs/tags/v1.10.0\n"
-    # The floating major, a pre-release and another tag family.
+    # A major-only tag, a pre-release and another tag family.
     f"{NEWER}\trefs/tags/v1\n"
     f"{NEWER}\trefs/tags/v2.0.0-rc.1\n"
     f"{NEWER}\trefs/tags/bundle-v9.9.9\n"
     # An annotated tag: the tag object, then the commit it points at.
     f"{TAG_OBJECT}\trefs/tags/v1.2.3\n"
     f"{COMMIT}\trefs/tags/v1.2.3^{{}}\n"
-    # Branches: only their names matter.
-    f"{OLD}\trefs/heads/main\n"
-    f"{OLD}\trefs/heads/release/v1\n"
 )
 RELEASE = r"v\d+\.\d+\.\d+"
 
 
 @pytest.fixture(autouse=True)
 def clear_cache() -> Iterator[None]:
-    remote._refs.cache_clear()
+    remote._tags.cache_clear()
     yield
-    remote._refs.cache_clear()
+    remote._tags.cache_clear()
 
 
 def install(
@@ -61,7 +58,7 @@ def test_tags_peel_annotated_tags(monkeypatch: pytest.MonkeyPatch) -> None:
     assert remote.get_commit("owner/repo", "v1.2.3") == COMMIT
     assert remote.get_commit("owner/repo", "v1.9.0") == OLD
     assert commands == [
-        ["git", "ls-remote", "--tags", "--heads", "https://github.com/owner/repo.git"]
+        ["git", "ls-remote", "--tags", "https://github.com/owner/repo.git"]
     ]
 
 
@@ -87,24 +84,11 @@ def test_tag_that_cannot_be_a_comment_is_skipped(
     assert remote.get_latest_tag("owner/repo", r"v.*") == "v1"
 
 
-def test_branches_are_no_tags(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(monkeypatch, LISTING)
-    with pytest.raises(GitHubLookupError, match="has no tag 'main'"):
+def test_a_branch_is_an_unexpected_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Asked for tags only, so git never lists a branch - if it does, say so.
+    install(monkeypatch, f"{OLD}\trefs/heads/main\n")
+    with pytest.raises(GitHubLookupError, match="git ls-remote returned"):
         remote.get_commit("owner/repo", "main")
-
-
-@pytest.mark.parametrize("ref", ["v1", "v1.2.3", "main", "release/v1"])
-def test_require_ref_accepts_tags_and_branches(
-    monkeypatch: pytest.MonkeyPatch, ref: str
-) -> None:
-    install(monkeypatch, LISTING)
-    remote.require_ref("owner/repo", ref)
-
-
-def test_require_ref_names_the_missing_ref(monkeypatch: pytest.MonkeyPatch) -> None:
-    install(monkeypatch, LISTING)
-    with pytest.raises(GitHubLookupError, match="has no tag or branch 'release/v2'"):
-        remote.require_ref("owner/repo", "release/v2")
 
 
 def test_missing_tag_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -2,7 +2,3 @@ ignored:
   # Pin versions in apt-get install: Debian's mirrors keep only the current
   # version, so a pin breaks the build at the next security fix.
   - DL3008
-{%- if docker_image_lock == "latest" %}
-  # Using latest: docker_image_lock is `latest`.
-  - DL3007
-{%- endif %}

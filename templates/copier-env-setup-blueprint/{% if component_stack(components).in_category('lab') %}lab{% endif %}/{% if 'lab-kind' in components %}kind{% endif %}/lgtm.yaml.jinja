@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: lgtm
-          image: {{ docker_image("otel-lgtm", docker_image_lock) }}
+          image: {{ docker_image("otel-lgtm") }}
           env:
             # Kept local where the image allows, as in the devcontainer: these
             # turn off its usage reports and update checks.

@@ -1,4 +1,3 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 {#- The job every publishing workflow runs first, so no credential is minted
     for a release that doesn't tag a commit main passed CI on. -#}
 {%- macro verify_job() -%}
@@ -10,7 +9,7 @@ verify:
     # Reads the ci-success check run on the tagged commit.
     checks: read
   steps:
-    - uses: {{ action("checkout") }}
+    - uses: {{ github_action("checkout") }}
       with:
         persist-credentials: false
         fetch-depth: 0

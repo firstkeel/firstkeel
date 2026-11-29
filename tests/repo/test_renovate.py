@@ -107,7 +107,6 @@ def test_renovate_sees_every_shipped_pin_as_the_catalog_does() -> None:
 SAMPLE = r"""
     [docker.bare]
     track = '\d+'
-    floating = "latest"
     version = "1"
     digest = "sha256:DIGEST"
 
@@ -116,15 +115,12 @@ SAMPLE = r"""
     package = "ghcr.io/owner/image"  # where it lives
     # releases only
     track = false
-    # none
-    floating = false
     version = '1-slim'  # held
     digest = 'sha256:DIGEST'
 
     # Added by hand, not refreshed yet: nothing for Renovate to move.
     [docker.draft]
     track = '\d+'
-    floating = "latest"
 
     [github-tags.action]
     package = "owner/action"

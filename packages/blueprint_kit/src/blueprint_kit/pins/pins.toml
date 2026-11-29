@@ -10,16 +10,12 @@
 #               no lookarounds or backreferences). `false`: moves only by hand;
 #               the digest still moves. Required for docker and github-tags;
 #               pypi/npm default to the newest stable release.
-#   floating  - what `docker_image_lock: latest` / `github_action_lock: major`
-#               render, `{major}` being the version's first number. `false`:
-#               render the version. Required for docker; github-tags defaults
-#               to `v{major}`.
 #   version   - the tag or package version.
 #   digest    - docker: image index digest. github-tags: the tag's commit.
 #
 # Renovate and the refresh edit this as text, so keep the layout:
 #   docker, github-tags  one `key = value` per line, in the order package,
-#                        track, floating, version, digest.
+#                        track, version, digest.
 #   pypi, npm            one `key = { package, track, version }` line each.
 #   `track` patterns in 'single quotes'.
 # tests/repo/test_renovate.py fails on a pin Renovate's regexes would miss.
@@ -32,7 +28,6 @@
 [docker.uv]
 package = "ghcr.io/astral-sh/uv"
 track = '\d+\.\d+\.\d+'
-floating = "latest"
 version = "0.13.10"
 digest = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
 
@@ -40,68 +35,58 @@ digest = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774
 package = "node"
 # package.json.jinja renders engines.node from this tag's major.
 track = false
-floating = "slim"
 version = "26-slim"
 digest = "sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5"
 
 [docker.hadolint]
 package = "hadolint/hadolint"
 track = 'v\d+\.\d+\.\d+'
-floating = "latest"
 version = "v2.15.1"
 digest = "sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d"
 
 [docker.shellcheck]
 package = "koalaman/shellcheck"
 track = 'v\d+\.\d+\.\d+'
-# Not `latest`: that tag follows the master branch, `stable` the releases.
-floating = "stable"
 version = "v0.11.0"
 digest = "sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d"
 
 [docker.betterleaks]
 package = "ghcr.io/betterleaks/betterleaks"
 # v1 only: v2 changes the CLI and drops `[[allowlists]]` from .betterleaks.toml,
-# so moving to it is a change by hand. `v1`, not `latest`: that tag goes to v2.
+# so moving to it is a change by hand.
 track = 'v1\.\d+\.\d+'
-floating = "v1"
 version = "v1.10.1"
 digest = "sha256:f345c1ac502abc51ec334c3d815ad18a79fb1509555fc4496b2cb88e760681b3"
 
 [docker.grype]
 package = "anchore/grype"
 track = 'v\d+\.\d+\.\d+'
-floating = "latest"
 version = "v0.122.1"
 digest = "sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c"
 
 [docker.syft]
 package = "anchore/syft"
 track = 'v\d+\.\d+\.\d+'
-floating = "latest"
 version = "v1.57.2"
 digest = "sha256:e97e20b6e6d1699c60296b66ab337941724f9bd06ac279d893eda89601fc4b2a"
 
 [docker.duckdb]
 package = "duckdb/duckdb"
 track = '\d+\.\d+\.\d+'
-floating = "latest"
 version = "2.0.1"
 digest = "sha256:bea79f93bb3af272364f74739bf14348d12cc7f998e743258c9bbbd0915b2f95"
 
 # One per `python_version` answer: must match ../python/versions.toml, so it
-# moves by hand. Only the newest line can float on `slim`.
+# moves by hand.
 [docker.python-latest]
 package = "python"
 track = false
-floating = "slim"
 version = "3.15-slim"
 digest = "sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e"
 
 [docker.python-previous]
 package = "python"
 track = false
-floating = false
 version = "3.14-slim"
 digest = "sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604"
 
@@ -112,35 +97,30 @@ digest = "sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a60
 [docker.postgresql]
 package = "postgres"
 track = '18\.\d+-trixie'
-floating = "{major}-trixie"
 version = "18.7-trixie"
 digest = "sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328"
 
 [docker.mongodb]
 package = "mongo"
 track = '9\.\d+\.\d+-noble'
-floating = "{major}-noble"
 version = "9.0.2-noble"
 digest = "sha256:61dd87ff554dc20386c63ebe1f7ede27314370ad5a7bf357c685fab424672158"
 
 [docker.qdrant]
 package = "qdrant/qdrant"
 track = 'v1\.\d+\.\d+'
-floating = "v{major}"
 version = "v1.20.2"
 digest = "sha256:d277592721d2e3b73f9b797b53cf05e6a5bb2134f6d13fdbda4ca51782afbcac"
 
 [docker.neo4j]
 package = "neo4j"
 track = '2026\.\d+\.\d+-community-trixie'
-floating = "{major}-community-trixie"
 version = "2026.10.2-community-trixie"
 digest = "sha256:eedb3acecd599df040cc3eef195f7b2bc723876b12dbef87de470989a3104bf0"
 
 [docker.redis]
 package = "redis"
 track = '8\.\d+\.\d+-trixie'
-floating = "{major}-trixie"
 version = "8.12.0-trixie"
 digest = "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed"
 
@@ -149,15 +129,12 @@ digest = "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fe
 [docker.rustfs]
 package = "rustfs/rustfs"
 track = '1\.\d+\.\d+'
-# No `1` tag to float on.
-floating = "latest"
 version = "1.0.7"
 digest = "sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c"
 
 [docker.otel-lgtm]
 package = "grafana/otel-lgtm"
 track = '\d+\.\d+\.\d+'
-floating = "latest"
 version = "0.41.2"
 digest = "sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e"
 
@@ -166,7 +143,6 @@ digest = "sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541
 [docker.otel-collector]
 package = "otel/opentelemetry-collector-k8s"
 track = '\d+\.\d+\.\d+'
-floating = "latest"
 version = "0.166.0"
 digest = "sha256:63bcccd12e33bc33eccd8b2d207463c983fd1b452c7c6f02d6cb9758c5d553b7"
 
@@ -175,8 +151,6 @@ digest = "sha256:63bcccd12e33bc33eccd8b2d207463c983fd1b452c7c6f02d6cb9758c5d553b
 [github-tags.kind]
 package = "kubernetes-sigs/kind"
 track = 'v\d+\.\d+\.\d+'
-# No `v0` tag to float on.
-floating = false
 version = "v0.33.0"
 digest = "407a9675e6d9af1200b5f57f9ca52ec6cdacce74"
 
@@ -197,8 +171,6 @@ digest = "949feb2413d6458794dcd2491c4babbbce0c15c1"
 [github-tags.setup-uv]
 package = "astral-sh/setup-uv"
 track = 'v\d+\.\d+\.\d+'
-# No floating major tags after v7: releases are immutable.
-floating = false
 version = "v10.4.0"
 digest = "1db35dd8eee11c5894872e0b383ae6c406cf738d"
 
@@ -230,8 +202,6 @@ digest = "9000827ccba6bdab643e8b6fd33ac0654aef8333"
 [github-tags.pypi-publish]
 package = "pypa/gh-action-pypi-publish"
 track = 'v\d+\.\d+\.\d+'
-# The major floats on a release branch, not a tag.
-floating = "release/v{major}"
 version = "v1.14.3"
 digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 

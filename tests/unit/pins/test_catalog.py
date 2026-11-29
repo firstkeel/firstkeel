@@ -145,11 +145,6 @@ def test_database_images_stay_on_their_major() -> None:
     assert not fits(images["redis"], "9.0.0-trixie")
     assert not fits(images["redis"], "8.10.2-alpine")
     assert not fits(images["redis"], "8.10-trixie")
-    # The floating tag follows the same major.
-    assert images["postgresql"].floating_ref("18.6-trixie") == "18-trixie"
-    assert images["neo4j"].floating_ref("2026.10.0-community-trixie") == (
-        "2026-community-trixie"
-    )
 
 
 def test_held_images_match_the_templates() -> None:
@@ -167,11 +162,8 @@ def test_held_images_match_the_templates() -> None:
 def test_shipped_actions() -> None:
     actions = SHIPPED[Datasource.GITHUB_TAGS]
     assert actions["codeql"].package == "github/codeql-action"
-    assert actions["checkout"].floating == "v{major}"
-    assert actions["pypi-publish"].floating_ref("v1.14.2") == "release/v1"
-    assert actions["setup-uv"].floating_ref("v10.3.0") == "v10.3.0"
     assert fits(actions["checkout"], "v7.0.1")
-    # Neither the floating major nor another tag family.
+    # Neither a major-only tag nor another tag family.
     assert not fits(actions["checkout"], "v7")
     assert not fits(actions["codeql"], "codeql-bundle-v2.20.0")
 
@@ -185,7 +177,6 @@ def test_defaults() -> None:
         [docker.tool]
         package = "ghcr.io/owner/tool"
         track = '\d+'
-        floating = false
 
         [github-tags.action]
         package = "owner/action"
@@ -212,13 +203,12 @@ def test_defaults() -> None:
         held=False,
         version=None,
         digest=None,
-        floating=None,
     )
     action = pins[Datasource.GITHUB_TAGS]["action"]
-    assert (action.track, action.held, action.floating) == (None, True, "v{major}")
+    assert (action.track, action.held) == (None, True)
     # The key is the package, unless it says otherwise.
     assert pins[Datasource.PYPI]["ruff"] == Pin(
-        Datasource.PYPI, "ruff", "ruff", None, False, "1.0.0", None, None
+        Datasource.PYPI, "ruff", "ruff", None, False, "1.0.0", None
     )
     assert pins[Datasource.NPM]["@scope/tool"].package == "@scope/tool"
 
@@ -230,23 +220,20 @@ def test_defaults() -> None:
         ("docker = 1", "docker must be a table"),
         ("[docker]\na = 1", r"docker\.a must be a table"),
         ("[pypi]\n'a b' = {}", r"pypi\.a b: malformed key"),
-        ("[docker.a]\ntrack = false\nfloating = 'x'\nx = 1", "unknown keys"),
+        ("[docker.a]\ntrack = false\nx = 1", "unknown keys"),
         ("[pypi]\na = { digest = 'x' }", "unknown keys"),
-        ("[pypi]\na = { floating = 'x' }", "unknown keys"),
-        ("[docker.a]\nfloating = 'x'", "needs a track: a pattern, or false"),
+        # The lock questions that floated are gone, and so is the key.
+        ("[docker.a]\ntrack = false\nfloating = 'x'", "unknown keys"),
+        ("[docker.a]\npackage = 'a'", "needs a track: a pattern, or false"),
         ("[github-tags.a]\npackage = 'o/a'", "needs a track"),
-        ("[docker.a]\ntrack = true\nfloating = 'x'", "track must be a pattern"),
-        ("[docker.a]\ntrack = ''\nfloating = 'x'", "track must be a pattern"),
-        ("[docker.a]\ntrack = '('\nfloating = 'x'", r"docker\.a\.track:"),
-        ("[docker.a]\ntrack = '(?!x).*'\nfloating = 'x'", "RE2 lacks"),
-        ("[docker.a]\ntrack = '(?<=x).*'\nfloating = 'x'", "RE2 lacks"),
-        ("[docker.a]\ntrack = '(a)\\1'\nfloating = 'x'", "RE2 lacks"),
-        ("[docker.a]\ntrack = false", r"docker\.a\.floating must be"),
-        ("[docker.a]\ntrack = false\nfloating = 'a b'", r"floating must be"),
-        ("[docker.a]\ntrack = false\nfloating = 1", r"floating must be"),
-        ("[docker.a]\ntrack = false\nfloating = true", r"floating must be"),
+        ("[docker.a]\ntrack = true", "track must be a pattern"),
+        ("[docker.a]\ntrack = ''", "track must be a pattern"),
+        ("[docker.a]\ntrack = '('", r"docker\.a\.track:"),
+        ("[docker.a]\ntrack = '(?!x).*'", "RE2 lacks"),
+        ("[docker.a]\ntrack = '(?<=x).*'", "RE2 lacks"),
+        ("[docker.a]\ntrack = '(a)\\1'", "RE2 lacks"),
         (
-            "[docker.a]\npackage = 'Not An Image'\ntrack = false\nfloating = 'x'",
+            "[docker.a]\npackage = 'Not An Image'\ntrack = false",
             r"docker\.a\.package must be",
         ),
         ("[github-tags.a]\ntrack = false", r"github-tags\.a\.package must be"),
@@ -257,16 +244,12 @@ def test_defaults() -> None:
             "'2.0' doesn't match its track",
         ),
         (
-            "[docker.a]\ntrack = false\nfloating = 'x'\ndigest = '" + DIGEST + "'",
+            "[docker.a]\ntrack = false\ndigest = '" + DIGEST + "'",
             "has a digest but no version",
         ),
         (
-            "[docker.a]\ntrack = false\nfloating = 'x'\nversion = '1'\ndigest = 'x'",
+            "[docker.a]\ntrack = false\nversion = '1'\ndigest = 'x'",
             r"docker\.a\.digest must be",
-        ),
-        (
-            "[github-tags.a]\npackage = 'o/a'\ntrack = false\nversion = 'main'",
-            "has no major for 'v{major}'",
         ),
     ],
 )
@@ -276,27 +259,11 @@ def test_malformed_pins_are_rejected(body: str, message: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ("floating", "version", "expected"),
-    [
-        ("v{major}", "v7.0.1", "v7"),
-        ("release/v{major}", "v1.14.2", "release/v1"),
-        ("v{major}", "10.3.0", "v10"),
-        ("{major}-trixie", "18.6-trixie", "18-trixie"),
-        ("main", "anything", "main"),
-        (None, "v10.3.0", "v10.3.0"),
-    ],
-)
-def test_floating_ref(floating: str | None, version: str, expected: str) -> None:
-    pin = Pin(Datasource.GITHUB_TAGS, "a", "o/a", None, True, version, SHA, floating)
-    assert pin.floating_ref(version) == expected
-
-
-@pytest.mark.parametrize(
     ("body", "datasource", "key"),
     [
-        ("[docker.a]\ntrack = false\nfloating = 'x'", Datasource.DOCKER, "a"),
+        ("[docker.a]\ntrack = false", Datasource.DOCKER, "a"),
         (
-            "[docker.a]\ntrack = false\nfloating = 'x'\nversion = '1'",
+            "[docker.a]\ntrack = false\nversion = '1'",
             Datasource.DOCKER,
             "a",
         ),
@@ -315,49 +282,31 @@ def test_unsettled_pin_names_the_fix(
 
 
 @pytest.mark.parametrize("key", sorted(SHIPPED[Datasource.DOCKER]))
-def test_images_render_for_each_lock(key: str) -> None:
+def test_images_render_by_digest(key: str) -> None:
     image = SHIPPED[Datasource.DOCKER][key]
-    version = catalog.docker_image(key, "version")
-    assert version == f"{image.package}:{image.version}"
-    assert catalog.docker_image(key, "digest") == f"{version}@{image.digest}"
-    assert catalog.docker_image(key, "latest") == (
-        f"{image.package}:{image.floating_ref(version.split(':')[-1])}"
+    assert catalog.docker_image(key) == (
+        f"{image.package}:{image.version}@{image.digest}"
     )
 
 
-def test_latest_lock_floats() -> None:
-    assert catalog.docker_image("python-latest", "latest") == "python:slim"
-    # An older line floats on its own tag, not on the newest line's slim.
-    previous = SHIPPED[Datasource.DOCKER]["python-previous"].version
-    assert catalog.docker_image("python-previous", "latest") == f"python:{previous}"
-    assert catalog.docker_image("uv", "latest") == "ghcr.io/astral-sh/uv:latest"
-
-
 @pytest.mark.parametrize("key", sorted(SHIPPED[Datasource.GITHUB_TAGS]))
-def test_actions_render_for_each_lock(key: str) -> None:
+def test_actions_render_by_sha(key: str) -> None:
     action = SHIPPED[Datasource.GITHUB_TAGS][key]
     name, tag = action.package, action.version
-    assert tag is not None
-    assert catalog.github_action(key, "sha") == f"{name}@{action.digest} # {tag}"
-    assert catalog.github_action(key, "version") == f"{name}@{tag}"
-    assert catalog.github_action(key, "major") == f"{name}@{action.floating_ref(tag)}"
+    assert catalog.github_action(key) == f"{name}@{action.digest} # {tag}"
 
 
 def test_path_names_the_subdirectory() -> None:
     action = SHIPPED[Datasource.GITHUB_TAGS]["codeql"]
-    assert action.version is not None
-    assert catalog.github_action("codeql", "sha", "init") == (
+    assert catalog.github_action("codeql", "init") == (
         f"github/codeql-action/init@{action.digest} # {action.version}"
-    )
-    assert catalog.github_action("codeql", "major", "upload-sarif") == (
-        f"github/codeql-action/upload-sarif@{action.floating_ref(action.version)}"
     )
 
 
 @pytest.mark.parametrize("path", ["/init", "init/", "a//b", "in it", "x\n# y"])
 def test_malformed_path_is_rejected(path: str) -> None:
     with pytest.raises(ValueError, match="malformed path"):
-        catalog.github_action("codeql", "sha", path)
+        catalog.github_action("codeql", path)
 
 
 def test_unsettled_pin_never_renders(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -370,18 +319,14 @@ def test_unsettled_pin_never_renders(monkeypatch: pytest.MonkeyPatch) -> None:
         """,
     )
     with pytest.raises(PinsError, match="checkout has no version yet"):
-        catalog.github_action("checkout", "major")
+        catalog.github_action("checkout")
 
 
-def test_unknown_answers_are_rejected() -> None:
+def test_unknown_pins_are_rejected() -> None:
     with pytest.raises(ValueError, match="unknown docker pin 'ruby'"):
-        catalog.docker_image("ruby", "version")
-    with pytest.raises(ValueError, match="unknown docker_image_lock 'sha'"):
-        catalog.docker_image("python-latest", "sha")
+        catalog.docker_image("ruby")
     with pytest.raises(ValueError, match="unknown github-tags pin 'nope'"):
-        catalog.github_action("nope", "sha")
-    with pytest.raises(ValueError, match="unknown github_action_lock 'tag'"):
-        catalog.github_action("checkout", "tag")
+        catalog.github_action("nope")
 
 
 def test_image_major_reads_the_tag() -> None:
@@ -396,7 +341,6 @@ def test_image_major_needs_a_number(monkeypatch: pytest.MonkeyPatch) -> None:
         f"""
         [docker.a]
         track = false
-        floating = "x"
         version = "slim"
         digest = "sha256:{"0" * 64}"
         """,

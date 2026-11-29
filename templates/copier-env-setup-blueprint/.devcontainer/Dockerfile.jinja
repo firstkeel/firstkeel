@@ -1,54 +1,41 @@
-{%- macro image(key) -%}
-{{ docker_image(key, docker_image_lock) }}
-{%- endmacro -%}
 {%- set stack = component_stack(components) -%}
 {%- set runtime_steps = contributions("runtime_steps") -%}
 {%- set runtime = "runtime" if runtime_steps else "base" -%}
 # syntax=docker/dockerfile:1
 
 # Named stages rather than COPY --from=<image>: Dependabot only bumps FROM lines.
-FROM {{ image("uv") }} AS uv
+FROM {{ docker_image("uv") }} AS uv
 
 # Same Debian release as the Python image, so the copied binary finds its
 # shared libraries. Keep the major in step with engines.node in package.json.
-FROM {{ image("node") }} AS node
+FROM {{ docker_image("node") }} AS node
 
 # To prevent drift CI copies hadolint, shellcheck and betterleaks out of the
 # images these lines name.
-FROM {{ image("hadolint") }} AS hadolint
-FROM {{ image("shellcheck") }} AS shellcheck
-FROM {{ image("betterleaks") }} AS betterleaks
+FROM {{ docker_image("hadolint") }} AS hadolint
+FROM {{ docker_image("shellcheck") }} AS shellcheck
+FROM {{ docker_image("betterleaks") }} AS betterleaks
 {%- for key in stack.images %}
 
-FROM {{ image(key) }} AS {{ key }}
+FROM {{ docker_image(key) }} AS {{ key }}
 {%- endfor %}
 {%- if stack.service_image %}
 
 # The release and weekly scans run the production image past the Grype this
 # line names - see .github/actions/scan-image. No stage builds from it.
-FROM {{ image("grype") }} AS grype
+FROM {{ docker_image("grype") }} AS grype
 
 # The release writes the production image's SBOM with the Syft this line
 # names - see .github/actions/sbom-image. No stage builds from it.
-FROM {{ image("syft") }} AS syft
+FROM {{ docker_image("syft") }} AS syft
 {%- endif %}
 
-{% if docker_image_lock == "latest" and python_version == "latest" -%}
-# The newest Python release: requires-python in pyproject.toml must still
-# allow it, so a new Python line can break the build until you update it.
-{%- else -%}
 # Keep in step with requires-python in pyproject.toml.
-{%- endif %}
-FROM {{ image(python_image) }} AS base
+FROM {{ docker_image(python_image) }} AS base
 
-{% if docker_image_lock == "digest" -%}
 # No `apt-get full-upgrade`: the digest pins the package versions, so builds
 # stay reproducible. Security patches arrive as Dependabot digest bumps -
 # merge those promptly.
-{%- else -%}
-# Not digest-locked: every build pulls the newest image under each tag,
-# Debian security rebuilds included - so builds aren't reproducible.
-{%- endif %}
 
 # Into the system interpreter, no venv. --inexact keeps pip. Bytecode is
 # compiled here because nothing writes it at runtime; a flag rather than

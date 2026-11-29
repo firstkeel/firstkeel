@@ -62,8 +62,7 @@ updates:
       docker-minor-and-patch:
         update-types: [minor, patch]
     ignore:
-      # The line must move with requires-python, so by hand
-{%- if docker_image_lock == "digest" %}; digests still update{% endif %}.
+      # The line must move with requires-python, so by hand; digests still update.
       - dependency-name: python
         update-types: [version-update:semver-major, version-update:semver-minor]
       # The major must move with engines.node, so by hand.

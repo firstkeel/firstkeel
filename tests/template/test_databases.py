@@ -25,7 +25,7 @@ from blueprint_kit.pins.catalog import (
     docker_image_name,
 )
 from blueprint_kit.project_types.catalog import project_types
-from tests.rendering import IMAGE_LOCKS, PINS, PROJECT_TYPES, Rendered
+from tests.rendering import PINS, PROJECT_TYPES, Rendered
 
 DATABASES = list(component_choices("databases").values())
 # Each database alone, all of them, and none - a valid answer of its own.
@@ -167,7 +167,7 @@ def test_databases_decide_the_setup(rendered: Rendered, databases: list[str]) ->
     for server in servers:
         spec = service(server)
         container = compose["services"][server]
-        assert container["image"] == docker_image(server, "digest")
+        assert container["image"] == docker_image(server)
         assert "ports" not in container
         assert container["networks"] == workspace["networks"]
         assert container["security_opt"] == workspace["security_opt"]
@@ -192,7 +192,7 @@ def test_databases_decide_the_setup(rendered: Rendered, databases: list[str]) ->
     assert (psql in dockerfile) is ("postgresql" in databases)
     assert ("apt.postgresql.org" in dockerfile) is ("postgresql" in databases)
     # The DuckDB shell comes out of its image, pinned like the other stages.
-    duckdb_stage = f"\nFROM {docker_image('duckdb', 'digest')} AS duckdb\n"
+    duckdb_stage = f"\nFROM {docker_image('duckdb')} AS duckdb\n"
     assert (duckdb_stage in dockerfile) is ("duckdb" in databases)
     assert ("COPY --from=duckdb /duckdb /usr/local/bin/duckdb\n" in dockerfile) is (
         "duckdb" in databases
@@ -312,21 +312,12 @@ def test_include_examples_follows_the_databases(
         assert list(csv.DictReader(file))
 
 
-@pytest.mark.parametrize("lock", IMAGE_LOCKS)
-def test_database_images_follow_the_lock(rendered: Rendered, lock: str) -> None:
-    project_dir = rendered(
-        f"databases={json.dumps(DATABASES)}",
-        f"docker_image_lock={lock}",
-    )
+def test_database_images_are_pinned_by_digest(rendered: Rendered) -> None:
+    project_dir = rendered(f"databases={json.dumps(DATABASES)}")
     compose = yaml.safe_load(
         (project_dir / ".devcontainer/docker-compose.yml").read_text()
     )
     for server in server_databases(DATABASES):
         pin = PINS[Datasource.DOCKER][server]
-        assert pin.version is not None
-        expected = {
-            "latest": f"{pin.package}:{pin.floating_ref(pin.version)}",
-            "version": f"{pin.package}:{pin.version}",
-            "digest": f"{pin.package}:{pin.version}@{pin.digest}",
-        }[lock]
+        expected = f"{pin.package}:{pin.version}@{pin.digest}"
         assert compose["services"][server]["image"] == expected

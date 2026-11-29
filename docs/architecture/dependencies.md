@@ -77,6 +77,29 @@ risk.
 
 **Revisit when:** Not expected to change.
 
+## Images are pinned by digest and actions by SHA, with no option
+
+**Decision:** Every generated project pins each Docker image by tag and digest
+(`python:3.14-slim@sha256:...`) and each GitHub Action by commit SHA, with its tag in a
+comment (`actions/checkout@<sha> # v7.0.1`). No question changes this. `pins.toml` holds
+only the version and the digest or SHA. It has no floating tag to fall back on.
+
+**Why:** Anyone who can push to the image or action can move a tag: its owner, or
+whoever takes over their account. A pin on a tag can therefore pull different code
+tomorrow, and that is the supply-chain attack these pins guard against. The template
+used to ask `docker_image_lock` (digest, version tag or `latest`) and
+`github_action_lock` (SHA, release tag or major). Every answer except the default traded
+security for convenience. They also gave services from one template three ways to pin,
+and they cost code: a `floating` key on every pin, a check that each floating tag
+existed, a hadolint waiver, a `zizmor.yml` that allowed tags, and a text per answer in
+`CONTRIBUTING.md`. They saved no upkeep either, because Dependabot keeps digests and
+SHAs current. They were removed on 2026-11-29.
+
+`version_constraint` (`>=` or `==` in `pyproject.toml`) stays. `uv.lock` pins exact
+versions either way, so neither answer weakens what gets installed.
+
+**Revisit when:** Not expected to change. A request for tag-only pins should be refused.
+
 ## Renovate is for this repository only
 
 **Decision:** Renovate stays out of the templates under `templates/`. Generated projects
@@ -104,9 +127,7 @@ container and a uv release can break CI with no change in the project. Dependabo
 the `FROM` line but neither a workflow input nor `required-version`, so either would be
 a second pin left behind on every bump. hadolint, shellcheck and betterleaks are read
 from their stages the same way, by `.github/actions/lint-tools/action.yml` - one text in
-both, which a test holds equal. shellcheck's image floats on `stable`, not `latest`,
-which follows its master branch. With `docker_image_lock = latest` the tag is `latest`,
-which setup-uv also floats on. `tests/workflows.py` runs the step against the rendered
+both, which a test holds equal. `tests/workflows.py` runs the step against the rendered
 Dockerfile.
 
 A composite action. Dependabot's `directories` adds `/.github/actions/*`, because its

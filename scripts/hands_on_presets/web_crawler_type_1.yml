@@ -6,8 +6,6 @@ dataframes:
   - pandas
   - polars
   - pyarrow
-docker_image_lock: digest
-github_action_lock: sha
 harnesses:
   - claude_code
   - openai_codex

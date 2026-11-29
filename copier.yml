@@ -284,26 +284,3 @@ version_constraint:
     "Minimum - a floor (>=x.y.z, ^x.y.z)": minimum
     "Fixed - pinned exactly (==x.y.z, x.y.z)": fixed
   default: minimum
-
-docker_image_lock:
-  type: str
-  help: >-
-    How should the devcontainer lock its Docker images (the Dockerfile's
-    python, node and uv, and any compose service's)?
-  choices:
-    "Lock version and digest - exact image ({{ docker_image(python_image, 'version') }}@sha256:...)": digest
-    "Lock version - pin the version tag ({{ docker_image(python_image, 'version') }})": version
-    "No locking - always use the newest image ({{ docker_image(python_image, 'latest') }})": latest
-  default: digest
-
-# zizmor wants SHAs; the other answers render a .github/zizmor.yml allowing tags.
-github_action_lock:
-  type: str
-  help: >-
-    How should the GitHub workflows lock the actions they use
-    (checkout, setup-uv, ...)?
-  choices:
-    "Lock version and SHA - exact commit (actions/checkout@<sha> # v7.0.1)": sha
-    "Lock version - pin the release tag (actions/checkout@v7.0.1)": version
-    "Lock major - float on the major, where the action has one (actions/checkout@v7)": major
-  default: sha

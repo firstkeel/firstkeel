@@ -9,8 +9,6 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from blueprint_kit.validation import parse_answer
-
 PINS_FILE = Path(__file__).parent / "pins.toml"
 REFRESH_COMMAND = "scripts/update_cached_versions"
 
@@ -22,22 +20,6 @@ class Datasource(StrEnum):
     GITHUB_TAGS = "github-tags"
     PYPI = "pypi"
     NPM = "npm"
-
-
-class ImageLock(StrEnum):
-    """The `docker_image_lock` answers."""
-
-    LATEST = "latest"
-    VERSION = "version"
-    DIGEST = "digest"
-
-
-class ActionLock(StrEnum):
-    """The `github_action_lock` answers."""
-
-    MAJOR = "major"
-    VERSION = "version"
-    SHA = "sha"
 
 
 class PinsError(ValueError):
@@ -58,32 +40,6 @@ class Pin:
     version: str | None
     # docker: image index digest; github-tags: the tag's commit SHA.
     digest: str | None
-    # What `latest` / `major` locks render; `{major}` is the version's first
-    # number. None: those answers render the version itself.
-    floating: str | None
-
-    def floating_ref(self, version: str) -> str:
-        """
-        Name the ref that floats along with a version.
-
-        Returns:
-            str: `floating` with the version's first number for `{major}` -
-                or the version itself, for a pin that doesn't float.
-
-        Raises:
-            PinsError: If `floating` needs a major the version lacks.
-        """
-        if self.floating is None:
-            return version
-        if "{major}" not in self.floating:
-            return self.floating
-        major = re.search(r"\d+", version)
-        if major is None:
-            raise PinsError(
-                f"{self.datasource}.{self.key}: version {version!r} has no major "
-                f"for {self.floating!r}"
-            )
-        return self.floating.replace("{major}", major[0])
 
 
 Pins = dict[Datasource, dict[str, Pin]]
@@ -99,8 +55,6 @@ class _Shape:
     digest: re.Pattern[str] | None
     # No registry-wide "newest" to fall back on.
     needs_track: bool
-    # Default `floating`; None when each pin must name its own.
-    floating: str | None = None
 
 
 # An image as `FROM` names it: `python`, `qdrant/qdrant`, `ghcr.io/owner/image`.
@@ -121,7 +75,6 @@ _SHAPES: Mapping[Datasource, _Shape] = {
         _GIT_TAG,
         re.compile(r"[0-9a-f]{40}"),
         needs_track=True,
-        floating="v{major}",
     ),
     Datasource.PYPI: _Shape(_PACKAGE, _PACKAGE_VERSION, None, needs_track=False),
     Datasource.NPM: _Shape(_PACKAGE, _PACKAGE_VERSION, None, needs_track=False),
@@ -129,8 +82,6 @@ _SHAPES: Mapping[Datasource, _Shape] = {
 
 _KEYS = {"package", "track", "version"}
 _KEY = re.compile(r"[A-Za-z0-9@/._-]+")
-# A branch or tag name, `{major}` allowed: `v{major}`, `{major}-trixie`.
-_FLOATING = re.compile(r"[A-Za-z0-9_{][A-Za-z0-9_.{}/+-]*")
 # Lookarounds and backreferences: Python-only, not in RE2 (Renovate's engine).
 _NOT_RE2 = re.compile(r"\(\?<?[=!]|\\[1-9]|\(\?P=")
 # Where a template may name an action inside its repository: `init`, `a/b`.
@@ -167,21 +118,12 @@ def _track(raw: Mapping[str, Any], where: str, shape: _Shape) -> re.Pattern[str]
         raise PinsError(f"{where}.track: {error}") from None
 
 
-def _floating(raw: Mapping[str, Any], where: str, shape: _Shape) -> str | None:
-    value = raw.get("floating", shape.floating)
-    if value is False:
-        return None
-    if not isinstance(value, str) or not _FLOATING.fullmatch(value):
-        raise PinsError(f"{where}.floating must be a branch or tag name, or false")
-    return value
-
-
 def _parse_pin(datasource: Datasource, key: str, raw: dict[str, Any]) -> Pin:
     where = f"{datasource}.{key}"
     if not _KEY.fullmatch(key):
         raise PinsError(f"{where}: malformed key")
     shape = _SHAPES[datasource]
-    allowed = _KEYS | ({"digest", "floating"} if shape.digest else set())
+    allowed = _KEYS | ({"digest"} if shape.digest else set())
     unknown = set(raw) - allowed
     if unknown:
         raise PinsError(f"{where}: unknown keys {sorted(unknown)}")
@@ -197,7 +139,7 @@ def _parse_pin(datasource: Datasource, key: str, raw: dict[str, Any]) -> Pin:
         if version is None:
             raise PinsError(f"{where} has a digest but no version")
         digest = _shaped(raw["digest"], shape.digest, f"{where}.digest")
-    pin = Pin(
+    return Pin(
         datasource=datasource,
         key=key,
         package=_shaped(raw.get("package", key), shape.package, f"{where}.package"),
@@ -205,12 +147,7 @@ def _parse_pin(datasource: Datasource, key: str, raw: dict[str, Any]) -> Pin:
         held=raw.get("track") is False,
         version=version,
         digest=digest,
-        floating=_floating(raw, where, shape) if shape.digest else None,
     )
-    if version is not None:
-        # Fails now, not when a template asks for the floating ref.
-        pin.floating_ref(version)
-    return pin
 
 
 def parse_pins(text: str, where: str = PINS_FILE.name) -> Pins:
@@ -299,22 +236,21 @@ def docker_image_name(key: str) -> str:
 
 
 @cache
-def docker_image(key: str, docker_image_lock: str) -> str:
+def docker_image(key: str) -> str:
     """
-    Resolve the answer into the reference a `FROM` line or service pulls.
+    Name the exact image a `FROM` line or service pulls.
 
-    Cached, so a template may name an image many times.
+    Always by digest: a tag can be re-pushed, so the tag alone may pull a
+    different image tomorrow. The tag stays for people, and for Dependabot,
+    which bumps both together. Cached, so a template may name an image many
+    times.
 
     Returns:
-        str: `name:floating`, `name:tag` or `name:tag@sha256:<digest>`.
+        str: `name:tag@sha256:<digest>`.
     """
-    lock = parse_answer(ImageLock, docker_image_lock, "docker_image_lock")
     image = pin(Datasource.DOCKER, key)
     tag, digest = settled(image)
-    if lock is ImageLock.LATEST:
-        return f"{image.package}:{image.floating_ref(tag)}"
-    reference = f"{image.package}:{tag}"
-    return f"{reference}@{digest}" if lock is ImageLock.DIGEST else reference
+    return f"{image.package}:{tag}@{digest}"
 
 
 def python_package_version(key: str) -> str:
@@ -368,26 +304,24 @@ def docker_image_major(key: str) -> str:
 
 
 @cache
-def github_action(key: str, github_action_lock: str, path: str = "") -> str:
+def github_action(key: str, path: str = "") -> str:
     """
-    Resolve the answer into what a workflow's `uses:` says.
+    Name the exact commit a workflow's `uses:` runs.
 
-    Cached, so the workflows may name an action many times.
+    Always by SHA: the action's owner, or whoever takes over their account,
+    can move a tag. Cached, so the workflows may name an action many times.
 
     Returns:
-        str: `owner/repo@v7` (major), `owner/repo@v7.0.1` (version) or
-            `owner/repo@<sha> # v7.0.1` (sha) - the comment is the one
-            Dependabot keeps up to date along with the SHA. `owner/repo/path`
-            for an action in a subdirectory of its repository.
+        str: `owner/repo@<sha> # v7.0.1` - the comment is the one Dependabot
+            keeps up to date along with the SHA. `owner/repo/path@...` for an
+            action in a subdirectory of its repository.
+
+    Raises:
+        ValueError: If the path isn't shaped like a directory.
     """
-    lock = parse_answer(ActionLock, github_action_lock, "github_action_lock")
     action = pin(Datasource.GITHUB_TAGS, key)
     if path and not _PATH.fullmatch(path):
         raise ValueError(f"malformed path {path!r} for the {key} action")
     name = f"{action.package}/{path}" if path else action.package
     tag, sha = settled(action)
-    if lock is ActionLock.MAJOR:
-        return f"{name}@{action.floating_ref(tag)}"
-    if lock is ActionLock.VERSION:
-        return f"{name}@{tag}"
     return f"{name}@{sha} # {tag}"

@@ -78,7 +78,7 @@ services:
 
   # No published ports: only the project network reaches it.
   {{ component.name }}:
-    image: {{ docker_image(component.name, docker_image_lock) }}
+    image: {{ docker_image(component.name) }}
     {%- for keys in contributions("service_keys", only=[component.name]) %}
     {{ keys | indent(4) }}
     {%- endfor %}

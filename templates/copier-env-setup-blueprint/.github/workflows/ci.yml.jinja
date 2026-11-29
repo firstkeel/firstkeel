@@ -1,4 +1,3 @@
-{%- from "templates/_partials/github_actions.yml.jinja" import action with context -%}
 {%- from "templates/_partials/service_image.yml.jinja" import build_step with context -%}
 {#- Jobs append themselves where they are defined, for ci-success's `needs`. -#}
 {%- set gated_jobs = [] -%}
@@ -33,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
           # Every commit: scripts/lint scans the history for secrets
@@ -44,7 +43,7 @@ jobs:
       - uses: $/.github/actions/setup-uv
       - name: Install Python dev tools
         run: uv sync --locked
-      - uses: {{ action("setup-node") }}
+      - uses: {{ github_action("setup-node") }}
         with:
           node-version-file: package.json
       - name: Install npm tools
@@ -64,7 +63,7 @@ jobs:
       {{ service }}: {% raw %}${{ steps.read.outputs.{% endraw %}{{ service }}{% raw %} }}{% endraw %}
 {%- endfor %}
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
           sparse-checkout: .devcontainer
@@ -119,7 +118,7 @@ jobs:
 {%- endfor %}
 {%- endif %}
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
 {%- if 'distributable' in features %}
@@ -150,7 +149,7 @@ jobs:
     timeout-minutes: 10
     needs: [lint, test]
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -169,7 +168,7 @@ jobs:
     timeout-minutes: 15
     needs: [lint, test]
     steps:
-      - uses: {{ action("checkout") }}
+      - uses: {{ github_action("checkout") }}
         with:
           persist-credentials: false
       {{ build_step(repo_name ~ ":ci") | indent(6) }}

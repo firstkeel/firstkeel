@@ -60,7 +60,7 @@ def test_object_storage_decides_the_setup(rendered: Rendered, answer: str) -> No
     )
     workspace = compose["services"]["workspace"]
     server = compose["services"]["rustfs"]
-    assert server["image"] == docker_image("rustfs", "digest")
+    assert server["image"] == docker_image("rustfs")
     assert "ports" not in server
     assert workspace["depends_on"]["rustfs"] == {"condition": "service_healthy"}
     # Its data volume, then the bucket list the entrypoint reads, read-only.

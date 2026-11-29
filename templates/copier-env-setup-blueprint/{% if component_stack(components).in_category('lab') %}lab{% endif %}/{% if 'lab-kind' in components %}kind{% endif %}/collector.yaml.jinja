@@ -50,7 +50,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: collector
-          image: {{ docker_image("otel-collector", docker_image_lock) }}
+          image: {{ docker_image("otel-collector") }}
           args:
             - --config=/etc/otelcol/common.yaml
             - --config=/etc/otelcol/logs.yaml

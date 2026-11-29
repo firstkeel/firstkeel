@@ -119,9 +119,9 @@ it with `copier update`.
 - **Strict quality gates:** 100% branch coverage, strict type checking, linting and
   formatting, warnings treated as errors.
 - **CI and supply-chain security:** GitHub workflows checked by zizmor, with actions
-  pinned by SHA by default, CodeQL code scanning, secret scanning with Betterleaks
-  before commit and in CI, Dependabot updates, container images pinned by digest by
-  default and scanned with Grype, and an SBOM (Syft) attached to each release.
+  pinned by commit SHA, CodeQL code scanning, secret scanning with Betterleaks before
+  commit and in CI, Dependabot updates, container images pinned by digest and scanned
+  with Grype, and an SBOM (Syft) attached to each release.
 - **Observability in services:** structured logs with trace IDs and OpenTelemetry
   export, a local telemetry viewer, starter dashboards and alert rules, and labs that
   run the production image as a deployment would.

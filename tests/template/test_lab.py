@@ -13,7 +13,7 @@ from blueprint_kit.components.catalog import component, component_choices
 from blueprint_kit.components.model import Service
 from blueprint_kit.lab import API_PORT, GRAFANA_PORT, lab_name
 from blueprint_kit.pins.catalog import docker_image, github_release_version
-from tests.rendering import IMAGE_LOCKS, Rendered, render
+from tests.rendering import Rendered, render
 
 LABS = list(component_choices("lab").values())
 SERVICES = ["fastapi-service", "crawler-service"]
@@ -185,31 +185,28 @@ def test_the_compose_lab_publishes_only_grafana_and_the_api(
         assert services[name]["read_only"] is True, name
         assert services[name]["cap_drop"] == ["ALL"], name
     # The stand-in is the dev viewer's image, with its phone-home settings.
-    assert services["lgtm"]["image"] == docker_image("otel-lgtm", "digest")
+    assert services["lgtm"]["image"] == docker_image("otel-lgtm")
     assert services["lgtm"]["environment"] == LGTM.environment
-    assert collector["image"] == docker_image("otel-collector", "digest")
+    assert collector["image"] == docker_image("otel-collector")
     assert collector["command"] == [
         "--config=/etc/otelcol/common.yaml",
         "--config=/etc/otelcol/logs.yaml",
     ]
 
 
-@pytest.mark.parametrize("lock", IMAGE_LOCKS)
-def test_the_labs_follow_the_image_lock(rendered: Rendered, lock: str) -> None:
-    project_dir = rendered(FASTAPI, lab_answer(LABS), f"docker_image_lock={lock}")
+def test_the_labs_pin_their_images_by_digest(rendered: Rendered) -> None:
+    project_dir = rendered(FASTAPI, lab_answer(LABS))
     compose = yaml.safe_load((project_dir / "lab/compose/compose.yaml").read_text())
-    assert compose["services"]["lgtm"]["image"] == docker_image("otel-lgtm", lock)
-    assert compose["services"]["collector"]["image"] == docker_image(
-        "otel-collector", lock
-    )
+    assert compose["services"]["lgtm"]["image"] == docker_image("otel-lgtm")
+    assert compose["services"]["collector"]["image"] == docker_image("otel-collector")
     daemonset = documents(project_dir / "lab/kind/collector.yaml")[
         "DaemonSet/collector"
     ]
     containers = daemonset["spec"]["template"]["spec"]["containers"]
-    assert containers[0]["image"] == docker_image("otel-collector", lock)
+    assert containers[0]["image"] == docker_image("otel-collector")
     lgtm = documents(project_dir / "lab/kind/lgtm.yaml")["Deployment/lgtm"]
     assert lgtm["spec"]["template"]["spec"]["containers"][0]["image"] == (
-        docker_image("otel-lgtm", lock)
+        docker_image("otel-lgtm")
     )
 
 
