@@ -15,12 +15,7 @@ from blueprint_kit.validation import (
     PROJECT_DESCRIPTION_MAX_LENGTH,
     PROJECT_NAME_MAX_LENGTH,
 )
-from tests.rendering import (
-    PROJECT_TYPES,
-    Rendered,
-    render,
-    write_dirty_files,
-)
+from tests.rendering import PROJECT_TYPES, Rendered, write_dirty_files
 from tests.workflows import IMAGE_TOOLS, LINT_TOOLS, action_callers, lint_tool_images
 
 # Nothing optional, and everything: every database and web tool - the CI
@@ -119,14 +114,13 @@ def test_rendered_markdown_passes_rumdl(
     assert rumdl.returncode == 0, rumdl.stdout + rumdl.stderr
 
 
-def test_generated_rumdl_blocks_dead_links(tmp_path: Path) -> None:
+def test_generated_rumdl_blocks_dead_links(rendered_copy: Rendered) -> None:
     # docs/README.md promises every relative link resolves, and the generated
     # project's rumdl is what keeps that promise: MD057 fails a link to a
     # missing file, MD051 one to a missing heading in another file. This fails
     # if [tool.rumdl] ever disables them, or rumdl stops enabling them.
-    result = render(tmp_path)
-    assert result.returncode == 0, result.stderr
-    (tmp_path / "docs/links.md").write_text(
+    project_dir = rendered_copy()
+    (project_dir / "docs/links.md").write_text(
         "# Links\n\n"
         "- [Gone](gone.md)\n"
         "- [No such heading](README.md#no-such-heading)\n"
@@ -134,7 +128,7 @@ def test_generated_rumdl_blocks_dead_links(tmp_path: Path) -> None:
     )
     rumdl = subprocess.run(
         ["rumdl", "check", "."],
-        cwd=tmp_path,
+        cwd=project_dir,
         capture_output=True,
         text=True,
         check=False,
@@ -238,21 +232,22 @@ def test_rendered_shell_scripts_pass_shellcheck(
 
 
 @pytest.mark.parametrize("gate", ["scripts/lint", ".githooks/pre-commit"])
-def test_shellcheck_gate_fails_an_unquoted_argument(tmp_path: Path, gate: str) -> None:
+def test_shellcheck_gate_fails_an_unquoted_argument(
+    rendered_copy: Rendered, gate: str
+) -> None:
     # The gate's own shellcheck line, run over a project with one new script
     # that word-splits its argument - and the same script in scratchpad/,
     # which is exempt. scripts/lint finds it unstaged, the hook staged.
-    result = render(tmp_path)
-    assert result.returncode == 0, result.stderr
-    subprocess.run(["git", "init", "--quiet"], cwd=tmp_path, check=True)
+    project_dir = rendered_copy()
+    subprocess.run(["git", "init", "--quiet"], cwd=project_dir, check=True)
     for folder in ("tools", "scratchpad"):
-        (tmp_path / folder).mkdir(exist_ok=True)
-        (tmp_path / folder / "greet").write_text("#!/bin/sh\nprintf '%s\\n' $1\n")
+        (project_dir / folder).mkdir(exist_ok=True)
+        (project_dir / folder / "greet").write_text("#!/bin/sh\nprintf '%s\\n' $1\n")
     if gate == ".githooks/pre-commit":
-        subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
-    source = (tmp_path / gate).read_text().replace("\\\n", "")
+        subprocess.run(["git", "add", "--all"], cwd=project_dir, check=True)
+    source = (project_dir / gate).read_text().replace("\\\n", "")
     (line,) = re.findall(r"^check (shellcheck_scripts .*)$", source, re.MULTILINE)
-    run = run_lib(tmp_path, line)
+    run = run_lib(project_dir, line)
     assert run.returncode == 1, run.stdout + run.stderr
     assert set(re.findall(r"^In (\S+) line", run.stdout, re.MULTILINE)) == {
         "./tools/greet"
@@ -353,34 +348,34 @@ EXCLUDING_GATES = [
 
 
 @pytest.mark.parametrize("gate", EXCLUDING_GATES, ids=" ".join)
-def test_scratchpad_is_exempt_from_the_linters(tmp_path: Path, gate: list[str]) -> None:
+def test_scratchpad_is_exempt_from_the_linters(
+    rendered_copy: Rendered, gate: list[str]
+) -> None:
     # Dirty files in scratchpad/ pass the gate; the same files in any other
     # folder fail it - so the pass is the exclude's doing, not the files'.
-    result = render(tmp_path)
-    assert result.returncode == 0, result.stderr
-    assert (tmp_path / "scratchpad/README.md").is_file()
-    write_dirty_files(tmp_path / "scratchpad")
+    project_dir = rendered_copy()
+    assert (project_dir / "scratchpad/README.md").is_file()
+    write_dirty_files(project_dir / "scratchpad")
     run = subprocess.run(
-        gate, cwd=tmp_path, capture_output=True, text=True, check=False
+        gate, cwd=project_dir, capture_output=True, text=True, check=False
     )
     assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
-    write_dirty_files(tmp_path / "experiments")
+    write_dirty_files(project_dir / "experiments")
     run = subprocess.run(
-        gate, cwd=tmp_path, capture_output=True, text=True, check=False
+        gate, cwd=project_dir, capture_output=True, text=True, check=False
     )
     assert run.returncode != 0, f"{' '.join(gate)} passed files outside scratchpad/"
 
 
-def test_nothing_may_import_from_scratchpad(tmp_path: Path) -> None:
-    result = render(tmp_path)
-    assert result.returncode == 0, result.stderr
-    (tmp_path / "tests/test_uses_an_experiment.py").write_text(
+def test_nothing_may_import_from_scratchpad(rendered_copy: Rendered) -> None:
+    project_dir = rendered_copy()
+    (project_dir / "tests/test_uses_an_experiment.py").write_text(
         "from scratchpad.experiment import thing\n\n\n"
         "def test_thing() -> None:\n    assert thing\n"
     )
     run = subprocess.run(
         ["ruff", "check", "--no-cache", "--output-format", "concise", "."],
-        cwd=tmp_path,
+        cwd=project_dir,
         capture_output=True,
         text=True,
         check=False,

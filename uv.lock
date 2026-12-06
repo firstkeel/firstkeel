@@ -265,6 +265,7 @@ dependencies = [
 dev = [
     { name = "blueprint-refresh" },
     { name = "djlint" },
+    { name = "filelock" },
     { name = "hypothesis" },
     { name = "markdown-it-py" },
     { name = "mypy" },
@@ -306,6 +307,7 @@ requires-dist = [
 dev = [
     { name = "blueprint-refresh", editable = "packages/blueprint_refresh" },
     { name = "djlint", specifier = ">=1.43.1" },
+    { name = "filelock", specifier = ">=4.3.2" },
     { name = "hypothesis", specifier = ">=6.170.15" },
     { name = "markdown-it-py", specifier = ">=4.3.0" },
     { name = "mypy", specifier = ">=2.4.0" },

@@ -124,3 +124,65 @@ code scanning - this repository is private without it, and personal accounts can
 it.
 
 **Revisit when:** GitHub exposes the repository's security features to workflows.
+
+## Every xdist worker shares one render of each answer set
+
+**Decision:** The `rendered` fixture (`tests/template/conftest.py`) keeps its renders in
+a folder the whole run shares, one per answer set, made by whichever worker asks first
+under a `filelock` lock. A test that writes to its project takes `rendered_copy`, a copy
+of the shared render in its own `tmp_path`, rather than rendering again.
+
+**Why:** Renders are most of the suite's time. A per-worker cache rendered a third of
+them twice or more, and the tests that wrote to their project rendered the default
+project into their own folder every time - 304 copier runs where 203 were distinct. A
+copy takes milliseconds and keeps each file's mode.
+
+**Revisit when:** Not expected to change.
+
+## Copier runs in forks of a process that imported it
+
+**Decision:** `tests.rendering.copier()` sends each copier run to
+`tests/copier_server.py`, one per test process. The server imports copier once and forks
+for each run. The fork takes the caller's arguments, environment and working directory,
+writes its output to files, and leaves through `sys.exit` with copier's CLI, as the
+`copier` script does.
+
+**Why:** Starting Python and importing copier is about a third of a render: 1.25s became
+0.9s. The fork runs copier's own entry point, so the tests still see its exit codes and
+messages, and the server imports nothing else, so each fork still loads `blueprint_kit`
+from the checkout it renders. `subprocess.run` the same arguments to reproduce a run by
+hand.
+
+**Revisit when:** Copier starts in well under a second, or the suite stops rendering
+hundreds of times.
+
+## The suite writes bytecode outside `/workspace`
+
+**Decision:** When `PYTHONDONTWRITEBYTECODE` is set, `tests/conftest.py` lets the pytest
+process write bytecode after all, under `sys.pycache_prefix` in the temporary directory.
+Processes the tests start keep the variable.
+
+**Why:** The devcontainer sets the variable so no `__pycache__` syncs back to the host.
+Without bytecode, pytest rewrites every test module's asserts in every xdist worker, two
+seconds each, with thirty-two workers starting at once: the first test started 7s into a
+run. The prefix keeps the cache out of `/workspace`. The copier runs keep the variable:
+each imports `blueprint_kit` from a throwaway checkout, whose bytecode would pile up
+unused.
+
+**Revisit when:** The devcontainer stops setting `PYTHONDONTWRITEBYTECODE`.
+
+## xdist steals work, and the free-text property test runs in shards
+
+**Decision:** `addopts` sets `--dist=worksteal`. The Hypothesis test in
+`tests/template/test_free_text.py` is parametrized into four shards of three examples,
+and its known hostile answers are a parametrized test of their own, not `@example`s.
+
+**Why:** Each example is a render and five linters. Ten examples and three `@example`s
+in a row ran 55s, longer than the rest of the suite together. Shards run on different
+workers; Hypothesis keys each one's failures apart in its database. Each shard tries
+Hypothesis's simplest example first, so the shards share it: nine distinct examples. The
+default `--dist=load` hands each worker runs of neighbouring tests, and a run of slow
+renders left the suite waiting on one worker. Collecting the slow tests first made it
+worse: they all went to the first worker.
+
+**Revisit when:** A shard becomes the slowest test again.

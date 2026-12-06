@@ -1,6 +1,12 @@
 """Render the template with copier - shared by the template and e2e tests."""
 
+import atexit
+import functools
+import json
+import os
 import subprocess
+import sys
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -22,8 +28,81 @@ PINNED_VERSIONS = {
 PROJECT_TYPES = list(project_types())
 # Every python_version answer versions.toml defines - same reasoning.
 PYTHON_VERSIONS = list(python_versions())
-# The `rendered` fixture (tests/template/conftest.py): answers in, project out.
+# The `rendered` and `rendered_copy` fixtures (tests/template/conftest.py):
+# answers in, project out.
 type Rendered = Callable[..., Path]
+
+
+@functools.cache
+def copier_server() -> subprocess.Popen[str]:
+    """
+    This test process's tests/copier_server.py, started on first use.
+
+    Starting Python and importing copier is about a third of a render, and the
+    tests render hundreds of times. The server imports copier once and forks
+    for each run. The interpreter is this one: copier is a dependency of this
+    project, so its `copier` script runs on it too. -P keeps tests/ off the
+    forks' sys.path, as the script's own folder adds nothing importable.
+    """
+    server = subprocess.Popen(
+        [sys.executable, "-P", str(ROOT / "tests/copier_server.py")],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    )
+    atexit.register(stop_copier_server, server)
+    return server
+
+
+def stop_copier_server(server: subprocess.Popen[str]) -> None:
+    """End the server's request loop: it exits when its stdin closes."""
+    assert server.stdin
+    server.stdin.close()
+    server.wait(timeout=60)
+
+
+def copier(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    """
+    Run `copier` with these arguments, as `subprocess.run` would.
+
+    In a fork of copier_server(), with this process's environment and working
+    directory, its output captured as text.
+
+    Args:
+        *args: copier's arguments.
+        cwd: The working directory, this process's by default.
+
+    Returns:
+        The finished run; the caller checks its return code.
+
+    Raises:
+        RuntimeError: The server exited - its error is on this run's stderr.
+    """
+    server = copier_server()
+    assert server.stdin
+    assert server.stdout
+    with tempfile.TemporaryDirectory(prefix="copier-run-") as folder:
+        stdout, stderr = Path(folder, "stdout"), Path(folder, "stderr")
+        stdout.touch()
+        stderr.touch()
+        request = {
+            "args": args,
+            "cwd": str(cwd or Path.cwd()),
+            "env": dict(os.environ),
+            "stdout": str(stdout),
+            "stderr": str(stderr),
+        }
+        server.stdin.write(json.dumps(request) + "\n")
+        server.stdin.flush()
+        reply = server.stdout.readline()
+        if not reply:
+            raise RuntimeError(
+                f"tests/copier_server.py exited with {server.wait()} - see its "
+                "traceback above"
+            )
+        return subprocess.CompletedProcess(
+            ["copier", *args], int(reply), stdout.read_text(), stderr.read_text()
+        )
 
 
 def render(
@@ -36,7 +115,6 @@ def render(
     # Tasks off by default: they generate the lockfiles, which needs uv, npm
     # and network access - only the `online` tests turn them on.
     command = [
-        "copier",
         "copy",
         "--trust",
         *([] if tasks else ["--skip-tasks"]),
@@ -55,12 +133,7 @@ def render(
     ]
     for answer in answers:
         command.extend(["-d", answer])
-    return subprocess.run(
-        [*command, str(template), str(destination)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    return copier(*command, str(template), str(destination))
 
 
 def update(project: Path, vcs_ref: str) -> subprocess.CompletedProcess[str]:
@@ -75,22 +148,16 @@ def update(project: Path, vcs_ref: str) -> subprocess.CompletedProcess[str]:
     Returns:
         The finished copier process; the caller checks its return code.
     """
-    return subprocess.run(
-        [
-            "copier",
-            "update",
-            "--trust",
-            "--skip-tasks",
-            "--skip-answered",
-            "--defaults",
-            "--quiet",
-            "--vcs-ref",
-            vcs_ref,
-        ],
+    return copier(
+        "update",
+        "--trust",
+        "--skip-tasks",
+        "--skip-answered",
+        "--defaults",
+        "--quiet",
+        "--vcs-ref",
+        vcs_ref,
         cwd=project,
-        capture_output=True,
-        text=True,
-        check=False,
     )
 
 

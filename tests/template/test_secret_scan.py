@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from blueprint_kit.components.catalog import component_choices
-from tests.rendering import PROJECT_TYPES, render
+from tests.rendering import PROJECT_TYPES, Rendered
 
 HOOK = ".githooks/pre-commit"
 LINT = "scripts/lint"
@@ -67,31 +67,30 @@ def run_gate(project_dir: Path, gate: str) -> subprocess.CompletedProcess[str]:
 
 
 @pytest.fixture
-def project(tmp_path: Path) -> Path:
+def project(rendered_copy: Rendered) -> Path:
     """A render with one commit, as setup_git leaves it."""
-    result = render(tmp_path)
-    assert result.returncode == 0, result.stderr
-    git(tmp_path, "init", "--quiet")
-    commit(tmp_path, "Initial commit")
-    return tmp_path
+    project_dir = rendered_copy()
+    git(project_dir, "init", "--quiet")
+    commit(project_dir, "Initial commit")
+    return project_dir
 
 
 @pytest.mark.parametrize("project_type", PROJECT_TYPES)
-def test_a_render_passes_its_own_secret_scan(tmp_path: Path, project_type: str) -> None:
+def test_a_render_passes_its_own_secret_scan(
+    rendered_copy: Rendered, project_type: str
+) -> None:
     # Every database: their throwaway passwords in .env.example and CI are the
     # values .betterleaks.toml allows.
-    result = render(
-        tmp_path,
+    project_dir = rendered_copy(
         f"project_type={project_type}",
         f"databases={json.dumps(list(component_choices('databases').values()))}",
     )
-    assert result.returncode == 0, result.stderr
-    git(tmp_path, "init", "--quiet")
-    git(tmp_path, "add", "--all")
-    staged = run_gate(tmp_path, HOOK)
+    git(project_dir, "init", "--quiet")
+    git(project_dir, "add", "--all")
+    staged = run_gate(project_dir, HOOK)
     assert staged.returncode == 0, staged.stdout + staged.stderr
-    commit(tmp_path, "Initial commit")
-    history = run_gate(tmp_path, LINT)
+    commit(project_dir, "Initial commit")
+    history = run_gate(project_dir, LINT)
     assert history.returncode == 0, history.stdout + history.stderr
 
 

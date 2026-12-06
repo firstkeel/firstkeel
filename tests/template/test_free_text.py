@@ -9,7 +9,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from hypothesis import Phase, example, given, settings
+import pytest
+from hypothesis import Phase, given, settings
 from hypothesis import strategies as st
 
 from blueprint_kit.quoting import markdown_text
@@ -90,28 +91,8 @@ def string_arguments(source: str, method: str) -> list[str]:
     ]
 
 
-# Each example is a full render plus four linters - seconds apiece. No
-# shrinking: it reruns them hundreds of times, and stalls past five minutes.
-# The failing example is reported as found.
-@settings(
-    max_examples=10,
-    deadline=None,
-    phases=[Phase.explicit, Phase.reuse, Phase.generate],
-)
-@given(name=NAMES, description=DESCRIPTIONS)
-@example(name="Bob's R&D (Café): www.x/y?", description='a """ b \\')
-# rumdl's MD066 read an escaped `\[^` as a footnote reference.
-@example(name="Paradox Specifier", description="a[^x")
-@example(
-    name="Москва 2.0 - A/B",
-    description=(
-        'It\'s "q" <b>&copy; *x* _y_ `z` [l](#n) ~~~ $5 | @bob a@b.io '
-        "https://x.io www.x.io \u2013 P\u0430ypal # - + 1. = \\"
-    ),
-)
-def test_hostile_answers_render_a_project_that_passes_its_gates(
-    name: str, description: str
-) -> None:
+def check_answers(name: str, description: str) -> None:
+    """Render these answers: each file reads them back, and every gate passes."""
     with tempfile.TemporaryDirectory() as tmp:
         project_dir = Path(tmp) / "project"
         result = render(
@@ -142,3 +123,52 @@ def test_hostile_answers_render_a_project_that_passes_its_gates(
                 gate, cwd=project_dir, capture_output=True, text=True, check=False
             )
             assert run.returncode == 0, f"{' '.join(gate)}\n{run.stdout}\n{run.stderr}"
+
+
+# Answers that broke a format once, or would. Parametrized rather than
+# Hypothesis examples: each is a render plus five linters, and xdist runs these
+# beside each other, where @example would run them in turn before the random
+# ones.
+@pytest.mark.parametrize(
+    ("name", "description"),
+    [
+        pytest.param("Bob's R&D (Café): www.x/y?", 'a """ b \\', id="quotes"),
+        # rumdl's MD066 read an escaped `\[^` as a footnote reference.
+        pytest.param("Paradox Specifier", "a[^x", id="footnote"),
+        pytest.param(
+            "Москва 2.0 - A/B",
+            (
+                'It\'s "q" <b>&copy; *x* _y_ `z` [l](#n) ~~~ $5 | @bob a@b.io '
+                "https://x.io www.x.io \u2013 P\u0430ypal # - + 1. = \\"
+            ),
+            id="markup",
+        ),
+    ],
+)
+def test_known_hostile_answers_render_a_project_that_passes_its_gates(
+    name: str, description: str
+) -> None:
+    check_answers(name, description)
+
+
+# Each example is a full render plus five linters - seconds apiece. No
+# shrinking: it reruns them hundreds of times, and stalls past five minutes.
+# The failing example is reported as found.
+#
+# In shards, which xdist runs side by side: ten examples in a row ran longer
+# than the rest of the suite together. Hypothesis tries its simplest example
+# first in each shard, so four shards of three are nine distinct examples.
+@pytest.mark.parametrize("shard", range(4))
+@settings(
+    max_examples=3,
+    deadline=None,
+    phases=[Phase.reuse, Phase.generate],
+)
+@given(name=NAMES, description=DESCRIPTIONS)
+def test_hostile_answers_render_a_project_that_passes_its_gates(
+    shard: int, name: str, description: str
+) -> None:
+    # Only tells the shards apart: each keeps its own failures in Hypothesis's
+    # database.
+    del shard
+    check_answers(name, description)
