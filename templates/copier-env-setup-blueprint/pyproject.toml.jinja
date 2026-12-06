@@ -248,6 +248,16 @@ extend-ignore-re = ["(?m)^_commit: .*$"]
 extend-exclude = [".git", "scratchpad/"]
 ignore-hidden = false
 
+# An Alembic migration, named by *_migrations/__init__.py's file_template: its
+# random 12-digit hex revision ID is in its name and text, split and flagged the
+# same way. Its name isn't checked - the message in it is, in its docstring.
+[tool.typos.type.alembic-migration]
+extend-glob = [
+  "[0-9][0-9][0-9][0-9]_[0-9][0-9]_[0-9][0-9]_[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]_*.py",
+]
+check-filename = false
+extend-ignore-re = ["\\b[0-9a-f]{12}\\b"]
+
 [tool.uv]
 {%- if 'distributable' in features %}
 # The version comes from git, so a new commit or tag must rebuild the install.
