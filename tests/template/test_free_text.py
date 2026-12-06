@@ -143,6 +143,11 @@ def check_answers(name: str, description: str) -> None:
             ),
             id="markup",
         ),
+        # The reflow gave the spacing mark `ꫮ` no column, as wcwidth does, so
+        # docs/README.md's line ran one past rumdl's limit.
+        pytest.param(
+            "𢒙ŘÆ?ºMÕÌŭĬ 𧅪ꫮĈļ Ą Ā.Č ĚsE𐭮Ğ į Ĳk Śjw½", "Į¥", id="spacing-mark"
+        ),
     ],
 )
 def test_known_hostile_answers_render_a_project_that_passes_its_gates(

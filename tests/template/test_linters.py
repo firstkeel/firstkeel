@@ -1,5 +1,6 @@
 """Run the generated project's offline lint gates over the rendered files."""
 
+import ast
 import json
 import re
 import shutil
@@ -87,6 +88,64 @@ def test_rendered_project_passes_typos(
             check=False,
         )
         assert typos.returncode == 0, typos.stdout + typos.stderr
+
+
+def alembic_file_template(module: Path) -> str:
+    """The file_template a *_migrations/__init__.py sets, as Alembic reads it."""
+    for node in ast.walk(ast.parse(module.read_text())):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "set_main_option"
+            and isinstance(node.args[0], ast.Constant)
+            and node.args[0].value == "file_template"
+        ):
+            # Alembic's config interpolates %%, so it reads a single %.
+            return str(ast.literal_eval(node.args[1])).replace("%%", "%")
+    raise AssertionError(f"{module} sets no file_template")
+
+
+# The revision ID that failed a CI run, and the letters typos flagged in it -
+# here a misspelling in the migration's own text, which must still fail.
+REVISION_ID = "27dffe157abd"  # spellchecker:disable-line
+MISSPELLING = "abd"  # spellchecker:disable-line
+
+
+@pytest.mark.parametrize("database", ["sqlite", "postgresql"])
+def test_typos_skips_alembic_revision_ids(
+    rendered_copy: Rendered, database: str
+) -> None:
+    # A migration's random revision ID is in its name and text, and typos
+    # splits it into words: one failed scripts/lint on a CI run. Named by the
+    # project's own file_template, so the typos glob can't drift from it - and
+    # a misspelling in the migration's text still fails.
+    project_dir = rendered_copy(f"databases={json.dumps([database])}")
+    migrations = project_dir / f"src/sample_project/{database}_migrations"
+    name = alembic_file_template(migrations / "__init__.py") % {
+        "year": 2026,
+        "month": 12,
+        "day": 6,
+        "rev": REVISION_ID,
+        "slug": "add_users",
+    }
+    (migrations / f"versions/{name}.py").write_text(
+        f'"""Add users, the {MISSPELLING} way.\n\n'
+        f"Revision ID: {REVISION_ID}\n"
+        f"Revises: {REVISION_ID[::-1]}\n"
+        '"""\n\n'
+        f'revision: str = "{REVISION_ID}"\n'
+        f'down_revision: str | None = "{REVISION_ID[::-1]}"\n'
+    )
+    typos = subprocess.run(
+        ["typos", "--format", "brief", "."],
+        cwd=project_dir,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    findings = typos.stdout.splitlines()
+    assert len(findings) == 1, typos.stdout + typos.stderr
+    assert f"{name}.py:1:" in findings[0], typos.stdout
 
 
 @pytest.mark.parametrize(("databases", "web_automation"), OPTIONAL_ANSWERS)

@@ -1,6 +1,10 @@
+import functools
 import re
+import unicodedata
 
 from wcwidth import wcswidth
+from wcwidth.bisearch import bisearch
+from wcwidth.table_grapheme import GRAPHEME_EXTEND, GRAPHEME_PREPEND
 
 # The generated project's line length: ruff's default, and rumdl's in its
 # pyproject.toml.
@@ -21,13 +25,39 @@ def display_width(text: str) -> int:
     Raises:
         ValueError: If the text holds a control character, which has no width.
     """
-    width = wcswidth(text)
+    # Both linters measure with Rust's unicode-width, which wcwidth disagrees
+    # with on two classes - checked against rumdl for every code point. A
+    # spacing mark, like Meetei Mayek's `ꫮ`, takes a column of its own unless
+    # it extends a grapheme: wcwidth widens its whole grapheme to two columns
+    # instead, however many marks it holds. A Prepend character, which joins
+    # the character after it, takes none. So wcwidth measures the rest, and
+    # each spacing mark adds its column. Four characters unicode-width sizes
+    # by their neighbours stay as wcwidth counts them: U+17A4, U+17D8, U+2D7F
+    # and U+A8FA.
+    width = wcswidth("".join(char for char in text if _column(char) is None))
     if width < 0:
         raise ValueError(
             f"{text!r} holds a control character, which has no display width - "
             "the questions' validators keep them out of every answer."
         )
-    return width
+    return width + sum(_column(char) or 0 for char in text)
+
+
+@functools.cache
+def _column(char: str) -> int | None:
+    """
+    The columns of a spacing mark or Prepend character, as the linters count.
+
+    Returns:
+        int | None: 1 for a spacing mark that doesn't extend a grapheme, 0 for
+        one that does and for a Prepend character, None for any other
+        character: wcwidth measures those.
+    """
+    if unicodedata.category(char) == "Mc":
+        return 0 if bisearch(ord(char), GRAPHEME_EXTEND) else 1
+    if bisearch(ord(char), GRAPHEME_PREPEND):
+        return 0
+    return None
 
 
 # A word that would turn the line it starts into a list item, quote, heading,
