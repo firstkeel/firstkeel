@@ -177,8 +177,10 @@ class User(Base):
             "from alembic import context\n\nimport sample_project.users  # noqa: F401\n",
         )
     )
-    # As the devcontainer runs them: src/ on the path, the database in the
-    # data folder - here, outside the project.
+    # As the devcontainer runs them: its .venv synced, src/ on the path, the
+    # database in the data folder - here, outside the project. Synced first,
+    # not by `uv run`: CI's UV_NO_SYNC reaches the project, and left it empty.
+    assert_gates_pass(project_dir, ["uv", "sync", "--locked"])
     env = gate_env() | {
         "PYTHONPATH": str(project_dir / "src"),
         "SQLITE_PATH": str(tmp_path / "development.sqlite3"),

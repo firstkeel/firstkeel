@@ -162,7 +162,20 @@ def test_escaped_asterisks_are_plain_characters() -> None:
 
 @pytest.mark.parametrize(
     ("value", "width"),
-    [("abc", 3), ("", 0), ("亁亁", 4), ("\U0001f680", 2), ("Cafe\u0301", 4)],
+    [
+        ("abc", 3),
+        ("", 0),
+        ("亁亁", 4),
+        ("\U0001f680", 2),
+        ("Cafe\u0301", 4),
+        # A spacing mark takes a column, as in rumdl - wcwidth counts none.
+        ("b\uaaee", 2),
+        ("\u0915\u093e", 2),
+        # Unless it extends a grapheme, like Bengali's vowel sign AA.
+        ("\u0995\u09be", 1),
+        # A Prepend character joins the next one, in no column of its own.
+        ("\u0d4e\u0d15", 1),
+    ],
 )
 def test_display_width_counts_columns(value: str, width: int) -> None:
     assert display_width(value) == width
@@ -177,3 +190,9 @@ def test_wide_characters_count_two_columns() -> None:
     # Four code points but eight columns, as rumdl measures the line.
     assert reflow_text("亁亁 亁亁", 8) == "亁亁\n亁亁"
     assert reflow_text("亁亁 亁", 7) == "亁亁 亁"
+
+
+def test_spacing_marks_count_a_column() -> None:
+    # Two columns, not one: rumdl flagged the line wcwidth's count let through.
+    assert reflow_text("b\uaaee c", 3) == "b\uaaee\nc"
+    assert reflow_text("b\u09be c", 3) == "b\u09be c"
