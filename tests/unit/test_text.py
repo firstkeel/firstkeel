@@ -1,5 +1,7 @@
 """Unit tests for reflow_text - the wrapping of prose that holds answers."""
 
+import re
+
 import pytest
 
 from blueprint_kit.text import LINE_LENGTH, display_width, reflow_text
@@ -7,8 +9,8 @@ from blueprint_kit.text import LINE_LENGTH, display_width, reflow_text
 PROSE = (
     "Each database comes with a small connection module in `src/my_package/` "
     "and a test that connects for real. Run a module - `uv run python -m "
-    "my_package.sqlite_db` - to log the database version, as of 2026. it runs "
-    "+ checks > all # of them | quickly = fine, too."
+    "my_package.sqlite_db` - to log the database version, as of 2026. Step 1. "
+    "it runs + checks > all # and ## of them | quickly = fine, too."
 )
 
 
@@ -24,18 +26,47 @@ def test_lines_fit_and_keep_every_word(width: int, prefix: str) -> None:
         for line in lines
     )
     assert all(line.startswith(prefix) for line in lines)
-    assert " ".join(line.removeprefix(prefix) for line in lines).split() == (
-        PROSE.split()
-    )
+    # A number that starts a line has its `.` escaped: the same word, rendered.
+    words = " ".join(line.removeprefix(prefix) for line in lines).split()
+    assert [word.replace("\\.", ".") for word in words] == PROSE.split()
 
 
 @pytest.mark.parametrize("width", range(30, LINE_LENGTH + 1))
 def test_no_line_starts_a_markdown_block(width: int) -> None:
-    # A line starting `- `, `+ `, `> `, `# `, `| `, `2026. ` or `= ` would
-    # turn the prose into a list, quote, heading, table or underline.
+    # A line starting `- `, `+ `, `> `, `# `, `## `, `| `, `= ` or a bare
+    # `2026. ` would turn the prose into a list, quote, heading, table or
+    # underline - for one of the linters, at least.
     lines = reflow_text(PROSE, width).splitlines()
     first_words = [line.split()[0] for line in lines[1:]]
-    assert not set(first_words) & {"-", "+", ">", "#", "|", "2026.", "="}
+    assert not set(first_words) & {"-", "+", ">", "#", "##", "|", "="}
+    assert not [word for word in first_words if re.fullmatch(r"\d+[.)]", word)]
+
+
+@pytest.mark.parametrize("marker", ["##", "######"])
+def test_a_heading_marker_takes_the_word_before_it_along(marker: str) -> None:
+    assert reflow_text(f"aaaa bbbb {marker}", 9) == f"aaaa\nbbbb {marker}"
+
+
+def test_seven_hashes_may_start_a_line() -> None:
+    # No heading has more than six, and rumdl's reflow breaks before them.
+    assert reflow_text("aaaa bbbb #######", 9) == "aaaa bbbb\n#######"
+
+
+@pytest.mark.parametrize("number", ["1.", "1)", "01.", "6.", "10.", "2026."])
+def test_a_number_that_starts_a_line_is_escaped(number: str) -> None:
+    # rumdl breaks before any number but 1, and leaves its line overlong rather
+    # than break before 1; prettier joins a line that starts with any number.
+    # Escaped, it renders the same, and both break before it.
+    escaped = number[:-1] + "\\" + number[-1]
+    assert reflow_text(f"aaaa bbbb {number}", 9) == f"aaaa bbbb\n{escaped}"
+
+
+def test_a_number_inside_a_line_is_left_alone() -> None:
+    assert reflow_text("aaaa 6. bbbb", 20) == "aaaa 6. bbbb"
+
+
+def test_a_number_taken_along_by_a_marker_is_escaped() -> None:
+    assert reflow_text("aaaa 6. -", 7) == "aaaa\n6\\. -"
 
 
 def test_takes_runs_of_markers_along() -> None:
