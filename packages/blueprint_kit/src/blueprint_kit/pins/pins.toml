@@ -28,15 +28,15 @@
 [docker.uv]
 package = "ghcr.io/astral-sh/uv"
 track = '\d+\.\d+\.\d+'
-version = "0.13.10"
-digest = "sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f"
+version = "0.13.13"
+digest = "sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af"
 
 [docker.node]
 package = "node"
 # package.json.jinja renders engines.node from this tag's major.
 track = false
 version = "26-slim"
-digest = "sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5"
+digest = "sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389"
 
 [docker.hadolint]
 package = "hadolint/hadolint"
@@ -47,8 +47,8 @@ digest = "sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12
 [docker.shellcheck]
 package = "koalaman/shellcheck"
 track = 'v\d+\.\d+\.\d+'
-version = "v0.11.0"
-digest = "sha256:61862eba1fcf09a484ebcc6feea46f1782532571a34ed51fedf90dd25f925a8d"
+version = "v0.12.0"
+digest = "sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149"
 
 [docker.betterleaks]
 package = "ghcr.io/betterleaks/betterleaks"
@@ -109,20 +109,20 @@ digest = "sha256:61dd87ff554dc20386c63ebe1f7ede27314370ad5a7bf357c685fab42467215
 [docker.qdrant]
 package = "qdrant/qdrant"
 track = 'v1\.\d+\.\d+'
-version = "v1.20.2"
-digest = "sha256:d277592721d2e3b73f9b797b53cf05e6a5bb2134f6d13fdbda4ca51782afbcac"
+version = "v1.20.3"
+digest = "sha256:688a2aad51c5d5321b475f797ba54d706c712988b80a20d4a56bc70b321f3649"
 
 [docker.neo4j]
 package = "neo4j"
 track = '2026\.\d+\.\d+-community-trixie'
 version = "2026.10.2-community-trixie"
-digest = "sha256:eedb3acecd599df040cc3eef195f7b2bc723876b12dbef87de470989a3104bf0"
+digest = "sha256:b7e43b361ed07269cd64dc00bfc8127f61606062dcf42fbbf12527071419bcd7"
 
 [docker.redis]
 package = "redis"
 track = '8\.\d+\.\d+-trixie'
-version = "8.12.0-trixie"
-digest = "sha256:56a1737794e36c3ebe8a4544a8ab421af3ab1a6488fb2238aec228c404933fed"
+version = "8.12.1-trixie"
+digest = "sha256:0bcd6f821eb9c2f05eb90b2442f3dde12785a76d006f57b1c524a2ced486ff96"
 
 # RustFS 1.x: a new major may change how /data is laid out - read its release
 # notes before moving the track.
@@ -135,8 +135,8 @@ digest = "sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68
 [docker.otel-lgtm]
 package = "grafana/otel-lgtm"
 track = '\d+\.\d+\.\d+'
-version = "0.41.2"
-digest = "sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e"
+version = "0.42.0"
+digest = "sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1"
 
 # The labs' collector: the Kubernetes distribution, which has every receiver
 # and processor both labs use - see docs/architecture/observability.md.
@@ -165,14 +165,14 @@ digest = "3d3c42e5aac5ba805825da76410c181273ba90b1"
 [github-tags.setup-node]
 package = "actions/setup-node"
 track = 'v\d+\.\d+\.\d+'
-version = "v7.1.0"
-digest = "949feb2413d6458794dcd2491c4babbbce0c15c1"
+version = "v7.2.0"
+digest = "8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce"
 
 [github-tags.setup-uv]
 package = "astral-sh/setup-uv"
 track = 'v\d+\.\d+\.\d+'
-version = "v10.4.0"
-digest = "1db35dd8eee11c5894872e0b383ae6c406cf738d"
+version = "v10.4.2"
+digest = "36300bab3f61b84e19f32b6bd26b7897f3c7e951"
 
 [github-tags.codeql]
 package = "github/codeql-action"
@@ -208,24 +208,24 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 # Managed by the refresh. Package notes go in package_sets.toml.
 [pypi]
 alembic = { version = "1.20.1" }
-crawlee = { version = "1.11.4" }
+crawlee = { version = "1.11.5" }
 duckdb = { version = "2.0.1" }
-fastapi = { version = "0.165.0" }
+fastapi = { version = "0.165.2" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
-httpx2 = { version = "2.16.2" }
-hypothesis = { version = "6.170.24" }
-marimo = { version = "0.26.0" }
+httpx2 = { version = "2.18.0" }
+hypothesis = { version = "6.170.29" }
+marimo = { version = "0.26.1" }
 mypy = { version = "2.4.1" }
 neo4j = { version = "6.4.1" }
 obstore = { version = "0.12.1" }
-opentelemetry-api = { version = "1.45.2" }
-opentelemetry-exporter-otlp-proto-http = { version = "1.45.2" }
-opentelemetry-sdk = { version = "1.45.2" }
-pandas = { version = "3.1.1" }
-pandas-stubs = { version = "3.1.0.261029" }
+opentelemetry-api = { version = "1.46.1" }
+opentelemetry-exporter-otlp-proto-http = { version = "1.46.1" }
+opentelemetry-sdk = { version = "1.46.1" }
+pandas = { version = "3.1.2" }
+pandas-stubs = { version = "3.1.2.261202" }
 pip-audit = { version = "2.10.1" }
-playwright = { version = "1.65.2" }
+playwright = { version = "1.65.3" }
 polars = { version = "2.2.0" }
 psycopg = { version = "3.3.9" }
 pyarrow = { version = "26.0.1" }
@@ -237,17 +237,17 @@ pytest-xdist = { version = "3.8.0" }
 qdrant-client = { version = "1.20.0" }
 redis = { version = "8.2.0" }
 ruff = { version = "0.17.6" }
-rumdl = { version = "0.3.9" }
-sqlalchemy = { version = "2.1.9" }
-tombi = { version = "1.11.3" }
-typos = { version = "1.52.2" }
+rumdl = { version = "0.3.11" }
+sqlalchemy = { version = "2.1.10" }
+tombi = { version = "1.11.4" }
+typos = { version = "1.53.0" }
 uvicorn = { version = "0.55.0" }
 validate-pyproject = { version = "0.27" }
 zizmor = { version = "1.33.1" }
 
 [npm]
-"@anthropic-ai/claude-code" = { version = "2.1.332" }
-"@openai/codex" = { version = "0.172.0" }
-"@opencode/cli" = { version = "2.4.2" }
+"@anthropic-ai/claude-code" = { version = "2.1.337" }
+"@openai/codex" = { version = "0.174.0" }
+"@opencode/cli" = { version = "2.4.5" }
 "@playwright/cli" = { version = "0.1.25" }
-prettier = { version = "3.10.1" }
+prettier = { version = "3.10.2" }
