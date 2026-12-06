@@ -25,6 +25,9 @@ dist/
 # cache
 .cache
 
+# The devcontainer's missing-commands log: data, not source
+.devcontainer/missing-commands.jsonl
+
 # envs
 .env
 .env.*

@@ -24,6 +24,10 @@ services:
       - /workspace/.venv
       - /workspace/.hypothesis
       - /workspace/node_modules
+      # The name tools default to for a cache in the working directory.
+      - /workspace/.cache
+      # The agents' CLIs live in /opt/agent-tools: an install here is a stray.
+      - /workspace/.devcontainer/agents/node_modules
     environment:
       PYTHONDONTWRITEBYTECODE: 1
       LOG_LEVEL: ${LOG_LEVEL:-INFO}

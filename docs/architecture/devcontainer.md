@@ -191,18 +191,22 @@ little in dev.
 without root. Every bash in the devcontainer loads it: `BASH_ENV` covers the
 non-interactive ones, and `/etc/bash.bashrc` covers terminals. Each miss appends one
 JSON line to `$MISSING_COMMANDS_LOG`: the time, the kind (`not-found`, `apt`, `root`),
-the bare name and who missed it. The log is `/workspace/.cache/missing-commands.jsonl`,
-on the bind mount and gitignored. `scripts/missing_commands` ranks the misses by the
-number of days they happened on and hides what the image has since gained. The `summary`
-of `scripts/lib.sh` prints a one-line nudge once something reaches
+the bare name and who missed it. The log is
+`/workspace/.devcontainer/missing-commands.jsonl`, on the bind mount and gitignored, so
+it outlives a rebuild. `scripts/missing_commands` ranks the misses by the number of days
+they happened on and hides what the image has since gained. The `summary` of
+`scripts/lib.sh` prints a one-line nudge once something reaches
 `MISSING_COMMANDS_THRESHOLD` days (default 3). Coding agents work around a missing tool
 without stopping; the numbers decide what goes into the Dockerfile.
 
 **Why:** A tool that agents keep working around costs time in every session. The log
 shows which ones come up again and again, without interrupting the work. Counting days
-rather than misses keeps one retry loop from outranking a tool missed every day. Only
-the name is logged, never the arguments, which can hold secrets. Bash runs the file on
-every start, so it spawns no process except to create the log's folder once.
+rather than misses keeps one retry loop from outranking a tool missed every day. It sits
+next to the hook that writes it, not in `/workspace/.cache`: that is a volume, since
+tools take the name for a cache in the working directory, and what is in it is thrown
+away with the container. Only the name is logged, never the arguments, which can hold
+secrets. Bash runs the file on every start, so it spawns no process except to create the
+log's folder once.
 
 `sh -c` (dash) reads neither file, and a program started without a shell gets `ENOENT`
 rather than bash's error, so those misses go unlogged. The coding agents' command tools

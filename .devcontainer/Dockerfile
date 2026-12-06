@@ -210,6 +210,8 @@ RUN install --directory --owner=dev --group=devtools --mode=2775 \
     /workspace/.venv \
     /workspace/.hypothesis \
     /workspace/node_modules \
+    /workspace/.cache \
+    /workspace/.devcontainer/agents/node_modules \
     /home/dev/.claude \
     /home/dev/.codex
 
@@ -220,7 +222,7 @@ ENV PATH="/home/dev/.local/bin:${PATH}"
 COPY .devcontainer/missing-commands.bash /etc/missing-commands.bash
 RUN echo '. /etc/missing-commands.bash' >> /etc/bash.bashrc
 ENV BASH_ENV=/etc/missing-commands.bash \
-    MISSING_COMMANDS_LOG=/workspace/.cache/missing-commands.jsonl
+    MISSING_COMMANDS_LOG=/workspace/.devcontainer/missing-commands.jsonl
 
 # By UID: tools that check for non-root can only verify a number.
 USER 1000
