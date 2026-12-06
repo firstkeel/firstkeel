@@ -27,6 +27,8 @@ dev = [
   # scripts/update_cached_versions, never copier - so not in [project]
   # dependencies, which the CLI image installs.
   "blueprint-refresh",
+  # Lets the xdist workers share one render of each answer set.
+  "filelock>=4.3.2",
   "hypothesis>=6.170.15",
   # Parses escaped Markdown back in the quoting unit tests.
   "markdown-it-py>=4.3.0",
@@ -86,7 +88,11 @@ init_typed = true
 warn_required_dynamic_aliases = true
 
 [tool.pytest]
-addopts = ["--import-mode=importlib"]
+# worksteal: a worker that runs out of tests takes queued ones from the
+# others. The default hands each worker runs of neighbouring tests, and one run
+# of slow renders kept the suite waiting on a single worker. Without -n it does
+# nothing.
+addopts = ["--import-mode=importlib", "--dist=worksteal"]
 filterwarnings = ["error"]
 markers = [
   "online: needs outbound internet access",

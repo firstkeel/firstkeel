@@ -82,13 +82,6 @@ def git_env(tmp_path: Path) -> dict[str, str]:
     }
 
 
-def copy_of(rendered: Rendered, destination: Path, *answers: str) -> Path:
-    # The shared render must stay read-only: the script writes .git into it.
-    project = destination / "project"
-    shutil.copytree(rendered(*answers), project)
-    return project
-
-
 def run(command: list[str], cwd: Path, env: dict[str, str]) -> str:
     result = subprocess.run(
         command, cwd=cwd, env=env, capture_output=True, text=True, check=False
@@ -142,9 +135,9 @@ def upstream_of(project: Path, env: dict[str, str], branch: str) -> str:
 
 
 def test_initializes_main_with_the_answers(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     # From another directory too: the script works from the project root.
     result = setup_git(project, git_env, cwd=tmp_path)
     assert result.returncode == 0, result.stderr
@@ -164,9 +157,9 @@ def test_initializes_main_with_the_answers(
 
 
 def test_commits_creates_a_private_repository_and_pushes(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path, "repository_visibility=public")
+    project = rendered_copy("repository_visibility=public")
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
     assert run(["git", "log", "--format=%s"], project, git_env) == "Initial commit"
@@ -194,13 +187,12 @@ def test_commits_creates_a_private_repository_and_pushes(
     "answers", [(), ("project_type=python-package",)], ids=["default", "package"]
 )
 def test_without_filemode_marks_the_template_executables(
-    rendered: Rendered,
-    tmp_path: Path,
+    rendered_copy: Rendered,
     git_env: dict[str, str],
     answers: tuple[str, ...],
 ) -> None:
     # The package type renders scripts/check_build, the default doesn't.
-    project = copy_of(rendered, tmp_path, *answers)
+    project = rendered_copy(*answers)
     # Executable on disk, but not one of the template's: left alone.
     executable(project / "scripts/mine", "#!/bin/sh\n")
     result = setup_git(project, {**git_env, **FILEMODE_OFF})
@@ -225,9 +217,9 @@ def test_without_filemode_marks_the_template_executables(
 
 
 def test_with_filemode_on_says_nothing_about_modes(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
     assert "core.filemode" not in result.stdout
@@ -235,9 +227,9 @@ def test_with_filemode_on_says_nothing_about_modes(
 
 
 def test_a_second_run_changes_nothing(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     assert setup_git(project, git_env).returncode == 0
     config = (project / ".git/config").read_text()
     head = run(["git", "rev-parse", "HEAD"], project, git_env)
@@ -256,9 +248,9 @@ def test_a_second_run_changes_nothing(
 
 
 def test_keeps_an_existing_repository_and_identity(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     run(["git", "init", "--initial-branch=trunk"], project, git_env)
     run(["git", "config", "user.email", "local@example.com"], project, git_env)
     run(["git", "config", "--global", "user.name", "Global Name"], project, git_env)
@@ -281,9 +273,9 @@ def test_keeps_an_existing_repository_and_identity(
 
 
 def test_keeps_an_existing_dev_branch_and_stays_on_main(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     run(["git", "init", "--quiet", "--initial-branch=main"], project, git_env)
     run(["git", "config", "user.email", EMAIL], project, git_env)
     run(["git", "config", "user.name", NAME], project, git_env)
@@ -305,9 +297,9 @@ def test_keeps_an_existing_dev_branch_and_stays_on_main(
 
 
 def test_another_branch_gets_no_dev_branch(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     run(["git", "init", "--quiet", "--initial-branch=trunk"], project, git_env)
     result = setup_git(project, git_env)
     assert result.returncode == 0, result.stderr
@@ -319,9 +311,9 @@ def test_another_branch_gets_no_dev_branch(
 
 
 def test_a_global_hooks_path_does_not_switch_the_hooks_off(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     run(
         ["git", "config", "--global", "core.hooksPath", "/elsewhere"], tmp_path, git_env
     )
@@ -331,9 +323,9 @@ def test_a_global_hooks_path_does_not_switch_the_hooks_off(
 
 
 def test_its_own_commit_and_push_skip_the_hooks(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     # Hooks that always fail: the script's commit and push must not run them.
     for hook in ["pre-commit", "pre-push"]:
         executable(project / ".githooks" / hook, "#!/bin/sh\nexit 1\n")
@@ -357,9 +349,9 @@ def test_its_own_commit_and_push_skip_the_hooks(
 
 
 def test_keeps_an_existing_github_repository(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     remote = github_repository(git_env)
     run(["git", "init", "--quiet", "--bare", str(remote)], tmp_path, git_env)
     result = setup_git(project, git_env)
@@ -373,9 +365,9 @@ def test_keeps_an_existing_github_repository(
 
 
 def test_without_a_credential_fails_loudly_and_reruns(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     run(
         ["git", "config", "--global", "--unset", "credential.helper"], tmp_path, git_env
     )
@@ -394,9 +386,9 @@ def test_without_a_credential_fails_loudly_and_reruns(
 
 
 def test_a_refused_creation_fails_loudly(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     result = setup_git(project, {**git_env, "FAKE_GH_REFUSE": "1"})
     assert result.returncode == 1
     assert "HTTP 403" in result.stderr  # gh's own error, then the fix
@@ -406,9 +398,9 @@ def test_a_refused_creation_fails_loudly(
 
 
 def test_without_gh_fails_loudly(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     # A PATH with what the script needs except gh.
     tools = tmp_path / "tools"
     tools.mkdir()
@@ -422,9 +414,9 @@ def test_without_gh_fails_loudly(
 
 
 def test_refuses_a_project_inside_another_repository(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, tmp_path: Path, git_env: dict[str, str]
 ) -> None:
-    project = copy_of(rendered, tmp_path)
+    project = rendered_copy()
     run(["git", "init"], tmp_path, git_env)
     parent_config = (tmp_path / ".git/config").read_text()
     result = setup_git(project, git_env)
@@ -435,15 +427,13 @@ def test_refuses_a_project_inside_another_repository(
 
 
 def test_answers_reach_git_verbatim(
-    rendered: Rendered, tmp_path: Path, git_env: dict[str, str]
+    rendered_copy: Rendered, git_env: dict[str, str]
 ) -> None:
     # is_email lets shell syntax through: quoted, it must stay inert text.
     # `$`, `{}`, `'` and backticks are all legal before the @-sign.
     email = "o'brien$HOME`touch${IFS}pwned`@example.com"
     description = "It's $(touch pwned) `touch pwned`"
-    project = copy_of(
-        rendered,
-        tmp_path,
+    project = rendered_copy(
         f"target_email={email}",
         f"project_description={description}",
     )

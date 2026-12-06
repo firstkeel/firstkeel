@@ -31,8 +31,17 @@ def display_width(text: str) -> int:
 
 
 # A word that would turn the line it starts into a list item, quote, heading,
-# table row or setext underline - so a break must not land before it.
-_BLOCK_MARKER = re.compile(r"[-+*>#|]|\d+[.)]|=+|-+")
+# table row or setext underline - so a break must not land before it. A heading
+# has at most six #: rumdl's reflow starts a line with `#######`.
+_BLOCK_MARKER = re.compile(r"[-+*>|]|#{1,6}|=+|-+")
+# A number that reads as a list item's at a line's start. The linters disagree
+# on which do: rumdl follows CommonMark, where only a list numbered from 1
+# interrupts a paragraph, so its reflow breaks before `6.` - and then won't
+# break before `1.` at all, and leaves the line overlong. prettier takes every
+# number for a list item, and joins the line back up. So a line the reflow
+# starts with one escapes its `.` or `)`: `6\.` renders as `6.`, and both
+# tools break before it.
+_NUMBER_MARKER = re.compile(r"\d+[.)]")
 
 # A word, with any code span, link or emphasis in it taken whole - spaces
 # included. A command quoted in prose stays on one line and can be copied from
@@ -70,7 +79,9 @@ def reflow_text(
     room left stays whole on its own line, which the linters allow. A code
     span, link or emphasis counts as one word, so the same holds for it - but
     a linter flags an overlong span with spaces in it, so keep quoted commands
-    short.
+    short. A number like `6.` that a break leaves at a line's start gets a
+    backslash before its `.`: Markdown's escape, so a comment must not hold
+    one.
     """
     first = prefix if first_prefix is None else first_prefix
     lines: list[list[str]] = []
@@ -89,6 +100,8 @@ def reflow_text(
                     line = lines.pop() + line
                 else:
                     line.insert(0, lines[-1].pop())
+            if lines and _NUMBER_MARKER.fullmatch(line[0]):
+                line[0] = line[0][:-1] + "\\" + line[0][-1]
             lines.append(line)
     return "\n".join(
         (first if index == 0 else prefix) + " ".join(line)
