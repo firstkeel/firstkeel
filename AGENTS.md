@@ -36,7 +36,7 @@ restores the bit on the template's executables, listed in
 ## Missing commands
 
 Every command bash can't find, and every `sudo` or `apt-get install` tried without root,
-is logged to `/workspace/.cache/missing-commands.jsonl`
+is logged to `/workspace/.devcontainer/missing-commands.jsonl`
 (`.devcontainer/missing-commands.bash`). Work around a missing tool as usual - the log
 is what shows which ones are worth baking into the image. `scripts/missing_commands`
 ranks them by the days they were missed on. When asked to review it, propose the

@@ -12,6 +12,7 @@ from jinja2.runtime import Macro
 
 from blueprint_kit.components import catalog
 from blueprint_kit.components.catalog import (
+    AGENTS_NODE_MODULES,
     CATALOG,
     WORKSPACE_CACHES,
     ComponentError,
@@ -193,6 +194,7 @@ def test_anonymous_volumes_keep_to_the_workspace() -> None:
     # They hide a directory of the bind-mounted repo from the host.
     paths = [
         *WORKSPACE_CACHES,
+        AGENTS_NODE_MODULES,
         *(path for item in CATALOG for path in item.anonymous_volumes),
     ]
     assert len(set(paths)) == len(paths)
@@ -581,6 +583,17 @@ def test_the_stack_adds_up_the_facts() -> None:
     assert stack.required_by == {"db": ("app",)}
     # Only the components with a dashboard and rules of their own.
     assert stack.observability_starters == ("app",)
+
+
+def test_the_harnesses_share_one_volume_over_the_agents_node_modules() -> None:
+    harnesses = (spec("agent", Category.HARNESSES), spec("other", Category.HARNESSES))
+    # Once for any number of harnesses, after the workspace's caches.
+    assert Stack(harnesses).anonymous_volumes == (
+        *WORKSPACE_CACHES,
+        AGENTS_NODE_MODULES,
+    )
+    # No harness, no .devcontainer/agents/ to hide.
+    assert Stack((spec("db"),)).anonymous_volumes == WORKSPACE_CACHES
 
 
 def test_an_empty_stack_adds_up_to_nothing() -> None:

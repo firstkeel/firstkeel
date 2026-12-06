@@ -70,7 +70,14 @@ WORKSPACE_CACHES: tuple[str, ...] = (
     "/workspace/.venv",
     "/workspace/.hypothesis",
     "/workspace/node_modules",
+    "/workspace/.cache",
 )
+
+# The harnesses' CLIs come from the image's own install, so a node_modules
+# here is only ever a manual `npm install`: kept off the host like the rest.
+# The Stack's rather than each harness's: they share it, and a path is
+# claimed once in the catalog.
+AGENTS_NODE_MODULES = "/workspace/.devcontainer/agents/node_modules"
 
 
 class ComponentError(ValueError):
@@ -504,10 +511,12 @@ class Stack:
 
     @cached_property
     def anonymous_volumes(self) -> tuple[str, ...]:
-        """WORKSPACE_CACHES, then the components' own."""
+        """WORKSPACE_CACHES, the agents' node_modules with a harness, then the rest."""
+        harnessed = bool(self.in_category(Category.HARNESSES))
         return _first_seen(
             (
                 *WORKSPACE_CACHES,
+                *((AGENTS_NODE_MODULES,) if harnessed else ()),
                 *(path for spec in self.components for path in spec.anonymous_volumes),
             )
         )

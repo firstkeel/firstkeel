@@ -218,7 +218,7 @@ ENV PATH="{{ dev_user.home }}/.local/bin:${PATH}"
 COPY .devcontainer/missing-commands.bash /etc/missing-commands.bash
 RUN echo '. /etc/missing-commands.bash' >> /etc/bash.bashrc
 ENV BASH_ENV=/etc/missing-commands.bash \
-    MISSING_COMMANDS_LOG=/workspace/.cache/missing-commands.jsonl
+    MISSING_COMMANDS_LOG=/workspace/.devcontainer/missing-commands.jsonl
 
 # By UID: tools that check for non-root can only verify a number.
 USER {{ dev_user.uid }}

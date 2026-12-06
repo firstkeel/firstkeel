@@ -73,6 +73,11 @@ def test_every_volume_has_a_mount_point_the_dev_user_owns(
     assert workspace_dirs | home_dirs == volume_targets(project_dir)
     assert all(path.startswith("/workspace/") for path in workspace_dirs)
     assert all(path.startswith(f"{DEV_USER.home}/") for path in home_dirs)
+    # A manual `npm install` for the harnesses stays off the host, and a
+    # project without them gets no stray .devcontainer/agents/ mount point.
+    assert ("/workspace/.devcontainer/agents/node_modules" in workspace_dirs) is (
+        project_dir / ".devcontainer/agents/package.json"
+    ).is_file()
     # The home's are created by root, parents included: handed over after.
     chown = f"&& chown -R {DEV_USER.name}:{DEV_USER.name} {DEV_USER.home}\n"
     assert (chown in dockerfile) is bool(home_dirs)
@@ -163,13 +168,21 @@ def test_the_devcontainer_logs_missing_commands(
     assert "RUN echo '. /etc/missing-commands.bash' >> /etc/bash.bashrc\n" in dev_stage
     # Set after every RUN, so no build step loads it.
     after = dev_stage.split("ENV BASH_ENV=/etc/missing-commands.bash")[1]
-    assert "MISSING_COMMANDS_LOG=/workspace/.cache/missing-commands.jsonl" in after
+    assert (
+        "MISSING_COMMANDS_LOG=/workspace/.devcontainer/missing-commands.jsonl" in after
+    )
     assert "\nRUN " not in after
     assert (
         "!.devcontainer/missing-commands.bash\n"
         in (project_dir / ".dockerignore").read_text()
     )
-    assert ".cache\n" in (project_dir / ".gitignore").read_text()
+    gitignore = (project_dir / ".gitignore").read_text()
+    assert "\n.devcontainer/missing-commands.jsonl\n" in gitignore
+    # A volume: the log must not be in it.
+    assert (
+        "      - /workspace/.cache\n"
+        in (project_dir / ".devcontainer/docker-compose.yml").read_text()
+    )
 
     assert "scripts/missing_commands" in (project_dir / "AGENTS.md").read_text()
     assert "| `scripts/missing_commands` |" in (project_dir / "README.md").read_text()
