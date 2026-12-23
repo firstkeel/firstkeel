@@ -43,6 +43,6 @@ check shellcheck_scripts git diff --cached --name-only --diff-filter=ACMR \
   -- ':(exclude)scratchpad/'
 
 # What the commit adds, not the working tree: that is what would leak.
-check scan_secrets --pre-commit --staged
+check scan_staged_secrets
 
 summary

@@ -104,11 +104,12 @@ def test_tracked_images_take_releases_only() -> None:
     assert fits(images["shellcheck"], "v0.11.0")
     assert not fits(images["shellcheck"], "stable")
     assert not fits(images["shellcheck"], "latest")
-    assert fits(images["betterleaks"], "v1.10.1")
-    # v2 by hand: it changes the CLI and .betterleaks.toml's format.
-    assert not fits(images["betterleaks"], "v2.0.0")
-    assert not fits(images["betterleaks"], "v2.0.0-rc.9")
-    assert not fits(images["betterleaks"], "v1")
+    assert fits(images["betterleaks"], "v2.0.3")
+    # A new major by hand: v2 changed the CLI and .betterleaks.toml's format.
+    assert not fits(images["betterleaks"], "v3.0.0")
+    assert not fits(images["betterleaks"], "v1.10.1")
+    assert not fits(images["betterleaks"], "v2.0.0-rc.23")
+    assert not fits(images["betterleaks"], "v2")
     assert fits(images["grype"], "v0.121.3")
     assert not fits(images["grype"], "v0.121.3-debug")
     assert not fits(images["grype"], "latest")

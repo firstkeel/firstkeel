@@ -204,7 +204,7 @@ def main() -> None:
 
     log = log_path()
     if arguments.nudge:
-        # Quiet wherever nothing is logged - CI, a clone outside the devcontainer.
+        # Quiet wherever nothing is logged, as in CI.
         days = threshold()
         if log is not None and log.is_file():
             entries = [

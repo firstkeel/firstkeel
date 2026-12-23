@@ -10,16 +10,17 @@
 ## Getting started
 
 <!--
-1. Initialize the generated project's git repository with `scripts/setup_git`
+1. Open the project in its devcontainer.
+2. Initialize the generated project's git repository with `scripts/setup_git`
    (on `main`, with your copier answers as the commit identity unless git
    already has one), then delete the script.
-2. Grant your development agents the necessary GitHub access
+3. Grant your development agents the necessary GitHub access
    [by following these steps](#github-pat-for-agents).
-3. Update `.devcontainer/.env` with your preferred values.
+4. Update `.devcontainer/.env` with your preferred values.
    - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your
      [GitHub Personal Access Token (PAT)](#github-pat-for-agents).
    - Update the data paths & credentials (Optional).
-4. Open the project in its devcontainer.
+   - Rebuild the devcontainer.
 5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
 -->
 

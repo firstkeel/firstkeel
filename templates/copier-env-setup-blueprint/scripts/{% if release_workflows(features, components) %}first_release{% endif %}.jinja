@@ -30,7 +30,7 @@ origin="https://github.com/$repository"
 poll_seconds=30
 
 if ! command -v git >/dev/null 2>&1; then
-  echo "$script_name: git not on PATH - install it first." >&2
+  echo "$script_name: git not on PATH - run this script from the dev container." >&2
   exit 1
 fi
 # The repository scripts/setup_git created and pushed main to.

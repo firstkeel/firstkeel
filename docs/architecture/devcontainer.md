@@ -1,5 +1,23 @@
 # Devcontainer
 
+## Everything runs in a container, on its tool versions
+
+**Decision:** This repository's code, scripts and git hooks, and those of every
+generated project, run in the devcontainer or an image built from its Dockerfile, never
+directly on the host. The versions the current image installs are the minimum: use what
+they support, with no fallback for older ones. A tool that is missing or too old is
+fixed by rebuilding.
+
+Two things run elsewhere by design. CI's jobs run on GitHub's `ubuntu-latest`, with the
+tools this repository pins. Commands that need Docker, which the devcontainer doesn't
+have, start on the host: `docker build`, `docker run` and a generated project's `lab/`.
+
+**Why:** The image is one known set of versions. Code that also allowed for a host's
+older shell or tools would be longer, for a case that never happens. An example is
+`set -o pipefail` in `scripts/lib.sh`: the image's `sh` has it, older ones don't.
+
+**Revisit when:** Something other than the labs has to run on the host.
+
 ## The devcontainer runs as a non-root user, `dev`
 
 **Decision:** The dev image creates `dev` with UID and GID 1000 and ends on `USER 1000`.

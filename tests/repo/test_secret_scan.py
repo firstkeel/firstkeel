@@ -21,7 +21,7 @@ def test_the_gates_scan_as_the_templates_do() -> None:
     for gate in (".githooks/pre-commit", "scripts/lint"):
         lines = [
             re.findall(
-                r"^check scan_secret.*$", (base / gate).read_text(), re.MULTILINE
+                r"^check scan_\w*secret.*$", (base / gate).read_text(), re.MULTILINE
             )
             for base in (ROOT, TEMPLATE)
         ]

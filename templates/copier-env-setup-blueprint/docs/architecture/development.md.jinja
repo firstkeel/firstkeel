@@ -3,6 +3,25 @@
 
 # Development
 
+## Everything runs in a container, on its tool versions
+
+{% filter reflow_text %}
+**Decision:** The code, scripts and git hooks run in the devcontainer or an image built
+from its Dockerfile, never directly on the host. The versions the current image installs
+are the minimum: use what they support, with no fallback for older ones. A tool that is
+missing or too old is fixed by rebuilding. CI's jobs run on GitHub's `ubuntu-latest`,
+with the tools this repository pins.
+{%- if stack.service_image or stack.in_category("lab") %} Only the commands that need
+Docker, which the devcontainer doesn't have, start on the host: `docker build` and
+`docker run`{{ ', and the scripts in `lab/`' if stack.in_category("lab") }}.
+{%- endif %}
+{% endfilter %}
+
+**Why:** The image is one known set of versions. Code that also allowed for a host's
+older shell or tools would be longer, for a case that never happens.
+
+**Revisit when:** Not expected to change.
+
 ## The devcontainer runs as `{{ user }}`, never as root
 
 {% filter reflow_text %}
@@ -30,7 +49,7 @@ The container is the boundary, with `no-new-privileges` and a dropped `NET_RAW`
 capability. But `{{ user }}` can read and write everything mounted into it: the
 repository{{ ',' if stack.named_volumes else ' and' }} the data folder{{ ' and the named
 volumes' if stack.named_volumes }}. Mount nothing else into it, and run nothing in it
-you wouldn't run against the repository on the host.
+you wouldn't trust with all of that.
 {% for note in contributions("development_security_note") %}
 {{ note }}
 {% endfor %}
@@ -90,22 +109,26 @@ scripts are the gates, so a quoting bug in one weakens every check it runs.
 ## Secrets are scanned in every commit, with Betterleaks
 
 **Decision:** The pre-commit hook scans what a commit adds for secrets, and
-`scripts/lint` - so pre-push and CI - every commit in the history, with the Betterleaks
-the `FROM ... AS betterleaks` line of `.devcontainer/Dockerfile` names. CI's lint job
-clones the whole history, and a shallow clone fails rather than scan part of it. Always
-`betterleaks git`, never `betterleaks dir`. `.betterleaks.toml` extends the built-in
-rules and allows the throwaway database passwords `.devcontainer/.env.example` and CI
-use, by exact value.
+`scripts/lint` - so pre-push and CI - every commit in the history, merges included, with
+the Betterleaks the `FROM ... AS betterleaks` line of `.devcontainer/Dockerfile` names.
+CI's lint job clones the whole history, and a shallow clone fails rather than scan part
+of it. Always `betterleaks git` or the staged diff piped to
+`betterleaks stdin --git-diff`, never `betterleaks fs`. Every scan is detection only:
+`--validate=false --analyze=false`, and never `-v`. `.betterleaks.toml` extends the
+built-in rules, and its top-level `filter` drops the throwaway database passwords
+`.devcontainer/.env.example` and CI use, by exact value.
 
 **Why:** GitHub's push protection needs paid Secret Protection on a private repository.
 A secret a later commit deletes is still in every clone, and a hook skipped with
-`--no-verify` is caught at the push or in CI. `dir` would read `.devcontainer/.env` and
-everything else git ignores. The allowlist is `[[allowlists]]`, not a top-level
-`filter`: in Betterleaks 1.x a `filter` replaces the built-in one instead of adding to
-it.
+`--no-verify` is caught at the push or in CI; a merge's conflict resolution can add one
+too, and Betterleaks skips merge patches unless told otherwise. `fs` would read
+`.devcontainer/.env` and everything else git ignores. Validating sends each secret found
+to its provider, and `BETTERLEAKS_VALIDATE` in someone's environment would turn it on,
+so the flags say no outright. In Betterleaks 1, `-v` meant verbose output. Since 2.0 it
+means validate, so a v1 habit would leak. A global `filter` adds to the built-in one.
 
-**Revisit when:** Betterleaks 2 is stable: it drops `[[allowlists]]`, so the allowlist
-moves to a `filter`.
+**Revisit when:** A new Betterleaks major: its pin tracks one major, so moving to the
+next is a change by hand, after its migration guide.
 
 ## CodeQL runs wherever code scanning is available
 
