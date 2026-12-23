@@ -117,6 +117,9 @@ ARG DEBIAN_FRONTEND=noninteractive
 # First, so every step below can run them: base only mounted uv.
 COPY --from=uv /uv /uvx /usr/local/bin/
 
+# missing-commands.jsonl identifyied: file, bc, strings, readelf, unzip, etc.
+# binutils for strings and readelf. libarchive-tools for bsdtar and bsdunzip,
+# which stands in for the unmaintained unzip - see docs/architecture/devcontainer.md.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     nano \
     wget \
@@ -127,6 +130,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     dos2unix \
     git \
     procps \
+    file \
+    bc \
+    binutils \
+    libarchive-tools \
+    && ln -s /usr/bin/bsdunzip /usr/local/bin/unzip \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
