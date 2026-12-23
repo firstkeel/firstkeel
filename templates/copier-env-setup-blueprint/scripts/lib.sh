@@ -14,8 +14,8 @@ PATH="$PWD/node_modules/.bin:$PATH"
 [ -n "${GH_TOKEN:-}" ] || unset GH_TOKEN
 
 if ! command -v uv >/dev/null 2>&1; then
-  echo "$script_name: uv not on PATH - install it first" \
-    "(https://docs.astral.sh/uv/; the devcontainer bakes it in)." >&2
+  echo "$script_name: uv not on PATH - run this in the devcontainer, which" \
+    "bakes it in, or rebuild it." >&2
   exit 1
 fi
 
@@ -26,8 +26,8 @@ require_npm_tools() {
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
   done
   if [ -n "$missing" ]; then
-    echo "$script_name: not on PATH:$missing - run 'npm ci' first" \
-      "(the devcontainer bakes them in)." >&2
+    echo "$script_name: not on PATH:$missing - run this in the devcontainer," \
+      "which bakes them in, or rebuild it." >&2
     exit 1
   fi
 }
@@ -40,8 +40,8 @@ require_image_tools() {
     command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
   done
   if [ -n "$missing" ]; then
-    echo "$script_name: not on PATH:$missing - copy each out of the image its" \
-      "stage in .devcontainer/Dockerfile names (the devcontainer bakes them in)." >&2
+    echo "$script_name: not on PATH:$missing - run this in the devcontainer," \
+      "which bakes them in, or rebuild it." >&2
     exit 1
   fi
 }
@@ -56,6 +56,7 @@ shell_scripts() {
     case "$file" in
       *.sh | *.bash) ;;
       *)
+        # shellcheck disable=SC2337 # pipefail is set only in scan_staged_secrets' subshell
         head -n 1 -- "$file" |
           grep -Eq '^#! *(/usr)?/bin/(env +)?(sh|bash|dash|ksh)( |$)' || continue
         ;;
@@ -83,11 +84,22 @@ EOF
 # betterleaks over git, never the directory: that would read .devcontainer/.env
 # and whatever else .gitignore keeps out. --redact keeps a found secret out of
 # the terminal and CI logs. The config by name: betterleaks loads a
-# repository's own only when told to. A leak exits 3, since betterleaks' own
-# errors exit 1 and name their cause.
+# repository's own only when told to. Detection only, whatever
+# BETTERLEAKS_VALIDATE or BETTERLEAKS_ANALYZE say: validating sends every
+# secret found to its provider. A leak exits 3, since betterleaks' own errors
+# exit 1 and name their cause.
 scan_secrets() {
-  betterleaks git --config .betterleaks.toml --redact --verbose --no-banner \
-    --exit-code 3 "$@" .
+  scan_version="$(betterleaks version 2>&1)"
+  case "$scan_version" in
+    2.*) ;;
+    *)
+      echo "$script_name: betterleaks is '$scan_version', not 2.x -" \
+        ".betterleaks.toml and these flags are v2's. Rebuild the devcontainer." >&2
+      return 1
+      ;;
+  esac
+  betterleaks "$@" --config .betterleaks.toml --redact --no-banner \
+    --validate=false --analyze=false --exit-code 3
   scan_status=$?
   if [ "$scan_status" -eq 3 ]; then
     echo "$script_name: betterleaks found a secret - see above. Revoke it, then" \
@@ -98,9 +110,20 @@ scan_secrets() {
   return "$scan_status"
 }
 
+# What the commit adds, as git's staged diff: betterleaks reads a patch but
+# never runs git. The diff flags stop the repository's config from running
+# diff helpers or reshaping the patch; pipefail stops a failed git diff from
+# passing as an empty, clean scan.
+scan_staged_secrets() (
+  set -o pipefail
+  git diff --cached --no-ext-diff --no-textconv --no-color \
+    --src-prefix=a/ --dst-prefix=b/ |
+    scan_secrets stdin --git-diff
+)
+
 # Every commit, not just the checkout: a secret stays in the history after a
-# later commit deletes it. A shallow clone fails rather than pass on the few
-# commits it has.
+# later commit deletes it. Merges too: a conflict resolution can add one. A
+# shallow clone fails rather than pass on the few commits it has.
 scan_secret_history() {
   if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
     echo "$script_name: shallow clone - betterleaks can't see the commits it" \
@@ -108,7 +131,7 @@ scan_secret_history() {
       "fetch-depth: 0)." >&2
     return 1
   fi
-  scan_secrets "$@"
+  scan_secrets git --include=merges .
 }
 
 # typos honours .gitignore only inside a git repository.

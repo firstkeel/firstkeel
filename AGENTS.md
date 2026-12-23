@@ -14,6 +14,11 @@ You are in a dev container - do as you please. Just make sure that anything you 
 without permission stays inside the container. The container is ephemeral, so any
 changes outside `/workspace` may be lost on a rebuild!
 
+The project's code, scripts and git hooks never run directly on the host, so write for
+the tool versions this container has: they are the minimum. Add no fallback for older
+ones. See "Everything runs in a container, on its tool versions" in
+[devcontainer.md](docs/architecture/devcontainer.md).
+
 If you run `scripts/hands_on_test_create_project`, always answer `1` (internal) to the
 first question. The external option writes into `$DATA_PATH`, a folder mounted from the
 host, so the result escapes the container. Pick a preset project type, not manual:

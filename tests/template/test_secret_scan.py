@@ -7,6 +7,7 @@ scan fails here.
 """
 
 import json
+import os
 import re
 import secrets
 import shutil
@@ -32,30 +33,27 @@ def made_up_token() -> str:
 
 
 def git(project_dir: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=project_dir, check=True, capture_output=True)
+    """Git with an identity, which commits and merges need and CI has none of."""
+    identity = ("-c", "user.name=Sample Owner", "-c", "user.email=owner@example.com")
+    subprocess.run(
+        ["git", *identity, *args], cwd=project_dir, check=True, capture_output=True
+    )
 
 
 def commit(project_dir: Path, message: str) -> None:
     git(project_dir, "add", "--all")
-    git(
-        project_dir,
-        "-c",
-        "user.name=Sample Owner",
-        "-c",
-        "user.email=owner@example.com",
-        "commit",
-        "--quiet",
-        "--no-verify",
-        "--message",
-        message,
-    )
+    git(project_dir, "commit", "--quiet", "--no-verify", "--message", message)
 
 
-def run_gate(project_dir: Path, gate: str) -> subprocess.CompletedProcess[str]:
+def run_gate(
+    project_dir: Path, gate: str, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """The gate's secret-scan line, with the project's scripts/lib.sh sourced."""
-    assert shutil.which("betterleaks"), "betterleaks not on PATH - see scripts/lib.sh"
+    assert shutil.which("betterleaks", path=(env or os.environ).get("PATH")), (
+        "betterleaks not on PATH - see scripts/lib.sh"
+    )
     source = (project_dir / gate).read_text()
-    (line,) = re.findall(r"^check (scan_secret\S* ?.*)$", source, re.MULTILINE)
+    (line,) = re.findall(r"^check (scan_\w*secret\w*.*)$", source, re.MULTILINE)
     # Named scripts/lint, so lib.sh's cd lands on the project root.
     return subprocess.run(
         ["sh", "-c", f". scripts/lib.sh && {line}", "scripts/lint"],
@@ -63,6 +61,7 @@ def run_gate(project_dir: Path, gate: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     )
 
 
@@ -124,6 +123,52 @@ def test_the_history_scan_finds_a_secret_a_later_commit_deleted(project: Path) -
     assert run.returncode == LEAK, run.stdout + run.stderr
 
 
+def test_the_history_scan_finds_a_secret_a_merge_added(project: Path) -> None:
+    # Only the merge commit holds it, as a conflict resolution can;
+    # betterleaks skips merge patches by default.
+    git(project, "checkout", "--quiet", "-b", "side")
+    (project / "side.txt").write_text("side\n")
+    commit(project, "Side")
+    git(project, "checkout", "--quiet", "-")
+    (project / "main.txt").write_text("main\n")
+    commit(project, "Main")
+    git(project, "merge", "--quiet", "--no-ff", "--no-commit", "side")
+    (project / "settings.env").write_text(f"GH_TOKEN={made_up_token()}\n")
+    commit(project, "Merge side")
+    run = run_gate(project, LINT)
+    assert run.returncode == LEAK, run.stdout + run.stderr
+    assert "settings.env" in run.stdout
+
+
+def test_the_hook_fails_when_git_cannot_read_the_index(
+    project: Path, tmp_path: Path
+) -> None:
+    # An empty patch scans clean, so the gate has to report git diff's failure.
+    index = tmp_path / "index"
+    index.write_text("not an index\n")
+    run = run_gate(project, HOOK, {**os.environ, "GIT_INDEX_FILE": str(index)})
+    assert run.returncode not in (0, LEAK), run.stdout + run.stderr
+
+
+@pytest.mark.parametrize("gate", [HOOK, LINT])
+def test_the_scan_never_validates_what_it_finds(
+    project: Path, tmp_path: Path, gate: str
+) -> None:
+    # Validating sends the secret to its provider, and a BETTERLEAKS_VALIDATE
+    # in the user's environment turns it on unless the flags say no. A stub
+    # shows the flags, so a regression here sends nothing.
+    stub = tmp_path / "bin" / "betterleaks"
+    stub.parent.mkdir()
+    stub.write_text(
+        '#!/bin/sh\n[ "$1" = version ] && echo 2.0.3 && exit\nprintf "%s\\n" "$@"\n'
+    )
+    stub.chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}"}
+    run = run_gate(project, gate, env)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert {"--validate=false", "--analyze=false"} <= set(run.stdout.splitlines())
+
+
 def test_the_allowlist_takes_exact_values_only(project: Path) -> None:
     # A real secret that merely starts like a placeholder still fails. The
     # line below only builds one at run time, so this repository's scan allows
@@ -148,3 +193,20 @@ def test_a_shallow_clone_fails_the_history_scan(
     assert run.returncode == 1, run.stdout + run.stderr
     assert "shallow clone" in run.stderr
     assert "git fetch --unshallow" in run.stderr
+
+
+@pytest.mark.parametrize("gate", [HOOK, LINT])
+def test_a_betterleaks_older_than_v2_fails_naming_the_fix(
+    project: Path, tmp_path: Path, gate: str
+) -> None:
+    # A devcontainer not rebuilt since the move to v2: v1 would reject v2's
+    # flags with a usage dump, or, given the config alone, misread it.
+    stub = tmp_path / "bin" / "betterleaks"
+    stub.parent.mkdir()
+    stub.write_text("#!/bin/sh\necho 1.10.1\n")
+    stub.chmod(0o755)
+    env = {**os.environ, "PATH": f"{stub.parent}{os.pathsep}{os.environ['PATH']}"}
+    run = run_gate(project, gate, env)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "'1.10.1', not 2.x" in run.stderr
+    assert "Rebuild the devcontainer" in run.stderr

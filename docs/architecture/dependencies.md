@@ -159,27 +159,34 @@ Chromium's fixes still arrive only with Dependabot's `playwright` bumps.
 **Decision:** This repository and every generated project scan for secrets with
 Betterleaks, pinned like hadolint as a `FROM ... AS betterleaks` stage and configured by
 `.betterleaks.toml` (one text in both, which a test holds equal). The pre-commit hook
-scans what the commit adds, and `scripts/lint` (so pre-push and CI) every commit in the
-history; CI's lint job clones it whole, and a shallow clone fails rather than scan part
-of it. Always `betterleaks git`, never `betterleaks dir`. Not gitleaks, and not GitHub's
-secret scanning.
+pipes the staged diff to `betterleaks stdin --git-diff`, and `scripts/lint` (so pre-push
+and CI) scans every commit in the history, merges included, with `betterleaks git`; CI's
+lint job clones it whole, and a shallow clone fails rather than scan part of it. Never
+`betterleaks fs`. Every scan is detection only (`--validate=false --analyze=false`). Not
+gitleaks, and not GitHub's secret scanning.
 
 **Why:** GitHub's push protection needs paid Secret Protection on a private repository.
 gitleaks is free, but its GitHub Action wants a licence key on an organisation's
 repositories, and its original author, who lost control of it, now maintains Betterleaks
-as its successor (MIT, same rule format). The history, not the checkout: a secret a
-later commit deletes is still in every clone, and a hook skipped with `--no-verify` is
-caught at the push or in CI. `dir` reads files git ignores, `.devcontainer/.env` among
-them, while git mode sees only what could leak.
+as its successor (MIT). The history, not the checkout: a secret a later commit deletes
+is still in every clone, and a hook skipped with `--no-verify` is caught at the push or
+in CI. v2 skips merge patches by default, and a conflict resolution can add a secret,
+hence `--include=merges`. `fs` reads files git ignores, `.devcontainer/.env` among them,
+while the git scans see only what could leak. v2 reads git itself and has no staged
+mode, so the hook hands it the patch. Its diff flags stop the repository's config from
+running helpers, and `pipefail` stops a failed `git diff` from passing as a clean scan.
+
+Validation sends each secret found to its provider. In v2 `-v` means `--validate` (in v1
+it meant verbose), and `BETTERLEAKS_VALIDATE` or `BETTERLEAKS_ANALYZE` in a user's
+environment would turn it on, so the scan turns both off by flag.
 
 The throwaway database passwords the template renders (`dev-only-password`,
-`ci-password`) are allowed by exact value in `[[allowlists]]`. Not a top-level `filter`:
-in 1.x it replaces the built-in global filter rather than adding to it, which brought
-back findings like `/usr/...` paths when tried. Not a `betterleaks:allow` comment: the
-`ci-password` lines come from macros `docker-compose.yml` shares, and a comment can't
-reach this repository's history, where both values sit in old commits. The pin tracks
-`v1` only.
+`ci-password`) are dropped by exact value in a top-level `filter`, which v2 adds to the
+built-in global filter (1.x replaced it). Not `.betterleaksignore`: its entries are
+SHA-256 hashes, so a reviewer can't see which values pass, and it is one more file and
+flag. Not a `betterleaks:allow` comment: the `ci-password` lines come from macros
+`docker-compose.yml` shares, and a comment can't reach this repository's history, where
+both values sit in old commits. `minVersion = "2.0.0"` makes a v1 binary fail loudly
+rather than misread the config. The pin tracks one major.
 
-**Revisit when:** Betterleaks 2 is stable. It drops `[[allowlists]]`, adds global
-filters up, and lets `.betterleaksignore` match exact values: move the allowlist to
-either, then let the pin track v2.
+**Revisit when:** Betterleaks 3: its migration guide decides the move, by hand.

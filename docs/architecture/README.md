@@ -10,8 +10,8 @@ Read the page for the area you are about to change:
   is published.
 - [Components](components.md) - how optional features of the template are modelled.
 - [Dependencies](dependencies.md) - packages, pins, and how they meet strict mypy.
-- [Devcontainer](devcontainer.md) - the non-root `dev` user, its volumes and installs,
-  and the missing-commands log.
+- [Devcontainer](devcontainer.md) - why everything runs in a container, the non-root
+  `dev` user, its volumes and installs, and the missing-commands log.
 - [Layout](layout.md) - the template, the package behind it, and which logic goes where.
 - [Observability](observability.md) - logs, trace IDs and OpenTelemetry in generated
   services, why the template picks no backend, and the labs that run the production

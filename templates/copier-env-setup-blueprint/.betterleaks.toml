@@ -6,12 +6,15 @@
 # comment instead. One already committed stays in the history, so allow its
 # value here.
 
+minVersion = "2.0.0"
+
+# A finding this returns true for is dropped. It adds to the built-in filter
+# rather than replacing it. Exact values only, so a real secret on the same
+# line, or one that merely starts like these, still fails.
+# Throwaway database passwords: .devcontainer/.env.example's and CI's.
+filter = '''
+intersects(finding.secret, ["dev-only-password", "ci-password"])
+'''
+
 [extend]
 useDefault = true
-
-# `[[allowlists]]` rather than a top-level `filter`: in betterleaks 1.x a
-# `filter` replaces the built-in one instead of adding to it, and allowlists
-# add. Exact values only, so a real secret on the same line still fails.
-[[allowlists]]
-description = "Throwaway database passwords: .devcontainer/.env.example's and CI's"
-regexes = ['''^(?:dev-only-password|ci-password)$''']

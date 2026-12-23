@@ -383,10 +383,7 @@ def test_rendered_project_passes_formatters_at_any_name_length(
     # its line, and free text is capped where its line still fits. prettier
     # wraps YAML and JSON at its own width, and a project type's features
     # add lines of their own - hence every type.
-    assert shutil.which(gate[0]), (
-        f"{gate[0]} not on PATH - rebuild the devcontainer, or run 'npm ci' and"
-        " 'uv sync' at the root."
-    )
+    assert shutil.which(gate[0]), f"{gate[0]} not on PATH - rebuild the devcontainer."
     project_dir = rendered(f"project_type={project_type}", *names, *components)
     run = subprocess.run(
         gate, cwd=project_dir, capture_output=True, text=True, check=False
