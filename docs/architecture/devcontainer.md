@@ -235,3 +235,16 @@ repository's copies are byte-identical, and its own suite runs that file too - s
 [testing.md](testing.md).
 
 **Revisit when:** An agent's command tool stops running bash.
+
+## `unzip` is libarchive's `bsdunzip`
+
+**Decision:** This repository's dev image installs `libarchive-tools` and links
+`/usr/local/bin/unzip` to its `bsdunzip`. We turned down Debian's `unzip` package.
+
+**Why:** Info-ZIP's last `unzip` release, 6.0, is from 2009: only the distributions
+still patch it. libarchive is maintained, and `bsdunzip` takes the usual `unzip`
+options, though not all of them. The link is there because agents and scripts call
+`unzip` by name. The same package's `bsdtar` also opens `.tar.xz`, `.tar.bz2` and
+`.tar.zst`, for which `tar` needs programs the image doesn't have.
+
+**Revisit when:** Something needs an `unzip` option that `bsdunzip` lacks.
