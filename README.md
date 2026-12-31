@@ -220,3 +220,8 @@ In order. Each step builds on the ones before it.
 - [docs/architecture/](docs/architecture/README.md) - why things are the way they are.
 - [docs/commands.md](docs/commands.md) - rendering from a checkout, tests, and
   publishing a release.
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) credits the
+third-party work it includes.

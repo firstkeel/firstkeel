@@ -146,6 +146,15 @@ def test_the_image_holds_the_whole_template() -> None:
         assert admitted in dockerignore
 
 
+def test_the_image_carries_the_license_and_the_notice() -> None:
+    dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
+    assert "\nCOPY LICENSE NOTICE /template/\n" in stages(dockerfile)["cli"]
+    dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
+    for name in ["LICENSE", "NOTICE"]:
+        assert (ROOT / name).is_file()
+        assert f"!{name}" in dockerignore
+
+
 def test_a_release_publishes_as_a_generated_project_does(
     service_project: Path,
 ) -> None:

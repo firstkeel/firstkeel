@@ -2,7 +2,7 @@
   "name": "linting-tools",
   "private": true,
   "description": "The npm-based dev tools. The coding-agent CLIs have their own manifest in .devcontainer/agents/.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "engines": {
     "node": "26.x"
   },

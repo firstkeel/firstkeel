@@ -8,7 +8,7 @@ version = "0+placeholder.not.a.distributable.package"
 description = "Refreshes the firstkeel template's pins, Chromium seccomp profile and executables list."
 # Its line must match the root's requires-python.
 requires-python = ">=3.14"
-license = "MIT"
+license = "Apache-2.0"
 classifiers = [
   "Private :: Do Not Upload",
   "Typing :: Typed",
