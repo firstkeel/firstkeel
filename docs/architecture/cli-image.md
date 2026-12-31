@@ -39,9 +39,11 @@ git repository in the image, and git.
 
 **Why:** The Apache License 2.0 asks for the license and the notices with every copy,
 and the image is one. `NOTICE` credits Docker for the seccomp profile the template
-ships. Copier renders only `_subdirectory`, so neither file reaches a generated project.
+ships. Copier renders only `_subdirectory`, so neither file reaches a generated project:
+it gets a `LICENSE` and a `NOTICE` of its own (see [layout.md](layout.md)).
 
-**Revisit when:** The template takes in more third-party files: credit them in `NOTICE`.
+**Revisit when:** The template takes in more third-party files: credit them in `NOTICE`,
+and in generated projects through the component's `notice` macro.
 
 ## The image runs the template's tasks, so it holds uv and Node
 

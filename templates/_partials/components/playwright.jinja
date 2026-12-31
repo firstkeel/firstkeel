@@ -17,6 +17,14 @@
 - seccomp=./chromium-seccomp.json
 {%- endmacro %}
 
+{%- macro notice() -%}
+This product includes a modified copy of Docker's default seccomp profile
+(https://github.com/moby/profiles), licensed under the Apache License,
+Version 2.0. The copy is .devcontainer/chromium-seccomp.json. It adds one rule
+to Docker's profile, which allows the clone, setns and unshare system calls so
+that Chromium can create its sandbox.
+{%- endmacro %}
+
 {%- macro development_security_note() -%}
 The pages Chromium opens are the exception: it runs in its sandbox here, so a
 page that exploits a browser bug stays inside the browser.

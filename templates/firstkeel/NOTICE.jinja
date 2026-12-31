@@ -1,0 +1,9 @@
+{{ project_name }}
+Copyright {{ current_year() }} {{ target_name }}
+
+This product includes software developed by the firstkeel project
+(https://github.com/firstkeel/firstkeel).
+{%- for credit in contributions("notice") %}
+
+{{ credit }}
+{%- endfor %}

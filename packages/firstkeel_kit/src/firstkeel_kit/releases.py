@@ -11,7 +11,7 @@ from typing import Final
 
 from firstkeel_kit.components.catalog import component_stack
 
-FIRST_RELEASE_TAG: Final = "v0.0.1"
+FIRST_RELEASE_TAG: Final = "v0.1.0"
 # What both publish workflows name the release: the tag without its `v`.
 _VERSION: Final = FIRST_RELEASE_TAG.removeprefix("v")
 

@@ -90,6 +90,40 @@ def test_docs_describe_the_project_not_the_template(
 
 
 @pytest.mark.parametrize("license_type", LICENSES)
+@pytest.mark.parametrize("web_automation", [[], ["crawlee"], ["playwright"]])
+def test_the_notice_credits_what_the_project_includes(
+    rendered: Rendered, web_automation: list[str], license_type: str
+) -> None:
+    project_dir = rendered(
+        "project_type=python-package",
+        f"license_type={license_type}",
+        f"web_automation={json.dumps(web_automation)}",
+    )
+    project = tomllib.loads((project_dir / "pyproject.toml").read_text())
+    notice = (project_dir / "NOTICE").read_text()
+    owner, firstkeel, *third_party = notice.removesuffix("\n").split("\n\n")
+    readme = (project_dir / "README.md").read_text()
+    name, copyright_line = owner.split("\n")
+    assert f"# {name}\n" in readme
+    assert copyright_line == f"Copyright {datetime.now(UTC).year} sample-owner"
+    assert firstkeel == (
+        "This product includes software developed by the firstkeel project\n"
+        "(https://github.com/firstkeel/firstkeel)."
+    )
+    # Docker's profile is credited exactly where it is shipped.
+    profile = ".devcontainer/chromium-seccomp.json"
+    assert (project_dir / profile).is_file() is bool(third_party)
+    assert bool(third_party) is ("playwright" in web_automation)
+    for credit in third_party:
+        assert "https://github.com/moby/profiles" in credit
+        assert f"The copy is {profile}." in credit
+    # Named, so a wheel and an sdist carry it as they do LICENSE.
+    assert project["project"]["license-files"] == ["LICENSE", "NOTICE"]
+    sdist = project["tool"]["hatch"]["build"]["targets"]["sdist"]["include"]
+    assert {"/LICENSE", "/NOTICE"} <= set(sdist)
+
+
+@pytest.mark.parametrize("license_type", LICENSES)
 def test_license_type_decides_the_license(
     rendered: Rendered, license_type: str
 ) -> None:

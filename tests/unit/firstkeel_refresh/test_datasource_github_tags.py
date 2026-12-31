@@ -93,8 +93,8 @@ def test_a_branch_is_an_unexpected_answer(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_missing_tag_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch, LISTING)
-    with pytest.raises(GitHubLookupError, match=r"owner/repo has no tag 'v0.0.1'"):
-        remote.get_commit("owner/repo", "v0.0.1")
+    with pytest.raises(GitHubLookupError, match=r"owner/repo has no tag 'v0.1.0'"):
+        remote.get_commit("owner/repo", "v0.1.0")
 
 
 @pytest.mark.parametrize(

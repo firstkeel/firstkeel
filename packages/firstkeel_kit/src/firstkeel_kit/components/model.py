@@ -285,6 +285,8 @@ MACROS: Mapping[str, str] = {
     "development_security_note": (
         "Sentences after the one on what the devcontainer can reach."
     ),
+    # NOTICE
+    "notice": "A paragraph crediting the third-party files it ships.",
     # AGENTS.md
     "agents_section": "A section of its own.",
     # src/<package>/starter_sample.py
