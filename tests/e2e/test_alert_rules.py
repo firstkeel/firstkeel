@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.pins.catalog import docker_image
+from firstkeel_kit.pins.catalog import docker_image
 from tests.images import image_file
 from tests.rendering import render
 

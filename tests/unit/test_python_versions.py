@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.pins.catalog import Datasource, load_pins
-from blueprint_kit.python import catalog
-from blueprint_kit.python.catalog import PythonLine, PythonVersionError
+from firstkeel_kit.pins.catalog import Datasource, load_pins
+from firstkeel_kit.python import catalog
+from firstkeel_kit.python.catalog import PythonLine, PythonVersionError
 
 
 @pytest.fixture(autouse=True)

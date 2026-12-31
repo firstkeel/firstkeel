@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component, component_choices
-from blueprint_kit.pins.catalog import docker_image
+from firstkeel_kit.components.catalog import component, component_choices
+from firstkeel_kit.pins.catalog import docker_image
 from tests.rendering import Rendered, render
 
 VIEWERS = list(component_choices("observability").values())

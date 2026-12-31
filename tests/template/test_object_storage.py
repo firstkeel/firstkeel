@@ -7,10 +7,10 @@ from pathlib import Path
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component, component_choices
-from blueprint_kit.components.model import NO_CHOICE, Service
-from blueprint_kit.components.object_storage import DEVELOPMENT_BUCKET
-from blueprint_kit.pins.catalog import docker_image
+from firstkeel_kit.components.catalog import component, component_choices
+from firstkeel_kit.components.model import NO_CHOICE, Service
+from firstkeel_kit.components.object_storage import DEVELOPMENT_BUCKET
+from firstkeel_kit.pins.catalog import docker_image
 from tests.rendering import PROJECT_TYPES, Rendered, render
 
 ANSWERS = list(component_choices("object_storage").values())

@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component_choices
-from blueprint_kit.components.model import DEV_USER
+from firstkeel_kit.components.catalog import component_choices
+from firstkeel_kit.components.model import DEV_USER
 from tests.dockerfile import UV_MOUNT, stages, uv_copies
 from tests.paths import ROOT, TEMPLATE
 from tests.rendering import PROJECT_TYPES, Rendered

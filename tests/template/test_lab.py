@@ -9,10 +9,10 @@ from typing import Any
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component, component_choices
-from blueprint_kit.components.model import Service
-from blueprint_kit.lab import API_PORT, GRAFANA_PORT, lab_name
-from blueprint_kit.pins.catalog import docker_image, github_release_version
+from firstkeel_kit.components.catalog import component, component_choices
+from firstkeel_kit.components.model import Service
+from firstkeel_kit.lab import API_PORT, GRAFANA_PORT, lab_name
+from firstkeel_kit.pins.catalog import docker_image, github_release_version
 from tests.rendering import Rendered, render
 
 LABS = list(component_choices("lab").values())

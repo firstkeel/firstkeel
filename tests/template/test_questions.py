@@ -7,11 +7,11 @@ import pytest
 import yaml
 from jinja2 import Environment
 
-from blueprint_kit.components.catalog import component_choices
-from blueprint_kit.copier_extension import CopierExtension
-from blueprint_kit.project_types.catalog import project_type_choices
-from blueprint_kit.python.catalog import python_version_choices
-from blueprint_kit.validation import (
+from firstkeel_kit.components.catalog import component_choices
+from firstkeel_kit.copier_extension import CopierExtension
+from firstkeel_kit.project_types.catalog import project_type_choices
+from firstkeel_kit.python.catalog import python_version_choices
+from firstkeel_kit.validation import (
     PACKAGE_NAME_MAX_LENGTH,
     PROJECT_DESCRIPTION_MAX_LENGTH,
     PROJECT_NAME_MAX_LENGTH,

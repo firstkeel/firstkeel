@@ -9,9 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.components.catalog import component_choices
-from blueprint_kit.pins.catalog import docker_image
-from blueprint_kit.validation import (
+from firstkeel_kit.components.catalog import component_choices
+from firstkeel_kit.pins.catalog import docker_image
+from firstkeel_kit.validation import (
     PACKAGE_NAME_MAX_LENGTH,
     PROJECT_DESCRIPTION_MAX_LENGTH,
     PROJECT_NAME_MAX_LENGTH,

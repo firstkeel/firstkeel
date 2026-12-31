@@ -1,0 +1,477 @@
+{% set stack = component_stack(components) -%}
+# {{ project_name | markdown_text }}
+
+{{ project_description | markdown_text | reflow_text }}
+
+[Repository](https://github.com/{{ target_name }}/{{ repo_name }})  
+[Documentation](docs/README.md)  
+[Architecture decisions](docs/architecture/README.md)
+
+## Getting started
+
+<!--
+1. Open the project in its devcontainer.
+2. Initialize the generated project's git repository with `scripts/setup_git`
+   (on `main`, with your copier answers as the commit identity unless git
+   already has one), then delete the script.
+3. Grant your development agents the necessary GitHub access
+   [by following these steps](#github-pat-for-agents).
+4. Update `.devcontainer/.env` with your preferred values.
+   - Set the **GH_TOKEN_{{ repo_name | acronym }}** variable with your
+     [GitHub Personal Access Token (PAT)](#github-pat-for-agents).
+   - Update the data paths & credentials (Optional).
+   - Rebuild the devcontainer.
+5. Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
+-->
+
+1. Copy `.devcontainer/.env.example` to `.devcontainer/.env` if it doesn't exist, update
+   its data paths & credentials there (Optional), then open the project in its
+   devcontainer.
+2. Run `scripts/setup_git` there: it initializes the git repository on `main` (your
+   copier answers as the commit identity unless git already has one), turns on the git
+   hooks, commits the project, creates the **private** GitHub repository with your VS
+   Code GitHub sign-in and pushes to it, then creates the `dev` branch from `main`,
+   pushes it and switches to it - work on `dev`, merge into `main`. Then delete the
+   script.
+3. Grant your development agents the necessary GitHub access
+   [by following these steps](#github-pat-for-agents) - the repository exists now, so
+   the token can select it.
+{% filter reflow_text(prefix="     ", first_prefix="   - ") %}
+Set the **GH_TOKEN_{{ repo_name | acronym }}** variable in `.devcontainer/.env` with your
+[GitHub Personal Access Token (PAT)](#github-pat-for-agents), then rebuild the
+devcontainer.
+{% endfilter %}
+{% filter reflow_text(prefix="   ", first_prefix="4. ") %}
+Run {{ '`uv sync --locked` to install the package and ' if 'distributable' in features }}`scripts/test`
+to verify the code's accuracy.
+{% endfilter %}
+{%- if release_workflows(features, components) %}
+{% filter reflow_text(prefix="   ", first_prefix="5. ") %}
+Prove the release pipeline before writing code: set up the `production` environment as
+[Releases](#{{ 'releases-and-repository-setup' if 'distributable' in features else 'repository-setup' }})
+describes, then run `scripts/first_release`. It waits for CI to pass on `main`, asks
+before it publishes the GitHub Release {{ FIRST_RELEASE_TAG }}, and follows every
+workflow run the tag starts. Then delete the script.
+{% endfilter %}
+{%- endif %}
+
+## Development
+
+{% filter reflow_text %}
+{% if 'distributable' in features -%}
+The package lives in `src/{{ package_name }}/`.
+{%- else -%}
+The code lives in `src/{{ package_name }}/`. This is not a distributable package:
+`pyproject.toml` has no build system, so uv installs only the dependencies and the code
+is imported from `src/` (the devcontainer and pytest both put it on the path).
+{%- endif %}
+{% for paragraph in contributions("readme_development") %}
+{{ paragraph }}
+{% endfor %}
+`src/{{ package_name }}/starter_sample.py` is a disposable greeting and validation
+example; once your own code replaces it, delete it as its docstring describes. The logging
+configuration supports `LOG_LEVEL` and `LOG_FORMAT=text` or `json`. `scratchpad/` is for
+quick, dirty experiments: no linter, formatter, type checker or test applies to it -
+locally, in the git hooks or in CI. Nothing outside it may import from it, which ruff
+enforces; see [scratchpad/README.md](scratchpad/README.md).
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Command | Purpose |
+| --- | --- |
+{% for rows in contributions("readme_commands") -%}
+{{ rows }}
+{% endfor -%}
+{% if stack.service_image -%}
+| `docker build -f .devcontainer/Dockerfile --target service -t {{ repo_name }} .` | Build the production image |
+{% endif -%}
+| `scripts/lint` | Check Python, typing, spelling, formatting, workflows, shell scripts and the Dockerfile |
+| `scripts/fix` | Apply automatic fixes |
+| `scripts/test` | Run tests except those marked `online`, in parallel (at most `MAX_TEST_WORKERS` workers), with 100% coverage required |
+| `scripts/test --online` | Run the full suite, including tests marked `online` |
+| `scripts/audit` | Audit dependencies and workflows with network access |
+| `scripts/missing_commands` | Rank the commands the devcontainer lacked, to bake the frequent ones into the image |
+{%- if 'distributable' in features %}
+| `uv build` | Build the sdist and wheel |
+| `scripts/check_build` | Build the wheel and smoke-test it installed |
+{%- endif %}
+
+{% filter reflow_text %}
+Don't forget to run `uv lock` and/or `npm install --package-lock-only` after modifying
+dependency configuration files to keep the lockfiles up to date.
+{%- if harnesses %} The coding-agent CLIs have a manifest of their own, which only the
+devcontainer image installs:
+`npm install --prefix .devcontainer/agents --package-lock-only` locks it.
+{%- endif %}
+{% endfilter %}
+
+{% filter reflow_text %}
+The devcontainer runs as `{{ dev_user.name }}`, never as root, and can't become root, so
+a system package goes in `.devcontainer/Dockerfile`.
+[docs/architecture/development.md](docs/architecture/development.md) says why, how
+`{{ dev_user.name }}` installs packages without root, and what the container does and
+doesn't protect.
+{% endfilter %}
+{%- if stack.required_by %}
+
+Some parts come along because others need them:
+{% for name, needed_by in stack.required_by.items() %}
+- `{{ name }}`, needed by {% for by in needed_by %}`{{ by }}`{{ ", " if not loop.last }}{% endfor %}
+{%- endfor %}
+{%- endif %}
+{%- set chosen_databases = stack.in_category("databases") %}
+{%- if chosen_databases %}
+
+## Databases
+
+{% filter reflow_text %}
+Each database comes with a small connection module in `src/{{ package_name }}/` and a
+test that connects for real. The connection settings are passed to the code through
+environment variables defined in `.devcontainer/docker-compose.yml`, keeping connection
+details out of the source code. Run a module -
+`uv run python -m {{ package_name }}.<database>_db` - to log the database version and
+see the connection work.
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Database | Runs | Connect with |
+| --- | --- | --- |
+{%- for row in contributions("readme_row", only=chosen_databases) %}
+{{ row }}
+{%- endfor %}
+{%- if chosen_databases | select("in", stack.services | map(attribute="name") | list) | list %}
+
+{% filter reflow_text %}
+The database services publish no ports: only the devcontainer reaches them, by service
+name, and it starts once they pass their healthchecks. CI's test job runs the same
+images as service containers, read from `.devcontainer/docker-compose.yml`.
+{% if contributions("env_example", only=chosen_databases) %}
+Their credentials live in `.devcontainer/.env` and only take effect when the data volume
+is first created.
+{% endif %}
+{% endfilter %}
+{%- endif %}
+{%- set notes = contributions("readme_note", only=chosen_databases) %}
+{%- if notes %}
+
+{% filter reflow_text %}
+{% for note in notes %}
+{{ note }}
+{% endfor %}
+{% endfilter %}
+{%- endif %}
+{%- if use_examples and chosen_databases | select("in", stack.examples) | list %}
+
+{% filter reflow_text %}
+Basic database examples are in `src/{{ package_name }}/examples/<database>/`,
+tested in `tests/examples/`. Once you are done with them, delete both folders.
+{% endfilter %}
+{%- endif %}
+{%- for subsection in contributions("readme_subsection", only=chosen_databases) %}
+
+{{ subsection }}
+{%- endfor %}
+{%- endif %}
+{%- set chosen_storage = stack.in_category("object_storage") %}
+{%- if chosen_storage %}
+
+## Object storage
+
+{% filter reflow_text %}
+`src/{{ package_name }}/object_storage.py` reaches the bucket through
+[obstore](https://developmentseed.org/obstore/), and its test writes and reads it for
+real. obstore reads the AWS SDKs' own variables - `AWS_ENDPOINT_URL`,
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` and `AWS_ALLOW_HTTP` - which
+`.devcontainer/docker-compose.yml` sets, and `S3_BUCKET` names the bucket. Run
+`uv run python -m {{ package_name }}.object_storage` to log the bucket's first keys and
+see the connection work.
+{% endfilter %}
+
+{% filter reflow_text %}
+In production the same code reaches AWS S3 or any S3-compatible service: leave out
+`AWS_ENDPOINT_URL` and `AWS_ALLOW_HTTP` for AWS, and let the platform supply the
+credentials, such as an IAM role's. Create production buckets with your infrastructure,
+not from the code, so the code needs no permission to create them.
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Storage | Runs | Use it with |
+| --- | --- | --- |
+{%- for row in contributions("readme_row", only=chosen_storage) %}
+{{ row }}
+{%- endfor %}
+{%- for note in contributions("readme_note", only=chosen_storage) %}
+
+{% filter reflow_text %}
+{{ note }}
+{% endfilter %}
+{%- endfor %}
+{%- endif %}
+{%- set chosen_tools = stack.in_category("web_automation") %}
+{%- if chosen_tools %}
+
+## Web crawling and browser automation
+
+{% filter reflow_text %}
+Each tool comes with a small module in `src/{{ package_name }}/` and tests that
+run it for real - against a site served on localhost, or pages the tests
+answer themselves - so they need no internet access.
+{% endfilter %}
+
+<!-- prettier-ignore -->
+| Tool | Runs | Use it with |
+| --- | --- | --- |
+{%- for row in contributions("readme_row", only=chosen_tools) %}
+{{ row }}
+{%- endfor %}
+{%- for note in contributions("readme_note", only=chosen_tools) %}
+
+{{ note }}
+{%- endfor %}
+{%- if use_examples and chosen_tools | select("in", stack.examples) | list %}
+
+{% filter reflow_text %}
+Starter examples are in `src/{{ package_name }}/examples/<tool>/`, tested in
+`tests/examples/` - each runs against a sample site it ships with. Once you are done
+with them, delete both folders.
+{% endfilter %}
+{%- endif %}
+{%- endif %}
+{%- set chosen_dataframes = stack.in_category("dataframes") %}
+{%- if chosen_dataframes %}
+
+## Dataframes
+
+{% if stack.in_category("databases") or stack.in_category("object_storage") -%}
+{% filter reflow_text %}
+These are runtime dependencies, so the `{{ package_name }}` package can use them
+in production.
+{% endfilter %}
+{%- else -%}
+{% filter reflow_text %}
+These are dev dependencies, for the notebooks: a production install goes without
+them. Move one to `[project.dependencies]` before importing it from
+`src/{{ package_name }}/`.
+{% endfilter %}
+{%- endif %}
+
+<!-- prettier-ignore -->
+| Library | Use it for |
+| --- | --- |
+{%- for row in contributions("readme_row", only=chosen_dataframes) %}
+{{ row }}
+{%- endfor %}
+{%- endif %}
+{%- set chosen_labs = stack.in_category("lab") %}
+{%- if chosen_labs %}
+{%- set service = stack.service_image %}
+
+## Lab
+
+{% filter reflow_text %}
+`lab/` runs the production image the way a deployment runs it, to check the telemetry
+before deploying: an OpenTelemetry Collector collects its JSON log lines from stderr and
+receives its traces and metrics over OTLP, and otel-lgtm, standing in for the backend,
+shows all three in one Grafana. Run it from the host - on Windows, a WSL terminal with
+Docker Desktop's WSL integration on - never in the devcontainer, which has no Docker
+access by design. Each script checks for the tools it needs and says what to install.
+{% endfilter %}
+
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**The image** is built from this checkout (`--target service`), uncommitted changes
+included. It reports no version, as no build but a release does, and its commit only
+when the tree has no changes: otherwise it would claim a commit its code doesn't match.
+To run a published image instead, set `LAB_IMAGE`, e.g.
+`LAB_IMAGE=ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0`.
+{% endfilter %}
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**Settings** are in `lab/.env`, which copier creates from `lab/.env.example` and git ignores: the ports Grafana ({{ LAB_GRAFANA_PORT }}){% if not service.runs_once %} and the API ({{ LAB_API_PORT }}){% endif %} get on 127.0.0.1. A variable set in your shell wins for that run.
+{% endfilter %}
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**A real backend** is one change: the `otlp_http/backend` exporter in
+`lab/collector/common.yaml`, which both labs share. Its comment shows the endpoint and
+credentials to set.
+{% endfilter %}
+{% filter reflow_text(prefix="  ", first_prefix="- ") %}
+**{% if service.runs_once %}Only Grafana is{% else %}Only Grafana and the API are{% endif %} reachable**
+from the host, on 127.0.0.1; the collector's receivers aren't. Grafana lets anyone who
+reaches it in as admin, without a password: never run the lab on a shared machine.
+{% endfilter %}
+
+{% filter reflow_text %}
+What to look for in Grafana (<http://127.0.0.1:{{ LAB_GRAFANA_PORT }}>), once a lab is up:
+{% endfilter %}
+
+{% filter reflow_text(prefix="   ", first_prefix="1. ") %}
+{% if service.runs_once %}Run the service once (`run`, below). In **Explore > Tempo >
+Search**, pick the service `{{ repo_name }}` and open the `crawl` trace: a span for each
+request the crawl made.{% else %}Send a request:
+`curl http://127.0.0.1:{{ LAB_API_PORT }}/greetings/ada`. In **Explore > Tempo >
+Search**, pick the service `{{ repo_name }}` and open the `GET /greetings/{name}`
+trace.{% endif %}
+{% endfilter %}
+{% filter reflow_text(prefix="   ", first_prefix="2. ") %}
+On the trace's span, **Logs for this span** opens its log lines in Loki: the lines the
+service wrote inside that trace, joined on their `trace_id`. In Loki,
+`{service_name="{{ repo_name }}"}` lists them all, and each line links back to its
+trace.
+{% endfilter %}
+{% filter reflow_text(prefix="   ", first_prefix="3. ") %}
+Prometheus has the metrics: {% if service.runs_once %}`http_client_request_duration_seconds`
+and `crawler_requests_total`{% else %}`http_server_request_duration_seconds`{% endif %}.
+They arrive once a minute{% if service.runs_once %}, and when a run ends{% endif %}.
+{% endfilter %}
+{%- if service.runs_once %}
+{% filter reflow_text(prefix="   ", first_prefix="4. ") %}
+A crash: `run not-a-url` fails the crawl. Its `crawl` trace is marked as an error, and
+**Logs for this span** shows `crawl failed` with the stack trace in its
+`exception.stacktrace` attribute. The run exits with 1.
+{% endfilter %}
+{%- endif %}
+{%- for subsection in contributions("readme_subsection", only=chosen_labs) %}
+
+{{ subsection }}
+{%- endfor %}
+{%- endif %}
+{%- for section in contributions("readme_section") %}
+
+{{ section }}
+{%- endfor %}
+
+{% if 'distributable' in features -%}
+## Releases and repository setup
+
+Versions come from Git tags, with `0.0.0` used before Git metadata exists. Create
+version tags such as `v0.1.0` on commits that have passed CI.
+
+{% filter reflow_text %}
+Before publishing a GitHub Release, configure a PyPI Trusted Publisher for
+`{{ target_name }}/{{ repo_name }}`, workflow `publish.yml`, environment
+{%- if use_paid_github_features %}
+`production`. Create that GitHub environment and its protection rules. The publish
+workflow builds and uploads the release to PyPI.
+{%- else %}
+`production`. Create that GitHub environment and protect it with a list of
+branches and tags using naming patterns (**Deployment branches and tags →
+Selected branches and tags**, e.g. `v*`). The publish workflow builds and
+uploads the release to PyPI.
+{%- endif %}
+{% endfilter %}
+{%- else -%}
+## Repository setup
+
+The `version` in `pyproject.toml` is a placeholder, only there so tools and linters stop
+flagging the missing key, but nothing is built or published from it. Track releases with
+Git tags such as `v0.1.0` on projects with a publishing CI. Static because a dynamic
+version makes uv run setuptools to read the metadata, which leaves `src/*.egg-info`
+behind.
+{%- endif %}
+{%- if stack.service_image %}
+
+The production image is the `service` stage of `.devcontainer/Dockerfile`: the runtime
+dependencies and `src/`, running this as an unprivileged user:
+
+```sh
+{{ stack.service_image.argv(package_name) | join(" ") }}
+```
+
+{% filter reflow_text %}
+CI's `image` job builds it on every push. A published GitHub Release publishes it:
+`publish-image.yml` checks the tag is a commit on `main` with CI green, rebuilds the
+image, scans it, and pushes `ghcr.io/{{ target_name | lower }}/{{ repo_name }}:<version>`,
+the tag without its `v`: `v1.2.0` publishes `1.2.0`. The release then gets the image's
+SBOM as an asset, `{{ repo_name }}-1.2.0.spdx.json`: every package in the image, in SPDX
+2.3 JSON, written by the Syft that the `FROM ... AS syft` line of
+`.devcontainer/Dockerfile` names.
+{%- if repository_visibility == 'public' %}
+Once the repository is public, each image also gets signed attestations of its build
+provenance, which shows the workflow run that built it, and of that SBOM:
+{%- else %}
+A private repository's images count against the plan's package storage - 500 MB on
+GitHub Free, which an image soon outgrows.
+{%- endif %}
+{% endfilter %}
+{%- if repository_visibility == 'public' %}
+
+```sh
+gh attestation verify oci://ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0 \
+  --repo {{ target_name }}/{{ repo_name }}
+gh attestation verify oci://ghcr.io/{{ target_name | lower }}/{{ repo_name }}:1.2.0 \
+  --repo {{ target_name }}/{{ repo_name }} --predicate-type https://spdx.dev/Document/v2.3
+```
+{%- endif %}
+
+{% filter reflow_text %}
+Before the first release, create the `production` environment under **Settings →
+Environments**
+{%- if use_paid_github_features %}
+with the protection rules a release must pass.
+{%- else %}
+and protect it with a list of branches and tags using naming patterns (**Deployment
+branches and tags → Selected branches and tags**, e.g. `v*`).
+{%- endif %}
+{% endfilter %}
+
+### Image scans
+
+{% filter reflow_text %}
+`publish-image.yml` scans the image before it pushes, and the weekly audit scans the
+latest release's image, so a CVE that turns exploited after a release still shows within
+the week. Merges don't: each scan downloads Grype's 3.4 GB database. Both run the Grype
+that the `FROM ... AS grype` line of `.devcontainer/Dockerfile` names, which Dependabot
+bumps.
+{% endfilter %}
+
+{% filter reflow_text %}
+A scan fails on a CVE that has a fix and is either on CISA's
+[Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+list, or rated High or Critical with an [EPSS](https://www.first.org/epss/) score - the
+chance of exploitation within 30 days - of 10% or more. Every other fixable High or
+Critical CVE is a warning in the run's summary, and an unfixed one only a count: there
+is nothing to update to. The error names the fixes. To ship with a CVE anyway, add it to
+`.grype.yaml` with a reason; it then warns on every run instead.
+{%- for note in contributions("image_scan_note") %}
+{{ note }}
+{%- endfor %}
+{% endfilter %}
+{%- endif %}
+
+{%- if repository_visibility == 'public' %}
+
+The files in `.github/rulesets/` are definitions to import in GitHub settings;
+committing them does not activate branch or tag protection. Enable private vulnerability
+reporting in repository settings.
+{%- elif use_paid_github_features %}
+
+The files in `.github/rulesets/` are definitions to import in GitHub settings;
+committing them does not activate branch or tag protection.
+{%- endif %}
+
+CodeQL analyses the code wherever code scanning is available: on a public repository, or
+a private one with GitHub Code Security. Elsewhere the run skips it with a notice saying
+why, so making the repository public or buying the plan turns it on with no change here.
+
+## GitHub PAT for Agents
+
+Create a GitHub Personal Access Token (PAT) for the `gh` command used by AI agents.
+
+{% filter reflow_text(prefix="   ", first_prefix="1. ") %}
+CLICK on [this URL]({{ get_pat_url_for_ai_agents(target_name, repo_name) }}) which **prefills most values** on your new **token**!
+{% endfilter %}
+   - The **only** value that **can't be controlled** by the above URL is the
+     **PAT's access level**.
+2. On your **browser**:
+   1. Inside the **Repository access** section, SELECT **Only selected repositories**
+{% filter reflow_text(prefix="      ", first_prefix="   2. ") %}
+On the **Select repositories** dropdown, SELECT '{{target_name}}/{{repo_name}}'
+{% endfilter %}
+   3. DELETE these instructions from the **description** field
+   4. CLICK the **Generate token** button
+
+## License
+
+[{{ "Proprietary" if license_type == "proprietary" else license_expression }} License](LICENSE).  
+This project was generated with
+[firstkeel](https://github.com/firstkeel/firstkeel),
+whose scaffold is adapted from
+[python-package-blueprint](https://github.com/ka-rb0/python-package-blueprint).

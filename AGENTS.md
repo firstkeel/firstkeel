@@ -35,7 +35,7 @@ explicitly with `git update-index --chmod=+x <file>`, and confirm
 each file's mode into the rendered project, so a `scripts/*.jinja` committed as `100644`
 renders a script that can't be run. On such checkouts the generated `scripts/setup_git`
 restores the bit on the template's executables, listed in
-`blueprint_kit/executables.toml`: after staging a template executable's mode, run
+`firstkeel_kit/executables.toml`: after staging a template executable's mode, run
 `scripts/update_executables`.
 
 ## Missing commands
@@ -75,22 +75,21 @@ it.
 ## Where code goes
 
 - `copier.yml` - the template's questions and settings
-- `templates/copier-env-setup-blueprint/` - the Copier template: what a generated
-  project contains.
+- `templates/firstkeel/` - the Copier template: what a generated project contains.
 - `templates/_partials/` - Jinja the templates include or import, never rendered on its
   own. Include it by its path from the root (`templates/_partials/...`).
 - `extensions/` - the Jinja extension copier loads from the template checkout it renders
-  (`extensions/blueprint.py`), which imports that checkout's `blueprint_kit`. It only
-  loads the package: features go in `blueprint_kit`. See "Each template commit renders
-  with its own `blueprint_kit`" in [layout.md](docs/architecture/layout.md).
-- `packages/blueprint_kit/` - the template's Python, a uv workspace member, with the
+  (`extensions/firstkeel.py`), which imports that checkout's `firstkeel_kit`. It only
+  loads the package: features go in `firstkeel_kit`. See "Each template commit renders
+  with its own `firstkeel_kit`" in [layout.md](docs/architecture/layout.md).
+- `packages/firstkeel_kit/` - the template's Python, a uv workspace member, with the
   data it renders from (pins, package sets, project types, Python lines).
-- `packages/blueprint_refresh/` - refreshes the template's snapshots: of upstream data
+- `packages/firstkeel_refresh/` - refreshes the template's snapshots: of upstream data
   (`pins.toml`, Chromium's seccomp profile) for `scripts/update_cached_versions`, and of
   git's index (`executables.toml`) for `scripts/update_executables`. Never runs during a
-  render, so it is a dev dependency, not a runtime one, and depends on `blueprint_kit`,
+  render, so it is a dev dependency, not a runtime one, and depends on `firstkeel_kit`,
   never the reverse. Code a render needs never goes here, and code only a refresh needs
-  never goes in `blueprint_kit`.
+  never goes in `firstkeel_kit`.
 - `tests/` - one suite for all of them.
 
 Render from the root with `--vcs-ref HEAD`
@@ -100,7 +99,7 @@ newest git tag, not your changes.
 Jinja holds no complex logic. It may choose between two texts on one condition, loop
 over data the package prepared, look up a literal, join answers, and call a package
 function. Anything more - nested decisions, `elif`, sorting, filtering, state across a
-loop, arithmetic, parsing, anything worth a unit test - goes in a `blueprint_kit`
+loop, arithmetic, parsing, anything worth a unit test - goes in a `firstkeel_kit`
 function, registered in `copier_extension.py`, with a unit test.
 `tests/template/test_jinja_logic.py` enforces it, if you disagree with the baseline,
 propose the change to your human. See

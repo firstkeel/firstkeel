@@ -1,4 +1,4 @@
-# copier-env-setup-blueprint
+# firstkeel
 
 An opinionated project generator. One `docker run` asks a few questions, then writes a
 new repository that is ready for production and for AI coding agents from its first
@@ -25,7 +25,7 @@ need to know that.
 ## Quick start
 
 Each GitHub Release publishes an image with everything the template needs: Python,
-copier, the unpublished `blueprint_kit` package, uv, Node and the template itself. With
+copier, the unpublished `firstkeel_kit` package, uv, Node and the template itself. With
 Docker installed, nothing else is needed - no clone, no devcontainer, no `--trust` on
 your machine.
 
@@ -33,7 +33,7 @@ From the folder the project should go in:
 
 ```sh
 docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" \
-  ghcr.io/ka-rb0/copier-env-setup-blueprint:<version> my-project
+  ghcr.io/firstkeel/firstkeel:<version> my-project
 ```
 
 This asks the template's questions, then writes `./my-project`, lockfiles included.
@@ -47,7 +47,7 @@ To re-render a project later with the same image, keeping its answers:
 
 ```sh
 docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" \
-  --entrypoint copier ghcr.io/ka-rb0/copier-env-setup-blueprint:<version> \
+  --entrypoint copier ghcr.io/firstkeel/firstkeel:<version> \
   recopy --trust --overwrite --skip-answered my-project
 ```
 
@@ -187,8 +187,8 @@ By the original author's estimate, we have completed roughly 15% of the planned 
 
 In order. Each step builds on the ones before it.
 
-1. **Public release.** Documentation, a name, and a release process that lets other
-   developers rely on it.
+1. **Public release.** Documentation, and a release process that lets other developers
+   rely on it.
 2. **Finish the single-service foundation.** Keep adding the best practices and building
    blocks a production service needs, until each project type is one the template can
    fully stand behind on its own.

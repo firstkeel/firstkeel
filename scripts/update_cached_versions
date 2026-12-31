@@ -3,9 +3,9 @@
 # access; review the diff. `--check` exits 1 if anything would change.
 . "$(dirname -- "$0")/lib.sh"
 
-template="templates/copier-env-setup-blueprint"
-check uv run python -m blueprint_refresh.pins "$@"
-check uv run python -m blueprint_refresh.chromium_seccomp \
+template="templates/firstkeel"
+check uv run python -m firstkeel_refresh.pins "$@"
+check uv run python -m firstkeel_refresh.chromium_seccomp \
   --template "$template" "$@"
 
 summary

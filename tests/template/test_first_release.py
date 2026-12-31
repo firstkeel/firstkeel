@@ -11,8 +11,8 @@ from typing import Any
 import pytest
 import yaml
 
-from blueprint_kit.project_types.catalog import project_types
-from blueprint_kit.releases import FIRST_RELEASE_TAG, release_workflows
+from firstkeel_kit.project_types.catalog import project_types
+from firstkeel_kit.releases import FIRST_RELEASE_TAG, release_workflows
 from tests.rendering import PROJECT_TYPES, Rendered
 
 REPOSITORY = "sample-owner/sample-project"  # tests.rendering's answers

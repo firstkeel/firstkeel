@@ -6,10 +6,10 @@ from collections.abc import Iterator
 
 import pytest
 
-from blueprint_kit.pins import catalog
-from blueprint_kit.pins.catalog import Datasource, Pin, PinsError
-from blueprint_kit.python.catalog import load_python_versions
-from blueprint_refresh.datasources import matching
+from firstkeel_kit.pins import catalog
+from firstkeel_kit.pins.catalog import Datasource, Pin, PinsError
+from firstkeel_kit.python.catalog import load_python_versions
+from firstkeel_refresh.datasources import matching
 from tests.paths import PARTIALS_ROOT
 
 DIGEST = "sha256:" + "ab" * 32

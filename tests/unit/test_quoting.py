@@ -9,13 +9,13 @@ from hypothesis import example, given
 from hypothesis import strategies as st
 from markdown_it import MarkdownIt
 
-from blueprint_kit.quoting import (
+from firstkeel_kit.quoting import (
     markdown_text,
     python_string,
     python_text,
     toml_string,
 )
-from blueprint_kit.text import reflow_text
+from firstkeel_kit.text import reflow_text
 
 # What the free-text questions accept - any printable text - heavy on the ASCII
 # punctuation that means something in Markdown or Python.

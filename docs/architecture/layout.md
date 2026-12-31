@@ -5,7 +5,7 @@ developed together.
 
 ## The package stays in this repository, as a uv workspace member
 
-**Decision:** `blueprint-kit` lives in `packages/blueprint_kit/`, a member of the uv
+**Decision:** `firstkeel-kit` lives in `packages/firstkeel_kit/`, a member of the uv
 workspace whose root is this repository's `pyproject.toml`. One `uv.lock` locks both,
 and the root depends on the member, so `uv sync` installs it editable. We turned down a
 separate repository, publishing it, and the former namespace package found through
@@ -23,17 +23,17 @@ compose's environment), and none of them proved it would install.
 
 ## Refreshing snapshots is its own workspace member
 
-**Decision:** The code that moves the template's snapshots lives in `blueprint-refresh`
-(`packages/blueprint_refresh/`), not in `blueprint-kit`: `blueprint_refresh.pins` moves
+**Decision:** The code that moves the template's snapshots lives in `firstkeel-refresh`
+(`packages/firstkeel_refresh/`), not in `firstkeel-kit`: `firstkeel_refresh.pins` moves
 `pins.toml` through the registry lookups in `datasources/`,
-`blueprint_refresh.chromium_seccomp` rebuilds the Playwright component's seccomp profile
-from Docker's default, and `blueprint_refresh.executables` rewrites `executables.toml`
+`firstkeel_refresh.chromium_seccomp` rebuilds the Playwright component's seccomp profile
+from Docker's default, and `firstkeel_refresh.executables` rewrites `executables.toml`
 from git's index. `scripts/update_cached_versions` runs the first two,
-`scripts/update_executables` the third. It depends on `blueprint-kit` for each
-snapshot's path, `pins.toml`'s parser and `Pin`, and `blueprint-kit` never imports it.
+`scripts/update_executables` the third. It depends on `firstkeel-kit` for each
+snapshot's path, `pins.toml`'s parser and `Pin`, and `firstkeel-kit` never imports it.
 The root names it in the `dev` group, not in `[project] dependencies`. The snapshots
 stay where the template reads them: `pins.toml` and `executables.toml` in
-`blueprint-kit`, the profile in the template. A refresh's API is text in, text out
+`firstkeel-kit`, the profile in the template. A refresh's API is text in, text out
 (`rewrite`, `serialize`), and its command line edits the file in place. We turned down a
 generic updater with its own pin parser, and a member per snapshot. Whether a version
 fits a pin's `track` is `datasources/matching.fits`, the check the lookups pick with, so
@@ -49,17 +49,17 @@ because the reviewable change is the git diff. `rewrite` writes nothing unless t
 edited text parses back to exactly the new pins. One member for every snapshot, because
 each member is named in the Dockerfile's three syncs, `.dockerignore` and
 `scripts/lib.sh`, and the snapshots share their reason to exist.
-`tests/repo/test_workspace_members.py` fails if `blueprint-refresh` becomes a runtime
+`tests/repo/test_workspace_members.py` fails if `firstkeel-refresh` becomes a runtime
 dependency.
 
 **Revisit when:** Something other than this template needs pins moved. Then the pins
-refresh's parser and `blueprint-kit`'s would need a shared home.
+refresh's parser and `firstkeel-kit`'s would need a shared home.
 
 ## `packages/` and `templates/` are siblings, with no root `src/`
 
-**Decision:** The package is at `packages/blueprint_kit/src/blueprint_kit/`, the
-template at `templates/copier-env-setup-blueprint/`, and the root has no `src/`.
-`copier.yml` sits at the root and `tests/` at the root as one suite for both.
+**Decision:** The package is at `packages/firstkeel_kit/src/firstkeel_kit/`, the
+template at `templates/firstkeel/`, and the root has no `src/`. `copier.yml` sits at the
+root and `tests/` at the root as one suite for both.
 
 **Why:** A root `src/` holding a template reads as the root project's source, which it
 isn't. The root is never built. Siblings say what each is, and leave room for a second
@@ -73,10 +73,9 @@ a root holding `packages/` and `templates/`.
 ## `copier.yml` is at the root, the template's files in `_subdirectory`
 
 **Decision:** `copier.yml` sits at the repository root, with
-`_subdirectory: templates/copier-env-setup-blueprint`. The shared partials are in
-`templates/_partials/`, outside the subdirectory, and are included by their path from
-the root. Everything that renders the template, tests included, renders the root with
-`--vcs-ref HEAD`.
+`_subdirectory: templates/firstkeel`. The shared partials are in `templates/_partials/`,
+outside the subdirectory, and are included by their path from the root. Everything that
+renders the template, tests included, renders the root with `--vcs-ref HEAD`.
 
 **Why:** `copier copy gh:owner/repo` only reads `copier.yml` from the root. Copier's
 Jinja loader starts at the root, not at `_subdirectory`, so an include names its path
@@ -91,21 +90,21 @@ consumer gets it.
 or several behind a templated `_subdirectory` that share one questionnaire and one tag
 history.
 
-## Each template commit renders with its own `blueprint_kit`
+## Each template commit renders with its own `firstkeel_kit`
 
 **Decision:** `_jinja_extensions` lists
 `copier_template_extensions.TemplateExtensionLoader` first, then
-`extensions/blueprint.py:CopierExtension`. The loader runs that file from the checkout
-copier renders. The file imports `blueprint_kit` from the same checkout's
-`packages/blueprint_kit/src`, not from copier's environment.
-`copier-template-extensions` is a runtime dependency next to `copier`. `blueprint-kit`
-stays a workspace member for the tests, mypy and `blueprint_refresh`, and its
+`extensions/firstkeel.py:CopierExtension`. The loader runs that file from the checkout
+copier renders. The file imports `firstkeel_kit` from the same checkout's
+`packages/firstkeel_kit/src`, not from copier's environment.
+`copier-template-extensions` is a runtime dependency next to `copier`. `firstkeel-kit`
+stays a workspace member for the tests, mypy and `firstkeel_refresh`, and its
 dependencies are what a render needs installed. We turned down importing the package
 from copier's environment, which this replaced, and publishing it to PyPI.
 
 **Why:** `copier update` merges the difference between the project's old commit and the
 new one, rendered in one process. Imported from copier's environment, both renders ran
-the one installed `blueprint_kit`, so the old render already showed the new text. The
+the one installed `firstkeel_kit`, so the old render already showed the new text. The
 update then kept every outdated line the Python generates, such as the Dockerfile's
 `CMD`, as if the user had written it, with no conflict and no warning. Text written in
 the Jinja itself came through, because copier checks out each commit's templates.
@@ -116,19 +115,19 @@ command.
 The loader loads only the one file. The file has to make its checkout's package
 importable itself:
 
-- It deletes every `blueprint_kit` module from `sys.modules` before importing. Python
+- It deletes every `firstkeel_kit` module from `sys.modules` before importing. Python
   reuses an imported module, so without the purge the new commit gets the old commit's
   modules. Their clone is gone by then, and reading a data file next to them fails.
 - An environment already built keeps working after a purge, because its filters and
   globals hold its own modules' functions. That holds only while
-  **no function in `blueprint_kit` imports at call time**. After the next purge, such an
+  **no function in `firstkeel_kit` imports at call time**. After the next purge, such an
   import loads a fresh copy from copier's environment, or fails. Keep every import at
   module level.
 - It puts the checkout's `src/` on `sys.path` for that one import and takes it off
-  again. Submodules resolve through `blueprint_kit.__path__`, so the entry isn't needed
+  again. Submodules resolve through `firstkeel_kit.__path__`, so the entry isn't needed
   afterwards, and leaving it would add one entry per render.
 - Without the package next to `copier.yml` it stops with an error that names the path.
-  Otherwise it would fall back to copier's `blueprint_kit` without saying so.
+  Otherwise it would fall back to copier's `firstkeel_kit` without saying so.
 
 The files sit outside `_subdirectory`, so they're never rendered into a project.
 
@@ -140,7 +139,7 @@ per ref.
 **Decision:** Jinja may choose between two texts on one condition, loop over data the
 package prepared, look up a literal, join answers and call a package function. Nested
 decisions, `elif`, sorting, filtering, state across a loop, arithmetic and parsing go in
-a `blueprint_kit` function that `copier_extension.py` registers.
+a `firstkeel_kit` function that `copier_extension.py` registers.
 `tests/template/test_jinja_logic.py` parses every Jinja source with Jinja's own parser
 and fails on code over its limits:
 
@@ -170,7 +169,7 @@ unit-tested and covered.
 ## The package keeps the template's data
 
 **Decision:** `pins.toml`, `package_sets.toml`, `project_types.toml`, `versions.toml`
-and the component specs stay inside `blueprint_kit` and ship in its wheel. We turned
+and the component specs stay inside `firstkeel_kit` and ship in its wheel. We turned
 down splitting generic code from template data.
 
 **Why:** One template uses them, and the code that reads each file sits next to it, so a
@@ -257,8 +256,8 @@ the render test needs to parse that file.
 
 **Decision:** After `git add --all`, the generated `scripts/setup_git` records the
 project's executables as `100755`, and nothing else. They come from
-`blueprint_kit/executables.toml`, the template's `100755` files in git's index by their
-template path. `scripts/update_executables` rewrites it through `blueprint_refresh` (see
+`firstkeel_kit/executables.toml`, the template's `100755` files in git's index by their
+template path. `scripts/update_executables` rewrites it through `firstkeel_refresh` (see
 "Refreshing snapshots is its own workspace member"); a test fails while it is stale. At
 render time `executable_paths()` names each path as copier does (`.jinja` off, a part
 rendered empty skips the file), so the script lists only files this project has. Turned

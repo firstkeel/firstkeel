@@ -10,7 +10,7 @@ from pathlib import Path
 # thirty-two workers starting at once. Their bytecode goes under a prefix
 # outside /workspace instead. Only this process: the copier runs it starts keep
 # the variable, and write nothing for the throwaway checkouts they import
-# blueprint_kit from.
+# firstkeel_kit from.
 if sys.dont_write_bytecode:
     sys.dont_write_bytecode = False
     sys.pycache_prefix = sys.pycache_prefix or str(

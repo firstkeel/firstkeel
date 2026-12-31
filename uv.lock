@@ -4,9 +4,9 @@ requires-python = "==3.14.*"
 
 [manifest]
 members = [
-    "blueprint-kit",
-    "blueprint-refresh",
-    "copier-env-setup-blueprint",
+    "firstkeel",
+    "firstkeel-kit",
+    "firstkeel-refresh",
 ]
 
 [[package]]
@@ -80,34 +80,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/9f/6f/bafd6490fe7b355627fabe95f4417e3d02da93102c8552550eb9a0774e1e/ast_serialize-0.13.1-cp39-abi3-win_amd64.whl", hash = "sha256:ddf7cbc9c8abf70102c4a088efe154bb86bfb825b0a10e556d2b15972cf99bd7", size = 1171153, upload-time = "2026-10-17T00:04:14.362Z" },
     { url = "https://files.pythonhosted.org/packages/11/25/4235f4b375a67a37ac595bf478a5407a744eaf7b64113c1c3a5432b8d954/ast_serialize-0.13.1-cp39-abi3-win_arm64.whl", hash = "sha256:48f11d96c9ec71119612f8e79a8c55c12f2b136716d68347433c561d27a25f43", size = 1139035, upload-time = "2026-10-17T00:04:15.767Z" },
 ]
-
-[[package]]
-name = "blueprint-kit"
-version = "0+placeholder.not.a.distributable.package"
-source = { editable = "packages/blueprint_kit" }
-dependencies = [
-    { name = "email-validator" },
-    { name = "jinja2" },
-    { name = "wcwidth" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "email-validator", specifier = ">=2.3.0" },
-    { name = "jinja2", specifier = ">=3.1.6" },
-    { name = "wcwidth", specifier = ">=0.9.4" },
-]
-
-[[package]]
-name = "blueprint-refresh"
-version = "0+placeholder.not.a.distributable.package"
-source = { editable = "packages/blueprint_refresh" }
-dependencies = [
-    { name = "blueprint-kit" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "blueprint-kit", editable = "packages/blueprint_kit" }]
 
 [[package]]
 name = "boolean-py"
@@ -247,93 +219,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/d8/3c/bfd2a38eb41e397cb51205c393c27cae6ffb747de32b8dfa67f93c479daf/copier-9.19.2.tar.gz", hash = "sha256:01bbcf6eacd7c9bf364ca45190fd5e1364ee55854de6ddfe60c92464f4e100d9", size = 675762, upload-time = "2026-12-22T20:02:22.879Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/aa/9a/a24a4b931f03707de03134f2f1a729454f1e4438cf730913ffc01fd89042/copier-9.19.2-py3-none-any.whl", hash = "sha256:deaee7dd8f7cf0919d29bfefbedab4aeae2ab5bd301e4887e5b3410862555a34", size = 72492, upload-time = "2026-12-22T20:02:21.557Z" },
-]
-
-[[package]]
-name = "copier-env-setup-blueprint"
-version = "0+placeholder.not.a.python.package"
-source = { virtual = "." }
-dependencies = [
-    { name = "blueprint-kit" },
-    { name = "copier" },
-    { name = "copier-template-extensions" },
-    { name = "jinja2" },
-    { name = "pydantic" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "blueprint-refresh" },
-    { name = "djlint" },
-    { name = "filelock" },
-    { name = "hypothesis" },
-    { name = "markdown-it-py" },
-    { name = "mypy" },
-    { name = "pip-audit" },
-    { name = "playwright" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "pytest-xdist" },
-    { name = "pyyaml" },
-    { name = "ruff" },
-    { name = "rumdl" },
-    { name = "tombi" },
-    { name = "types-pyyaml" },
-    { name = "typos" },
-    { name = "validate-pyproject", extra = ["all"] },
-    { name = "zizmor" },
-]
-lint = [
-    { name = "djlint" },
-    { name = "pip-audit" },
-    { name = "ruff" },
-    { name = "rumdl" },
-    { name = "tombi" },
-    { name = "typos" },
-    { name = "validate-pyproject", extra = ["all"] },
-    { name = "zizmor" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "blueprint-kit", editable = "packages/blueprint_kit" },
-    { name = "copier", specifier = ">=9.19.1" },
-    { name = "copier-template-extensions", specifier = ">=0.3.4" },
-    { name = "jinja2", specifier = ">=3.1.6" },
-    { name = "pydantic", specifier = ">=2.14.1" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "blueprint-refresh", editable = "packages/blueprint_refresh" },
-    { name = "djlint", specifier = ">=1.43.1" },
-    { name = "filelock", specifier = ">=4.3.2" },
-    { name = "hypothesis", specifier = ">=6.170.15" },
-    { name = "markdown-it-py", specifier = ">=4.3.0" },
-    { name = "mypy", specifier = ">=2.4.0" },
-    { name = "pip-audit", specifier = ">=2.10.1" },
-    { name = "playwright", specifier = ">=1.64.1" },
-    { name = "pytest", specifier = ">=9.1.1" },
-    { name = "pytest-cov", specifier = ">=7.1.0" },
-    { name = "pytest-xdist", specifier = ">=3.8.0" },
-    { name = "pyyaml", specifier = ">=6.0.3" },
-    { name = "ruff", specifier = ">=0.17.1" },
-    { name = "rumdl", specifier = ">=0.3.0" },
-    { name = "tombi", specifier = ">=1.9.0" },
-    { name = "types-pyyaml", specifier = ">=6.0.12" },
-    { name = "typos", specifier = ">=1.51.1" },
-    { name = "validate-pyproject", extras = ["all"], specifier = ">=0.27" },
-    { name = "zizmor", specifier = ">=1.31.1" },
-]
-lint = [
-    { name = "djlint", specifier = ">=1.43.1" },
-    { name = "pip-audit", specifier = ">=2.10.1" },
-    { name = "ruff", specifier = ">=0.17.1" },
-    { name = "rumdl", specifier = ">=0.3.0" },
-    { name = "tombi", specifier = ">=1.9.0" },
-    { name = "typos", specifier = ">=1.51.1" },
-    { name = "validate-pyproject", extras = ["all"], specifier = ">=0.27" },
-    { name = "zizmor", specifier = ">=1.31.1" },
 ]
 
 [[package]]
@@ -541,6 +426,121 @@ sdist = { url = "https://files.pythonhosted.org/packages/fd/31/6a97257d2f6c287ad
 wheels = [
     { url = "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl", hash = "sha256:4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b", size = 250968, upload-time = "2026-12-18T23:46:03.958Z" },
 ]
+
+[[package]]
+name = "firstkeel"
+version = "0+placeholder.not.a.python.package"
+source = { virtual = "." }
+dependencies = [
+    { name = "copier" },
+    { name = "copier-template-extensions" },
+    { name = "firstkeel-kit" },
+    { name = "jinja2" },
+    { name = "pydantic" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "djlint" },
+    { name = "filelock" },
+    { name = "firstkeel-refresh" },
+    { name = "hypothesis" },
+    { name = "markdown-it-py" },
+    { name = "mypy" },
+    { name = "pip-audit" },
+    { name = "playwright" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "pytest-xdist" },
+    { name = "pyyaml" },
+    { name = "ruff" },
+    { name = "rumdl" },
+    { name = "tombi" },
+    { name = "types-pyyaml" },
+    { name = "typos" },
+    { name = "validate-pyproject", extra = ["all"] },
+    { name = "zizmor" },
+]
+lint = [
+    { name = "djlint" },
+    { name = "pip-audit" },
+    { name = "ruff" },
+    { name = "rumdl" },
+    { name = "tombi" },
+    { name = "typos" },
+    { name = "validate-pyproject", extra = ["all"] },
+    { name = "zizmor" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "copier", specifier = ">=9.19.1" },
+    { name = "copier-template-extensions", specifier = ">=0.3.4" },
+    { name = "firstkeel-kit", editable = "packages/firstkeel_kit" },
+    { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "pydantic", specifier = ">=2.14.1" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "djlint", specifier = ">=1.43.1" },
+    { name = "filelock", specifier = ">=4.3.2" },
+    { name = "firstkeel-refresh", editable = "packages/firstkeel_refresh" },
+    { name = "hypothesis", specifier = ">=6.170.15" },
+    { name = "markdown-it-py", specifier = ">=4.3.0" },
+    { name = "mypy", specifier = ">=2.4.0" },
+    { name = "pip-audit", specifier = ">=2.10.1" },
+    { name = "playwright", specifier = ">=1.64.1" },
+    { name = "pytest", specifier = ">=9.1.1" },
+    { name = "pytest-cov", specifier = ">=7.1.0" },
+    { name = "pytest-xdist", specifier = ">=3.8.0" },
+    { name = "pyyaml", specifier = ">=6.0.3" },
+    { name = "ruff", specifier = ">=0.17.1" },
+    { name = "rumdl", specifier = ">=0.3.0" },
+    { name = "tombi", specifier = ">=1.9.0" },
+    { name = "types-pyyaml", specifier = ">=6.0.12" },
+    { name = "typos", specifier = ">=1.51.1" },
+    { name = "validate-pyproject", extras = ["all"], specifier = ">=0.27" },
+    { name = "zizmor", specifier = ">=1.31.1" },
+]
+lint = [
+    { name = "djlint", specifier = ">=1.43.1" },
+    { name = "pip-audit", specifier = ">=2.10.1" },
+    { name = "ruff", specifier = ">=0.17.1" },
+    { name = "rumdl", specifier = ">=0.3.0" },
+    { name = "tombi", specifier = ">=1.9.0" },
+    { name = "typos", specifier = ">=1.51.1" },
+    { name = "validate-pyproject", extras = ["all"], specifier = ">=0.27" },
+    { name = "zizmor", specifier = ">=1.31.1" },
+]
+
+[[package]]
+name = "firstkeel-kit"
+version = "0+placeholder.not.a.distributable.package"
+source = { editable = "packages/firstkeel_kit" }
+dependencies = [
+    { name = "email-validator" },
+    { name = "jinja2" },
+    { name = "wcwidth" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "email-validator", specifier = ">=2.3.0" },
+    { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "wcwidth", specifier = ">=0.9.4" },
+]
+
+[[package]]
+name = "firstkeel-refresh"
+version = "0+placeholder.not.a.distributable.package"
+source = { editable = "packages/firstkeel_refresh" }
+dependencies = [
+    { name = "firstkeel-kit" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "firstkeel-kit", editable = "packages/firstkeel_kit" }]
 
 [[package]]
 name = "funcy"

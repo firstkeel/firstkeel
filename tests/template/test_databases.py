@@ -10,21 +10,21 @@ from typing import Any
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import (
+from firstkeel_kit.components.catalog import (
     component,
     component_choices,
     component_stack,
 )
-from blueprint_kit.components.model import Service
-from blueprint_kit.dependencies.catalog import Ecosystem
-from blueprint_kit.dependencies.catalog import catalog as dependency_catalog
-from blueprint_kit.pins.catalog import (
+from firstkeel_kit.components.model import Service
+from firstkeel_kit.dependencies.catalog import Ecosystem
+from firstkeel_kit.dependencies.catalog import catalog as dependency_catalog
+from firstkeel_kit.pins.catalog import (
     Datasource,
     docker_image,
     docker_image_major,
     docker_image_name,
 )
-from blueprint_kit.project_types.catalog import project_types
+from firstkeel_kit.project_types.catalog import project_types
 from tests.rendering import PINS, PROJECT_TYPES, Rendered
 
 DATABASES = list(component_choices("databases").values())

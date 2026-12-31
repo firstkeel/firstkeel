@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component
-from blueprint_kit.project_types.catalog import Feature, project_types
+from firstkeel_kit.components.catalog import component
+from firstkeel_kit.project_types.catalog import Feature, project_types
 from tests.paths import ROOT
 from tests.rendering import PINNED_VERSIONS, PROJECT_TYPES, Rendered
 
@@ -75,6 +75,7 @@ def test_docs_describe_the_project_not_the_template(
     ):
         text = (project_dir / name).read_text()
         assert "template" not in text.lower(), name
+        assert "firstkeel" not in text.lower(), name
         assert "ka-rb0" not in text, name
     security = (project_dir / "SECURITY.md").read_text()
     assert "`src/sample_project/`" in security

@@ -1,4 +1,4 @@
 defaults:
   test_default_one: "this value comes from settings!"
 trust:
-  - "https://github.com/ka-rb0/"
+  - "https://github.com/firstkeel/"

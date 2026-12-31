@@ -13,7 +13,7 @@ Those tests also prove more that way: the code runs, rather than only type-check
 
 ## A `__main__` guard only calls `main()`
 
-**Decision:** A module runnable with `python -m`, in `blueprint_kit` or a generated
+**Decision:** A module runnable with `python -m`, in `firstkeel_kit` or a generated
 project, puts its work in a `main()` with a test, and its `if __name__ == "__main__":`
 block holds nothing but the call to `main()`. Both pyproject.toml files drop that block
 from coverage with `exclude_also`, rather than a `# pragma: no cover` on every guard.
@@ -53,9 +53,9 @@ has already been reported as exit 0 this way.
 ## The root suite runs the template's `tests/test_missing_commands.py`
 
 **Decision:** `[tool.pytest] testpaths` names
-`templates/copier-env-setup-blueprint/tests/test_missing_commands.py` beside `tests/`,
-and `[tool.coverage.run] source_dirs` names the template's `scripts/`. The file finds
-what it tests relative to itself, so the same file runs in this repository and in every
+`templates/firstkeel/tests/test_missing_commands.py` beside `tests/`, and
+`[tool.coverage.run] source_dirs` names the template's `scripts/`. The file finds what
+it tests relative to itself, so the same file runs in this repository and in every
 generated project. `tests/repo/test_missing_commands.py` keeps only what is this
 repository's own: its copies match the template's, and its `scripts/lib.sh` ends with
 the nudge.
@@ -149,7 +149,7 @@ writes its output to files, and leaves through `sys.exit` with copier's CLI, as 
 
 **Why:** Starting Python and importing copier is about a third of a render: 1.25s became
 0.9s. The fork runs copier's own entry point, so the tests still see its exit codes and
-messages, and the server imports nothing else, so each fork still loads `blueprint_kit`
+messages, and the server imports nothing else, so each fork still loads `firstkeel_kit`
 from the checkout it renders. `subprocess.run` the same arguments to reproduce a run by
 hand.
 
@@ -166,7 +166,7 @@ Processes the tests start keep the variable.
 Without bytecode, pytest rewrites every test module's asserts in every xdist worker, two
 seconds each, with thirty-two workers starting at once: the first test started 7s into a
 run. The prefix keeps the cache out of `/workspace`. The copier runs keep the variable:
-each imports `blueprint_kit` from a throwaway checkout, whose bytecode would pile up
+each imports `firstkeel_kit` from a throwaway checkout, whose bytecode would pile up
 unused.
 
 **Revisit when:** The devcontainer stops setting `PYTHONDONTWRITEBYTECODE`.

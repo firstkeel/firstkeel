@@ -11,7 +11,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from jinja2 import Environment
 
-from blueprint_kit import (
+from firstkeel_kit import (
     copier_extension,
     dates,
     quoting,
@@ -20,12 +20,12 @@ from blueprint_kit import (
     text,
     validation,
 )
-from blueprint_kit.components import catalog as components
-from blueprint_kit.components import partials
-from blueprint_kit.copier_questionnaire_defaults import unset_if_none
-from blueprint_kit.github.token import url_generation
-from blueprint_kit.project_types import catalog as project_types
-from blueprint_kit.python import catalog as python_versions
+from firstkeel_kit.components import catalog as components
+from firstkeel_kit.components import partials
+from firstkeel_kit.copier_questionnaire_defaults import unset_if_none
+from firstkeel_kit.github.token import url_generation
+from firstkeel_kit.project_types import catalog as project_types
+from firstkeel_kit.python import catalog as python_versions
 
 
 def test_extension_registers_helpers(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -13,8 +13,8 @@ import pytest
 from hypothesis import Phase, given, settings
 from hypothesis import strategies as st
 
-from blueprint_kit.quoting import markdown_text
-from blueprint_kit.validation import (
+from firstkeel_kit.quoting import markdown_text
+from firstkeel_kit.validation import (
     PROJECT_DESCRIPTION_MAX_LENGTH,
     is_project_description,
     is_project_name,

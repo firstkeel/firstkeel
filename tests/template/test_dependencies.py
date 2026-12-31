@@ -3,7 +3,7 @@
 import json
 import tomllib
 
-from blueprint_kit.components.catalog import component_choices
+from firstkeel_kit.components.catalog import component_choices
 from tests.rendering import PINNED_VERSIONS, Rendered, python_requirements
 
 

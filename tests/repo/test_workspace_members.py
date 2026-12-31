@@ -40,12 +40,12 @@ def test_members_exist_and_are_root_dependencies() -> None:
         assert ROOT_PYPROJECT["tool"]["uv"]["sources"][name] == {"workspace": True}
 
 
-def test_blueprint_refresh_stays_out_of_the_render() -> None:
+def test_firstkeel_refresh_stays_out_of_the_render() -> None:
     # Snapshots move outside copier (scripts/update_cached_versions, Renovate),
     # so the CLI image must not ship upstream lookups - see
     # docs/architecture/layout.md.
-    assert "blueprint-refresh" in DEV
-    assert "blueprint-refresh" not in RUNTIME
+    assert "firstkeel-refresh" in DEV
+    assert "firstkeel-refresh" not in RUNTIME
 
 
 def test_lib_sh_lists_every_pyproject() -> None:
@@ -65,7 +65,7 @@ def test_the_image_mounts_every_member_where_it_runs(member: str) -> None:
     runs = re.findall(r"^RUN (?:.*\\\n)*.*$", dockerfile, re.MULTILINE)
     syncs = [run for run in runs if "uv sync" in run]
     # base's, then dev's editable install. cli has none of its own: it
-    # renders with the blueprint_kit source it copies - see
+    # renders with the firstkeel_kit source it copies - see
     # docs/architecture/cli-image.md.
     assert len(syncs) == 2
     mount = f"--mount=type=bind,source={member},target=/workspace/{member} "

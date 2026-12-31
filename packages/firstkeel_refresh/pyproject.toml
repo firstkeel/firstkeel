@@ -1,0 +1,25 @@
+[project]
+# Refreshes the template's snapshots of upstream data and git's index - see
+# docs/architecture/layout.md. Never runs during a copier render, so it is a dev
+# dependency of the root, not a runtime one.
+name = "firstkeel-refresh"
+# Unpublished: only this repository runs it, through the workspace's editable install.
+version = "0+placeholder.not.a.distributable.package"
+description = "Refreshes the firstkeel template's pins, Chromium seccomp profile and executables list."
+# Its line must match the root's requires-python.
+requires-python = ">=3.14"
+license = "MIT"
+classifiers = [
+  "Private :: Do Not Upload",
+  "Typing :: Typed",
+]
+# firstkeel-kit owns pins.toml and the parser copier renders from, so the
+# refresh writes exactly what the template can read.
+dependencies = ["firstkeel-kit"]
+
+[build-system]
+requires = ["hatchling>=1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/firstkeel_refresh"]

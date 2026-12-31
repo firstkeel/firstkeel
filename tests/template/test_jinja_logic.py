@@ -1,12 +1,12 @@
 """
-No complex logic in Jinja - it belongs in blueprint_kit.
+No complex logic in Jinja - it belongs in firstkeel_kit.
 
 Python here runs under strict mypy and 100% branch coverage; Jinja runs under
 neither. So the template's Jinja may choose between texts, loop over data the
 package prepared, look up a literal, join answers and call a package
 function. Anything more - nested decisions, elif ladders, sorting, filtering,
 building data, state carried across a loop, arithmetic, parsing - goes in a
-blueprint_kit function that copier_extension.py registers, with a unit test.
+firstkeel_kit function that copier_extension.py registers, with a unit test.
 docs/architecture/layout.md records why.
 
 Jinja's own parser reads every Jinja source copier reads from the repository
@@ -37,11 +37,11 @@ class Rule:
 
 
 # Sources are named by their path from the repository root.
-BLUEPRINT: Final = f"{TEMPLATE.relative_to(ROOT).as_posix()}/"
+TEMPLATE_PREFIX: Final = f"{TEMPLATE.relative_to(ROOT).as_posix()}/"
 PARTIALS: Final = f"{PARTIALS_ROOT.relative_to(ROOT).as_posix()}/"
 
 MOVE_IT: Final = (
-    "move it into a blueprint_kit function, register it in copier_extension.py, "
+    "move it into a firstkeel_kit function, register it in copier_extension.py, "
     "unit-test it, and call it from the template"
 )
 RULES: Final = {
@@ -83,29 +83,29 @@ TOP_LEVEL: Final = "top level"
 
 # (source, scope, rule): (the measure it may not exceed, why it is here).
 # Only shrinks: lower a measure when the code improves, delete the entry once
-# it is within RULES, and never add one - new logic goes in blueprint_kit.
+# it is within RULES, and never add one - new logic goes in firstkeel_kit.
 BASELINE: Final[dict[tuple[str, str, str], tuple[int, str]]] = {
-    (f"{BLUEPRINT}.github/dependabot.yml.jinja", TOP_LEVEL, "nesting"): (
+    (f"{TEMPLATE_PREFIX}.github/dependabot.yml.jinja", TOP_LEVEL, "nesting"): (
         3,
         "loops over each service's upgrade notes inside the services loop",
     ),
-    (f"{BLUEPRINT}.github/workflows/ci.yml.jinja", TOP_LEVEL, "nesting"): (
+    (f"{TEMPLATE_PREFIX}.github/workflows/ci.yml.jinja", TOP_LEVEL, "nesting"): (
         3,
         "loops over each service's env contributions inside the services loop",
     ),
-    (f"{BLUEPRINT}.github/workflows/ci.yml.jinja", TOP_LEVEL, "state"): (
+    (f"{TEMPLATE_PREFIX}.github/workflows/ci.yml.jinja", TOP_LEVEL, "state"): (
         3,
         "gated_jobs collects the jobs features add, each where the job is defined",
     ),
-    (f"{BLUEPRINT}README.md.jinja", TOP_LEVEL, "data-shaping"): (
+    (f"{TEMPLATE_PREFIX}README.md.jinja", TOP_LEVEL, "data-shaping"): (
         3,
         "selects the chosen databases and tools that have services or examples",
     ),
-    (f"{BLUEPRINT}README.md.jinja", TOP_LEVEL, "elif"): (
+    (f"{TEMPLATE_PREFIX}README.md.jinja", TOP_LEVEL, "elif"): (
         1,
         "the GitHub plan text by repository_visibility, then paid features",
     ),
-    (f"{BLUEPRINT}README.md.jinja", TOP_LEVEL, "nesting"): (
+    (f"{TEMPLATE_PREFIX}README.md.jinja", TOP_LEVEL, "nesting"): (
         3,
         "lists who needs each pulled-in component inside the required_by loop",
     ),
@@ -412,10 +412,10 @@ def test_every_source_parses_and_is_found() -> None:
     found = list(sources(ROOT))
     names = {name for name, _, _ in found}
     assert f"{PARTIALS}requirements.toml.jinja" in names
-    assert f"{BLUEPRINT}pyproject.toml.jinja" in names
+    assert f"{TEMPLATE_PREFIX}pyproject.toml.jinja" in names
     assert "copier.yml" in names
     # Copied verbatim: not Jinja, never parsed.
-    assert f"{BLUEPRINT}.editorconfig" not in names
+    assert f"{TEMPLATE_PREFIX}.editorconfig" not in names
     assert any(scope == "file name" for _, scope, _ in found)
 
 

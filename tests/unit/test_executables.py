@@ -5,14 +5,14 @@ from pathlib import Path
 import pytest
 from jinja2 import Environment
 
-from blueprint_kit.components.catalog import component_stack
-from blueprint_kit.executables import (
+from firstkeel_kit.components.catalog import component_stack
+from firstkeel_kit.executables import (
     ExecutablesError,
     executable_paths,
     load_executables,
     rendered_paths,
 )
-from blueprint_kit.releases import release_workflows
+from firstkeel_kit.releases import release_workflows
 
 PATHS = [
     ".githooks/pre-commit",

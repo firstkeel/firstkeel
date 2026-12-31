@@ -23,7 +23,7 @@ older shell or tools would be longer, for a case that never happens. An example 
 **Decision:** The dev image creates `dev` with UID and GID 1000 and ends on `USER 1000`.
 `devcontainer.json` sets `remoteUser: dev` and `updateRemoteUserUID: true`. Its volumes
 mount in `/home/dev`. This holds for the playground and for every generated project: in
-the template, `DEV_USER` in `blueprint_kit/components/model.py` names the user once, and
+the template, `DEV_USER` in `firstkeel_kit/components/model.py` names the user once, and
 the templates read it as `dev_user`.
 
 **Why:** On a Linux filesystem, such as a WSL checkout, root's files in the bind-mounted
@@ -164,17 +164,17 @@ and other tools that write their config there then fail.
 `uv.lock` and each workspace member at their paths under `/workspace`, and runs
 `uv sync --project /workspace`. Every other line in `base` and `dev` still runs at `/`,
 with no `WORKDIR`. `base` installs no workspace member (`--no-install-workspace`), only
-their dependencies. `dev` installs `blueprint-kit` editable into the system interpreter.
+their dependencies. `dev` installs `firstkeel-kit` editable into the system interpreter.
 We turned down a non-editable install in the dev image, and leaving it to the first
 `uv run`. The CLI image installs no member at all - see [cli-image.md](cli-image.md).
-Copier doesn't use the editable install: the template loads `blueprint_kit` from the
+Copier doesn't use the editable install: the template loads `firstkeel_kit` from the
 checkout it renders - see [layout.md](layout.md). The tests, mypy and
-`blueprint_refresh` import the editable install.
+`firstkeel_refresh` import the editable install.
 
 **Why:** `--locked` checks every member's `pyproject.toml` against `uv.lock`, so without
 them the build fails. An editable install is a `.pth` file that names the member's
 `src/` by its absolute path at build time. Built at `/workspace`, that is the checkout
-the devcontainer bind-mounts there, so `import blueprint_kit` works from the first
+the devcontainer bind-mounts there, so `import firstkeel_kit` works from the first
 start, before any `uv run`, and sees every edit. hatchling needs the member's sources,
 not just its `pyproject.toml`. Without them it builds an editable wheel with no `.pth`
 and no error. A non-editable copy would go stale with the first edit, and `uv run` would
