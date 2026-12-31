@@ -7,7 +7,7 @@
     "node": "26.x"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": ">=2.1.332",
+    "@anthropic-ai/claude-code": ">=2.1.358",
     "@openai/codex": ">=0.172.0"
   },
   "allowScripts": {
