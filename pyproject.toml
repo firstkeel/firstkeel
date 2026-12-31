@@ -3,7 +3,7 @@
 name = "firstkeel"
 # Static: a dynamic version makes uv run setuptools, which leaves *.egg-info behind.
 version = "0+placeholder.not.a.python.package"
-description = "A copier playground for testing templates and template features."
+description = "Opinionated project generator: answer a few questions and get a production-ready repo. Creates FastAPI services, crawlers, packages and Python apps, each with a hardened dev container, strict quality gates, CI, supply-chain security and AI coding agent setup from the first commit. Built with Copier."
 readme = "README.md"
 requires-python = "==3.14.*"
 license = "MIT"
