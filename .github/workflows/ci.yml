@@ -84,14 +84,14 @@ jobs:
           docker build --file .devcontainer/Dockerfile --target cli \
             --build-arg "IMAGE_VERSION=$VERSION" \
             --build-arg "IMAGE_REVISION=$GITHUB_SHA" \
-            --tag copier-env-setup-blueprint:ci .
+            --tag firstkeel:ci .
       # The labels and the variables the process reads must hold what was passed:
       # an ARG in the wrong stage would leave both empty without an error.
       - name: Verify the image carries its version and commit
         env:
           VERSION: 0.0.0+ci
         run: |
-          config=$(docker image inspect --format '{{ json .Config }}' copier-env-setup-blueprint:ci)
+          config=$(docker image inspect --format '{{ json .Config }}' firstkeel:ci)
           if ! jq --exit-status --arg version "$VERSION" --arg revision "$GITHUB_SHA" '
               .Labels["org.opencontainers.image.version"] == $version
               and .Labels["org.opencontainers.image.revision"] == $revision
@@ -109,7 +109,7 @@ jobs:
           mkdir "$out"
           cp scripts/hands_on_presets/python_api_type_1.yml "$out/answers.yml"
           docker run --rm --user "$(id -u):$(id -g)" --volume "$out:/project" \
-            copier-env-setup-blueprint:ci rendered \
+            firstkeel:ci rendered \
             --data-file /project/answers.yml --defaults
           for lockfile in uv.lock package-lock.json .devcontainer/agents/package-lock.json; do
             if [ ! -s "$out/rendered/$lockfile" ]; then

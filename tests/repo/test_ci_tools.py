@@ -7,7 +7,7 @@ the container - and a new uv release could break CI with no change here.
 
 import re
 
-from blueprint_kit.pins.catalog import Datasource, load_pins
+from firstkeel_kit.pins.catalog import Datasource, load_pins
 from tests.paths import ROOT, TEMPLATE
 from tests.workflows import (
     IMAGE_TOOLS,

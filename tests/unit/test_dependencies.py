@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.dependencies import catalog
-from blueprint_kit.dependencies.catalog import (
+from firstkeel_kit.dependencies import catalog
+from firstkeel_kit.dependencies.catalog import (
     DATASOURCES,
     CatalogError,
     Ecosystem,
     Package,
     Requirement,
 )
-from blueprint_kit.pins import catalog as pins_catalog
+from firstkeel_kit.pins import catalog as pins_catalog
 
 
 @pytest.fixture(autouse=True)

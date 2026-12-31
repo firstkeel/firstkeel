@@ -11,9 +11,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from blueprint_kit.pins.catalog import Datasource, load_pins
-from blueprint_kit.project_types.catalog import project_types
-from blueprint_kit.python.catalog import python_versions
+from firstkeel_kit.pins.catalog import Datasource, load_pins
+from firstkeel_kit.project_types.catalog import project_types
+from firstkeel_kit.python.catalog import python_versions
 from tests.paths import ROOT
 
 # The pins every project renders - read, never hard-coded, so

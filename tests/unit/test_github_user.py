@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from blueprint_kit.github import user
+from firstkeel_kit.github import user
 
 GH = ("gh", "api", "user", "--jq", ".login")
 EMAIL = ("git", "config", "user.email")

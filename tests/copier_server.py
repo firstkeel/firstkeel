@@ -8,7 +8,7 @@ script does, then exits through `sys.exit` like any interpreter. Its exit code
 goes back on stdout, one line per request.
 
 Nothing but copier is imported before the fork, so the forks share nothing a
-render loads itself - `blueprint_kit` least of all, which the template's
+render loads itself - `firstkeel_kit` least of all, which the template's
 extension imports from the checkout it renders.
 """
 

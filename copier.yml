@@ -1,13 +1,13 @@
 _min_copier_version: "9.19.1"
 
-_subdirectory: templates/copier-env-setup-blueprint
+_subdirectory: templates/firstkeel
 
 # Loaded from the template checkout, so every ref renders with its own Python -
 # `copier update` renders two. The loader comes first: it lets the entries after
 # it name a file by its path from here. See docs/architecture/layout.md.
 _jinja_extensions:
   - copier_template_extensions.TemplateExtensionLoader
-  - extensions/blueprint.py:CopierExtension
+  - extensions/firstkeel.py:CopierExtension
 
 _exclude:
   - _partials

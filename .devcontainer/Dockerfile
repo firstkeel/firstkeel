@@ -50,7 +50,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 # Into the system interpreter, no venv. --inexact keeps pip. Every member is
 # mounted for --locked's check but none is installed, only their
 # dependencies: an editable .pth made here would point cli at a /workspace it
-# never has. dev installs them editable; cli renders with the blueprint_kit
+# never has. dev installs them editable; cli renders with the firstkeel_kit
 # source it copies next to the template. --compile-bytecode per line rather than
 # UV_COMPILE_BYTECODE, which would recompile on every `uv run` - see
 # docs/architecture/devcontainer.md.
@@ -64,28 +64,28 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
-    --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
-    --mount=type=bind,source=packages/blueprint_refresh,target=/workspace/packages/blueprint_refresh \
+    --mount=type=bind,source=packages/firstkeel_kit,target=/workspace/packages/firstkeel_kit \
+    --mount=type=bind,source=packages/firstkeel_refresh,target=/workspace/packages/firstkeel_refresh \
     uv sync --project /workspace --locked --inexact --no-default-groups \
     --no-install-workspace --compile-bytecode
 
-# The CLI image: copier and the template with its blueprint_kit, so a project
+# The CLI image: copier and the template with its firstkeel_kit, so a project
 # renders without a clone of this repository - see docs/architecture/cli-image.md.
-#   docker build --file .devcontainer/Dockerfile --target cli --tag copier-env-setup-blueprint .
-#   docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" copier-env-setup-blueprint my-project
+#   docker build --file .devcontainer/Dockerfile --target cli --tag firstkeel .
+#   docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" firstkeel my-project
 FROM base AS cli
 
 # uv, not uvx: the template's tasks run `uv lock`.
 COPY --from=uv /uv /usr/local/bin/
 
-# A folder, not a git checkout: copier renders it as it is. No blueprint_kit
+# A folder, not a git checkout: copier renders it as it is. No firstkeel_kit
 # install: copier.yml's extension loads the package from the template's own
 # copy, at the same path from copier.yml as in this repository. Compiled here:
 # the users can't write bytecode.
 COPY copier.yml /template/copier.yml
 COPY templates/ /template/templates/
 COPY extensions/ /template/extensions/
-COPY packages/blueprint_kit/src/ /template/packages/blueprint_kit/src/
+COPY packages/firstkeel_kit/src/ /template/packages/firstkeel_kit/src/
 RUN python -m compileall -q /template/extensions /template/packages
 # --chmod: a WSL checkout can lose the bit in git - see AGENTS.md.
 COPY --chmod=0755 .devcontainer/cli-entrypoint.sh /usr/local/bin/cli-entrypoint
@@ -184,8 +184,8 @@ ENV DISABLE_AUTOUPDATER=1
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=pyproject.toml,target=/workspace/pyproject.toml \
     --mount=type=bind,source=uv.lock,target=/workspace/uv.lock \
-    --mount=type=bind,source=packages/blueprint_kit,target=/workspace/packages/blueprint_kit \
-    --mount=type=bind,source=packages/blueprint_refresh,target=/workspace/packages/blueprint_refresh \
+    --mount=type=bind,source=packages/firstkeel_kit,target=/workspace/packages/firstkeel_kit \
+    --mount=type=bind,source=packages/firstkeel_refresh,target=/workspace/packages/firstkeel_refresh \
     uv sync --project /workspace --locked --inexact --no-install-project \
     --compile-bytecode
 

@@ -17,9 +17,9 @@ from typing import Any
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component_stack
-from blueprint_kit.pins.catalog import docker_image
-from blueprint_kit.project_types.catalog import project_types
+from firstkeel_kit.components.catalog import component_stack
+from firstkeel_kit.pins.catalog import docker_image
+from firstkeel_kit.project_types.catalog import project_types
 from tests.rendering import PROJECT_TYPES, Rendered
 from tests.workflows import (
     SBOM_IMAGE,

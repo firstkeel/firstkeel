@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.components.catalog import component_choices
-from blueprint_kit.pins.catalog import docker_image, github_release_version
+from firstkeel_kit.components.catalog import component_choices
+from firstkeel_kit.pins.catalog import docker_image, github_release_version
 from tests.images import CACHE, image_file
 from tests.paths import ROOT
 from tests.rendering import render

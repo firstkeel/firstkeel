@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.project_types.catalog import Feature, project_types
+from firstkeel_kit.project_types.catalog import Feature, project_types
 from tests.rendering import render
 
 pytestmark = pytest.mark.online

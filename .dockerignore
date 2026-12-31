@@ -6,8 +6,8 @@
 !package.json
 !package-lock.json
 !.npmrc
-!packages/blueprint_kit
-!packages/blueprint_refresh
+!packages/firstkeel_kit
+!packages/firstkeel_refresh
 !copier.yml
 !extensions
 !templates

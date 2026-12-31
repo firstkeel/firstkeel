@@ -132,7 +132,7 @@ def test_the_image_holds_the_whole_template() -> None:
         "copier.yml /template/copier.yml",
         "templates/ /template/templates/",
         "extensions/ /template/extensions/",
-        "packages/blueprint_kit/src/ /template/packages/blueprint_kit/src/",
+        "packages/firstkeel_kit/src/ /template/packages/firstkeel_kit/src/",
     ]:
         assert f"\nCOPY {copied}\n" in dockerfile
     dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
@@ -140,7 +140,7 @@ def test_the_image_holds_the_whole_template() -> None:
         "!copier.yml",
         "!templates",
         "!extensions",
-        "!packages/blueprint_kit",
+        "!packages/firstkeel_kit",
         "!.devcontainer/cli-entrypoint.sh",
     ]:
         assert admitted in dockerignore

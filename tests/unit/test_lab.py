@@ -4,8 +4,8 @@ import re
 
 import pytest
 
-from blueprint_kit.lab import lab_name
-from blueprint_kit.validation import REPO_NAME_MAX_LENGTH, is_repo_name
+from firstkeel_kit.lab import lab_name
+from firstkeel_kit.validation import REPO_NAME_MAX_LENGTH, is_repo_name
 
 DNS_LABEL = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?")
 

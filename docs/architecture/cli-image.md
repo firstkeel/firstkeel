@@ -1,20 +1,20 @@
 # CLI image
 
 The Dockerfile's `cli` stage is what a release of this repository ships: Python, copier,
-`blueprint_kit`, uv, Node and the template, so anyone with Docker can render a project
+`firstkeel_kit`, uv, Node and the template, so anyone with Docker can render a project
 without cloning this repository or installing anything. The README shows how to run it.
 
 ## The image ships the template as a folder, with the package's source in it
 
 **Decision:** The `cli` stage copies `copier.yml`, `templates/`, `extensions/` and
-`packages/blueprint_kit/src/` to `/template`, at the paths they have in this repository,
+`packages/firstkeel_kit/src/` to `/template`, at the paths they have in this repository,
 and the entrypoint runs `copier copy --trust /template <name>`. The template's extension
-loads `blueprint_kit` from that copy (see [layout.md](layout.md)), so the image installs
+loads `firstkeel_kit` from that copy (see [layout.md](layout.md)), so the image installs
 no workspace member, only their dependencies through `base`'s `uv sync`, and the stage
 runs no `uv sync` of its own. The stage compiles the copied source to bytecode. We
-turned down installing `blueprint_kit` as a wheel, which the image did before the
+turned down installing `firstkeel_kit` as a wheel, which the image did before the
 extension loaded from the template, and an image that holds only copier and renders
-`gh:ka-rb0/copier-env-setup-blueprint`.
+`gh:firstkeel/firstkeel`.
 
 **Why:** The template and the package that renders it change together, and only an image
 that holds both is sure to have matching versions. A wheel next to the copy would now go
@@ -67,7 +67,7 @@ uv's version from that line.
 **Decision:** The entrypoint always passes `--trust`. People never run the template on
 their host.
 
-**Why:** `--trust` lets the template import `blueprint_kit` and run shell tasks. On a
+**Why:** `--trust` lets the template import `firstkeel_kit` and run shell tasks. On a
 host, those tasks run with the user's rights. In the image they run as a non-root user
 that sees only the mounted folder. The image's entrypoint renders only the template
 copied into it.
@@ -80,11 +80,11 @@ copied into it.
 with `ci-success` green. It then builds the `cli` stage, with the release's version and
 commit as build arguments (see "A release's version and commit are build arguments, read
 by the service" in [observability.md](observability.md)), scans it with Grype, writes
-its SBOM with Syft and pushes `ghcr.io/ka-rb0/copier-env-setup-blueprint:<version>`. The
-push retries when ghcr.io denies it. The `sbom` job attaches the SBOM to the release.
-The weekly audit scans the latest release's image. The scan and SBOM actions, `gate.py`
-and `.grype.yaml` started as copies of the template's. The two actions and `gate.py`
-must stay byte-identical. `tests/repo/test_cli_image.py` checks that, and compares the
+its SBOM with Syft and pushes `ghcr.io/firstkeel/firstkeel:<version>`. The push retries
+when ghcr.io denies it. The `sbom` job attaches the SBOM to the release. The weekly
+audit scans the latest release's image. The scan and SBOM actions, `gate.py` and
+`.grype.yaml` started as copies of the template's. The two actions and `gate.py` must
+stay byte-identical. `tests/repo/test_cli_image.py` checks that, and compares the
 workflows' shared jobs and steps with a render of the template.
 
 **Why:** These workflows are plain YAML. The template's come from Jinja partials, which
@@ -93,7 +93,7 @@ one copy fails the tests until the other has it. The template's own
 `docs/architecture/development.md` gives the reasons for the scan rules, the push
 retries and the SBOM.
 
-Releases create git tags, and `copier copy gh:ka-rb0/copier-env-setup-blueprint` renders
-the newest tag unless `--vcs-ref` says otherwise.
+Releases create git tags, and `copier copy gh:firstkeel/firstkeel` renders the newest
+tag unless `--vcs-ref` says otherwise.
 
 **Revisit when:** Not expected to change.

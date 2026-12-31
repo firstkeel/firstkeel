@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import component_choices
+from firstkeel_kit.components.catalog import component_choices
 from tests.rendering import Rendered, render
 
 LIBRARIES = list(component_choices("dataframes").values())

@@ -1,5 +1,5 @@
 """
-`copier update` carries changes to text that blueprint_kit's Python generates.
+`copier update` carries changes to text that firstkeel_kit's Python generates.
 
 Copier's update renders the project's old template commit and the new one in
 one process, then merges their difference into the project. Imported from
@@ -7,7 +7,7 @@ copier's own environment, the extension would render both commits with
 today's Python: the old render already shows the new text, so the update keeps
 the project's outdated line as if the user had written it. Loaded from each
 checkout instead, every commit renders with its own Python - see "Each template
-commit renders with its own blueprint_kit" in docs/architecture/layout.md.
+commit renders with its own firstkeel_kit" in docs/architecture/layout.md.
 """
 
 import json
@@ -26,7 +26,7 @@ TEMPLATE_PARTS = [
     ROOT / "extensions",
     PACKAGE,
 ]
-APP_COMPONENTS = PACKAGE / "src/blueprint_kit/components/app.py"
+APP_COMPONENTS = PACKAGE / "src/firstkeel_kit/components/app.py"
 # Changes only the Python makes: the web-api service command's argv, which
 # README's production command and the Dockerfile's CMD both render. Commit A
 # differs from the working tree too, so its render shows whose Python ran.

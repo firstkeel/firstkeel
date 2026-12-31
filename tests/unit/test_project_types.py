@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.components.model import Category
-from blueprint_kit.dependencies import catalog as dependency_catalog
-from blueprint_kit.project_types import catalog
-from blueprint_kit.project_types.catalog import Feature, ProjectType, ProjectTypeError
+from firstkeel_kit.components.model import Category
+from firstkeel_kit.dependencies import catalog as dependency_catalog
+from firstkeel_kit.project_types import catalog
+from firstkeel_kit.project_types.catalog import Feature, ProjectType, ProjectTypeError
 
 KNOWN_COMPONENTS = {"web-api": Category.APP, "sqlite": Category.DATABASES}
 

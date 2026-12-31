@@ -2,7 +2,7 @@
 
 import pytest
 
-from blueprint_kit.releases import FIRST_RELEASE_TAG, release_workflows
+from firstkeel_kit.releases import FIRST_RELEASE_TAG, release_workflows
 
 
 @pytest.mark.parametrize(

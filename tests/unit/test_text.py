@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from blueprint_kit.text import LINE_LENGTH, display_width, reflow_text
+from firstkeel_kit.text import LINE_LENGTH, display_width, reflow_text
 
 PROSE = (
     "Each database comes with a small connection module in `src/my_package/` "

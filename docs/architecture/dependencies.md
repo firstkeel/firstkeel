@@ -59,7 +59,7 @@ the macro from `templates/_partials/components/pyarrow.jinja`.
 ## Compiled packages need wheels for every Python line
 
 **Decision:** Before adding a compiled package, check it has wheels for each line in
-`blueprint_kit/python/versions.toml`.
+`firstkeel_kit/python/versions.toml`.
 
 **Why:** The default answer is the newest Python line, where wheels arrive last. Without
 one, the install falls back to building from source. pandas, NumPy and PyArrow all had

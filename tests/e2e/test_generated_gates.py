@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from blueprint_kit.components.catalog import component, component_choices
+from firstkeel_kit.components.catalog import component, component_choices
 from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, render, write_dirty_files
 
 pytestmark = pytest.mark.online

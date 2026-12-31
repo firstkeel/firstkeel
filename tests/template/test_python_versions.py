@@ -6,10 +6,10 @@ import pytest
 import yaml
 from jinja2 import Environment
 
-from blueprint_kit.copier_extension import CopierExtension
-from blueprint_kit.pins.catalog import docker_image
-from blueprint_kit.project_types.catalog import Feature, project_types
-from blueprint_kit.python.catalog import python_version_spec, supported_python_lines
+from firstkeel_kit.copier_extension import CopierExtension
+from firstkeel_kit.pins.catalog import docker_image
+from firstkeel_kit.project_types.catalog import Feature, project_types
+from firstkeel_kit.python.catalog import python_version_spec, supported_python_lines
 from tests.paths import COPIER_YML
 from tests.rendering import PROJECT_TYPES, PYTHON_VERSIONS, Rendered
 from tests.workflows import SETUP_UV

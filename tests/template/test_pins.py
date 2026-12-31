@@ -5,8 +5,8 @@ import re
 import pytest
 import yaml
 
-from blueprint_kit.pins.catalog import Datasource, docker_image_name
-from blueprint_kit.python.catalog import python_version_spec
+from firstkeel_kit.pins.catalog import Datasource, docker_image_name
+from firstkeel_kit.python.catalog import python_version_spec
 from tests.paths import TEMPLATE
 from tests.rendering import PINS, PROJECT_TYPES, PYTHON_VERSIONS, Rendered
 from tests.workflows import (

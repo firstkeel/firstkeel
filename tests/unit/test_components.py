@@ -10,8 +10,8 @@ import yaml
 from jinja2 import Environment, FileSystemLoader
 from jinja2.runtime import Macro
 
-from blueprint_kit.components import catalog
-from blueprint_kit.components.catalog import (
+from firstkeel_kit.components import catalog
+from firstkeel_kit.components.catalog import (
     AGENTS_NODE_MODULES,
     CATALOG,
     WORKSPACE_CACHES,
@@ -26,7 +26,7 @@ from blueprint_kit.components.catalog import (
     is_asked,
     resolve_components,
 )
-from blueprint_kit.components.model import (
+from firstkeel_kit.components.model import (
     ASKED,
     ASKED_WITH,
     DEV_USER,
@@ -43,11 +43,11 @@ from blueprint_kit.components.model import (
     ServiceImage,
     WatchedDirectory,
 )
-from blueprint_kit.components.partials import PARTIALS, partial_name
-from blueprint_kit.copier_extension import CopierExtension
-from blueprint_kit.dependencies import catalog as dependency_catalog
-from blueprint_kit.pins.catalog import Datasource, load_pins
-from blueprint_kit.project_types import catalog as project_catalog
+from firstkeel_kit.components.partials import PARTIALS, partial_name
+from firstkeel_kit.copier_extension import CopierExtension
+from firstkeel_kit.dependencies import catalog as dependency_catalog
+from firstkeel_kit.pins.catalog import Datasource, load_pins
+from firstkeel_kit.project_types import catalog as project_catalog
 from tests.paths import COPIER_YML, PARTIALS_ROOT, ROOT, TEMPLATE
 
 # How a template file's path gates it on a component.

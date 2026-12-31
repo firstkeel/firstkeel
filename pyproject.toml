@@ -1,9 +1,9 @@
 [project]
 # Not a distributable package: uv installs only the dependencies.
-name = "copier-env-setup-blueprint"
+name = "firstkeel"
 # Static: a dynamic version makes uv run setuptools, which leaves *.egg-info behind.
 version = "0+placeholder.not.a.python.package"
-description = "A copier playground for testing templates and template features."
+description = "Opinionated project generator: answer a few questions and get a production-ready repo. Creates FastAPI services, crawlers, packages and Python apps, each with a hardened dev container, strict quality gates, CI, supply-chain security and AI coding agent setup from the first commit. Built with Copier."
 readme = "README.md"
 requires-python = "==3.14.*"
 license = "MIT"
@@ -11,24 +11,24 @@ license-files = ["LICENSE"]
 authors = [{ name = "ka-rb0" }]
 # PEP 621 metadata rather than a group, so SBOM generators and scanners see them.
 dependencies = [
-  "blueprint-kit",
   "copier>=9.19.1",
   "copier-template-extensions>=0.3.4",
+  "firstkeel-kit",
   "jinja2>=3.1.6",
   "pydantic>=2.14.1",
 ]
 
 [project.urls]
-Issues = "https://github.com/ka-rb0/copier-env-setup-blueprint/issues"
-Repository = "https://github.com/ka-rb0/copier-env-setup-blueprint"
+Issues = "https://github.com/firstkeel/firstkeel/issues"
+Repository = "https://github.com/firstkeel/firstkeel"
 
 [dependency-groups]
 dev = [
-  # scripts/update_cached_versions, never copier - so not in [project]
-  # dependencies, which the CLI image installs.
-  "blueprint-refresh",
   # Lets the xdist workers share one render of each answer set.
   "filelock>=4.3.2",
+  # scripts/update_cached_versions, never copier - so not in [project]
+  # dependencies, which the CLI image installs.
+  "firstkeel-refresh",
   "hypothesis>=6.170.15",
   # Parses escaped Markdown back in the quoting unit tests.
   "markdown-it-py>=4.3.0",
@@ -56,10 +56,10 @@ lint = [
 
 [tool.coverage.run]
 # Only the unit tests count: the copier runs are subprocesses.
-source = ["blueprint_kit", "blueprint_refresh"]
+source = ["firstkeel_kit", "firstkeel_refresh"]
 # The template's scripts/missing_commands, which its own tests call in-process -
 # scripts/missing_commands here is a byte-identical copy.
-source_dirs = ["templates/copier-env-setup-blueprint/scripts"]
+source_dirs = ["templates/firstkeel/scripts"]
 branch = true
 
 [tool.coverage.report]
@@ -101,7 +101,7 @@ strict = true
 # The one template test that needs no render: it tests files the template ships
 # as they are, and this repository runs them too.
 testpaths = [
-  "templates/copier-env-setup-blueprint/tests/test_missing_commands.py",
+  "templates/firstkeel/tests/test_missing_commands.py",
   "tests",
 ]
 
@@ -199,9 +199,9 @@ extend-exclude = [".git"]
 ignore-hidden = false
 
 [tool.uv.sources]
-blueprint-kit = { workspace = true }
-blueprint-refresh = { workspace = true }
+firstkeel-kit = { workspace = true }
+firstkeel-refresh = { workspace = true }
 
 [tool.uv.workspace]
 # Listed one by one: the Dockerfile, scripts/lib.sh and CI name each member too.
-members = ["packages/blueprint_kit", "packages/blueprint_refresh"]
+members = ["packages/firstkeel_kit", "packages/firstkeel_refresh"]

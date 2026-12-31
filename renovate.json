@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "description": [
-    "Moves the copier template's pins - packages/blueprint_kit/src/blueprint_kit/pins/pins.toml - the same way scripts/update_cached_versions does: every pin to the newest version its `track` allows, digests included.",
+    "Moves the copier template's pins - packages/firstkeel_kit/src/firstkeel_kit/pins/pins.toml - the same way scripts/update_cached_versions does: every pin to the newest version its `track` allows, digests included.",
     "Only that file: Dependabot (.github/dependabot.yml) keeps this repository's own manifests, so the two never open competing PRs.",
     "The matchStrings read pins.toml's documented layout. tests/repo/test_renovate.py runs them over the file, so a pin Renovate can't see fails the tests."
   ],
@@ -12,7 +12,7 @@
       "description": "[docker.<key>] pins: a table, fields in the order package, track, version, digest.",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^packages/blueprint_kit/src/blueprint_kit/pins/pins\\.toml$/"
+        "/^packages/firstkeel_kit/src/firstkeel_kit/pins/pins\\.toml$/"
       ],
       "matchStrings": [
         "\\[docker\\.(?<depName>[A-Za-z0-9_-]+)\\]\\n(?:#[^\\n]*\\n)*(?:package = \"(?<packageName>[^\"\\n]+)\"[^\\n]*\\n(?:#[^\\n]*\\n)*)?track = (?:'(?<extractVersion>[^'\\n]+)'|(?<depType>false))[^\\n]*\\n(?:#[^\\n]*\\n)*version = [\"'](?<currentValue>[^\"'\\n]+)[\"'][^\\n]*\\n(?:#[^\\n]*\\n)*digest = [\"'](?<currentDigest>[^\"'\\n]+)[\"']"
@@ -26,7 +26,7 @@
       "description": "[github-tags.<key>] pins: a table, fields in the order package, track, version, digest.",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^packages/blueprint_kit/src/blueprint_kit/pins/pins\\.toml$/"
+        "/^packages/firstkeel_kit/src/firstkeel_kit/pins/pins\\.toml$/"
       ],
       "matchStrings": [
         "\\[github-tags\\.(?<depName>[A-Za-z0-9_-]+)\\]\\n(?:#[^\\n]*\\n)*(?:package = \"(?<packageName>[^\"\\n]+)\"[^\\n]*\\n(?:#[^\\n]*\\n)*)?track = (?:'(?<extractVersion>[^'\\n]+)'|(?<depType>false))[^\\n]*\\n(?:#[^\\n]*\\n)*version = [\"'](?<currentValue>[^\"'\\n]+)[\"'][^\\n]*\\n(?:#[^\\n]*\\n)*digest = [\"'](?<currentDigest>[^\"'\\n]+)[\"']"
@@ -40,7 +40,7 @@
       "description": "[pypi] pins: one `key = { package, track, version }` line each, under [pypi].",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^packages/blueprint_kit/src/blueprint_kit/pins/pins\\.toml$/"
+        "/^packages/firstkeel_kit/src/firstkeel_kit/pins/pins\\.toml$/"
       ],
       "matchStrings": [
         "\\[pypi\\]\\n(?:[^\\[\\n][^\\n]*\\n|\\n)*",
@@ -56,7 +56,7 @@
       "description": "[npm] pins: one `key = { package, track, version }` line each, under [npm].",
       "customType": "regex",
       "managerFilePatterns": [
-        "/^packages/blueprint_kit/src/blueprint_kit/pins/pins\\.toml$/"
+        "/^packages/firstkeel_kit/src/firstkeel_kit/pins/pins\\.toml$/"
       ],
       "matchStrings": [
         "\\[npm\\]\\n(?:[^\\[\\n][^\\n]*\\n|\\n)*",
@@ -73,7 +73,7 @@
     {
       "description": "One weekly PR for every pin, like one run of scripts/update_cached_versions. Majors still come separately.",
       "matchFileNames": [
-        "packages/blueprint_kit/src/blueprint_kit/pins/pins.toml"
+        "packages/firstkeel_kit/src/firstkeel_kit/pins/pins.toml"
       ],
       "groupName": "template pins",
       "schedule": ["before 6am on monday"]
@@ -81,7 +81,7 @@
     {
       "description": "`track = false`: the version moves by hand, together with whatever depends on it - only the digest moves here.",
       "matchFileNames": [
-        "packages/blueprint_kit/src/blueprint_kit/pins/pins.toml"
+        "packages/firstkeel_kit/src/firstkeel_kit/pins/pins.toml"
       ],
       "matchDepTypes": ["held"],
       "matchUpdateTypes": ["major", "minor", "patch"],
@@ -90,7 +90,7 @@
     {
       "description": "Let a package release settle before the template pins it - a yanked or compromised release usually goes within days.",
       "matchFileNames": [
-        "packages/blueprint_kit/src/blueprint_kit/pins/pins.toml"
+        "packages/firstkeel_kit/src/firstkeel_kit/pins/pins.toml"
       ],
       "matchDatasources": ["pypi", "npm"],
       "minimumReleaseAge": "7 days"

@@ -13,4 +13,4 @@ TEMPLATE = ROOT / yaml.safe_load(COPIER_YML.read_text())["_subdirectory"]
 # never renders them on their own.
 PARTIALS_ROOT = ROOT / "templates/_partials"
 # The workspace member that holds the template's Python.
-PACKAGE = ROOT / "packages/blueprint_kit"
+PACKAGE = ROOT / "packages/firstkeel_kit"

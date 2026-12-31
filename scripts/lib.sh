@@ -147,7 +147,7 @@ require_git_work_tree() {
 
 # Keep in step with [tool.uv.workspace] members.
 # shellcheck disable=SC2034 # read by the scripts that source this file
-pyprojects="pyproject.toml packages/blueprint_kit/pyproject.toml packages/blueprint_refresh/pyproject.toml"
+pyprojects="pyproject.toml packages/firstkeel_kit/pyproject.toml packages/firstkeel_refresh/pyproject.toml"
 
 # typos never checks a file named pyproject.toml, but does on stdin.
 typos_pyproject() {

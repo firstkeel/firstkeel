@@ -9,16 +9,16 @@ from datetime import UTC, datetime
 import pytest
 import yaml
 
-from blueprint_kit.components.catalog import (
+from firstkeel_kit.components.catalog import (
     component,
     component_choices,
     component_stack,
 )
-from blueprint_kit.components.model import Category
-from blueprint_kit.dependencies.catalog import Ecosystem
-from blueprint_kit.dependencies.catalog import catalog as dependency_catalog
-from blueprint_kit.project_types.catalog import Feature, project_types
-from blueprint_kit.python.catalog import python_version_spec
+from firstkeel_kit.components.model import Category
+from firstkeel_kit.dependencies.catalog import Ecosystem
+from firstkeel_kit.dependencies.catalog import catalog as dependency_catalog
+from firstkeel_kit.project_types.catalog import Feature, project_types
+from firstkeel_kit.python.catalog import python_version_spec
 from tests.rendering import (
     PINNED_VERSIONS,
     PROJECT_TYPES,
@@ -233,7 +233,7 @@ def test_rendered_package_contracts(rendered: Rendered, harnesses: list[str]) ->
     assert "features" not in answers
     assert "cli_command" not in answers
     assert "components" not in answers
-    assert not (project_dir / "blueprint_kit").exists()
+    assert not (project_dir / "firstkeel_kit").exists()
     assert not (project_dir / "copier.yml").exists()
     assert not list(project_dir.rglob("*.jinja"))
 
