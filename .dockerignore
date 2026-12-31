@@ -8,6 +8,8 @@
 !.npmrc
 !packages/firstkeel_kit
 !packages/firstkeel_refresh
+!LICENSE
+!NOTICE
 !copier.yml
 !extensions
 !templates

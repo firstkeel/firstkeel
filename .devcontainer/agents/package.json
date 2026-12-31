@@ -2,7 +2,7 @@
   "name": "linting-tools-agents",
   "private": true,
   "description": "The coding-agent CLIs - a manifest of their own, so CI's `npm ci` never runs their install scripts.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "engines": {
     "node": "26.x"
   },

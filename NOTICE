@@ -1,0 +1,12 @@
+firstkeel
+Copyright 2026 ka-rb0
+
+This product includes software developed by the firstkeel project
+(https://github.com/firstkeel/firstkeel).
+
+This product includes a modified copy of Docker's default seccomp profile
+(https://github.com/moby/profiles), licensed under the Apache License,
+Version 2.0. The copy is chromium-seccomp.json, in
+templates/firstkeel/.devcontainer/. It adds one rule to Docker's profile,
+which allows the clone, setns and unshare system calls so that Chromium can
+create its sandbox.

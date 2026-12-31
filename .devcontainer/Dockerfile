@@ -87,6 +87,8 @@ COPY templates/ /template/templates/
 COPY extensions/ /template/extensions/
 COPY packages/firstkeel_kit/src/ /template/packages/firstkeel_kit/src/
 RUN python -m compileall -q /template/extensions /template/packages
+# The license asks for both files with every copy.
+COPY LICENSE NOTICE /template/
 # --chmod: a WSL checkout can lose the bit in git - see AGENTS.md.
 COPY --chmod=0755 .devcontainer/cli-entrypoint.sh /usr/local/bin/cli-entrypoint
 
