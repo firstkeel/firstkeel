@@ -274,11 +274,26 @@ off. Git's index can, and copier renders the template's modes from it.
 **Revisit when:** Copier records modes itself, or the template's executables move
 outside git (a generated file, say).
 
+## Every generated project carries a `NOTICE`
+
+**Decision:** `NOTICE.jinja` renders for every project, whatever its `license_type`. It
+names the project and its owner, then credits firstkeel. A component that ships
+third-party files adds its credit through the `notice` macro of its partial, as
+Playwright does for Docker's seccomp profile. It doesn't list which files came from the
+template. The generated `pyproject.toml` names it in `license-files`, and a package's
+sdist includes it.
+
+**Why:** Generated projects hold the template's own code and, with Playwright, Docker's
+modified seccomp profile. Both are under the Apache License 2.0, which asks for these
+credits with every copy, and the project's own license doesn't change that.
+
+**Revisit when:** Firstkeel waives its credit for generated projects.
+
 ## The first release is its own script, not a step of `setup_git`
 
 **Decision:** A project with a release pipeline (`release_workflows()`) gets a one-off,
 git-ignored `scripts/first_release`, separate from `scripts/setup_git`. It publishes the
-GitHub Release `v0.0.1` on the commit at `main`'s tip once `ci-success` passed there,
+GitHub Release `v0.1.0` on the commit at `main`'s tip once `ci-success` passed there,
 after a typed `yes`, then follows every workflow run on the tag. It refuses a
 `production` environment without protection rules unless run with `--unprotected`. Both
 scripts share the gh sign-in code in `templates/_partials/github_cli.sh.jinja`. Turned

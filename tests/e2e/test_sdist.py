@@ -42,6 +42,7 @@ def test_sdist_ships_only_the_package_and_its_metadata(
     outside_src = {name for name in members if not name.startswith("src/")}
     assert outside_src == {
         "LICENSE",
+        "NOTICE",
         "README.md",
         "pyproject.toml",
         "PKG-INFO",

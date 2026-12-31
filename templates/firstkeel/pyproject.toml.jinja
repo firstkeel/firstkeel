@@ -18,7 +18,7 @@ requires-python = ">={{ python_version_spec(python_version).line }}"
 requires-python = "=={{ python_version_spec(python_version).line }}.*"
 {%- endif %}
 license = "{{ license_expression }}"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "{{ target_name }}" }]
 {%- if 'distributable' in features %}
 classifiers = [
@@ -101,13 +101,14 @@ packages = [
 ]
 
 [tool.hatch.build.targets.sdist]
-# Hatchling's default is everything git tracks. README.md and LICENSE are
-# needed to rebuild the metadata. The patterns are gitignore-style: a bare
+# Hatchling's default is everything git tracks. README.md, LICENSE and NOTICE
+# are needed to rebuild the metadata. The patterns are gitignore-style: a bare
 # name matches at any depth, so a leading / keeps docs/ and scratchpad/ out.
 include = [
   "/src/{{ package_name }}",
   "/README.md",
   "/LICENSE",
+  "/NOTICE",
 ]
 {%- endif %}
 

@@ -40,8 +40,7 @@ This asks the template's questions, then writes `./my-project`, lockfiles includ
 Rendering needs network access. Copier's options go after the name, such as
 `my-project --data-file /project/answers.yml` to answer from a file in the current
 folder. `--user` makes the files yours on a Linux host. Docker Desktop maps the owner on
-its own. While the repository is private, `docker login ghcr.io` with a token that has
-`read:packages` first.
+its own.
 
 To re-render a project later with the same image, keeping its answers:
 
@@ -142,7 +141,7 @@ it with `copier update`.
 
 ## Where we are
 
-As of 2026-11-29. The first release, v0.0.1, renders projects from a published image.
+As of 2026-12-31. The first release, v0.1.0, renders projects from a published image.
 There is no compatibility promise yet: questions, answers and file layout still change
 without migrations nor concern for backward compatibility.
 
@@ -176,7 +175,7 @@ without migrations nor concern for backward compatibility.
   its type.
 - A stated interface for each service that other projects, and Terraform, can read.
 - The Terraform project type, and any deployment beyond the local labs.
-- A public release, with documentation for users who have never seen the code.
+- Documentation for users who have never seen the code.
 - Combo services, a project type that chains together multiple project-types to allow
   developers to work from a master dev container containing multiple
   git-repositories/project-types.
@@ -187,8 +186,8 @@ By the original author's estimate, we have completed roughly 15% of the planned 
 
 In order. Each step builds on the ones before it.
 
-1. **Public release.** Documentation, and a release process that lets other developers
-   rely on it.
+1. **Documentation and releases.** Documentation for users who have never seen the code,
+   and a release process that lets other developers rely on it.
 2. **Finish the single-service foundation.** Keep adding the best practices and building
    blocks a production service needs, until each project type is one the template can
    fully stand behind on its own.
