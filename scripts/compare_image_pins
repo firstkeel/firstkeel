@@ -1,0 +1,13 @@
+#!/bin/sh
+# Compares this repository's image versions and digests (.devcontainer/Dockerfile)
+# with the template's (pins.toml). Exits 1 if any differs: merge the open
+# Dependabot (Dockerfile) or Renovate (pins.toml) PR, or move the older pin by
+# hand. Run by hand, not in CI, because those two bots move the two files.
+. "$(dirname -- "$0")/lib.sh"
+
+# The base stage: this repository runs on the template's `previous` Python.
+check uv run python -m firstkeel_refresh.repo_image_pins \
+  --dockerfile .devcontainer/Dockerfile \
+  --pin-key base=python-previous "$@"
+
+summary
