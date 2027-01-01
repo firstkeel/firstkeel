@@ -1,5 +1,5 @@
-# Publishes a GitHub Release's CLI image - copier, firstkeel_kit and the
-# template - to GitHub's container registry as
+# Publishes a GitHub Release's CLI image - copier and what the template needs
+# to render - to GitHub's container registry as
 # ghcr.io/<owner>/<repository>:<version>, once Grype's scan lets it through.
 # A registry credential is used only for a run the `production` environment's
 # protection rules allow - restrict it under Settings -> Environments ->

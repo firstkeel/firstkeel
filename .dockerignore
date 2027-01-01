@@ -10,9 +10,6 @@
 !packages/firstkeel_refresh
 !LICENSE
 !NOTICE
-!copier.yml
-!extensions
-!templates
 **/__pycache__
 !.devcontainer/copier_settings.yml
 !.devcontainer/missing-commands.bash

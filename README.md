@@ -25,30 +25,31 @@ need to know that.
 ## Quick start
 
 Each GitHub Release publishes an image with everything the template needs: Python,
-copier, the unpublished `firstkeel_kit` package, uv, Node and the template itself. With
-Docker installed, nothing else is needed - no clone, no devcontainer, no `--trust` on
-your machine.
+copier, git, uv and Node. It renders the template from this repository, at the release's
+commit. With Docker installed, nothing else is needed - no clone, no devcontainer, no
+`--trust` on your host machine.
 
 From the folder the project should go in:
 
 ```sh
 docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" \
-  ghcr.io/firstkeel/firstkeel:<version> my-project
+  ghcr.io/firstkeel/firstkeel:<version> copy my-project
 ```
 
 This asks the template's questions, then writes `./my-project`, lockfiles included.
 Rendering needs network access. Copier's options go after the name, such as
-`my-project --data-file /project/answers.yml` to answer from a file in the current
+`copy my-project --data-file /project/answers.yml` to answer from a file in the current
 folder. `--user` makes the files yours on a Linux host. Docker Desktop maps the owner on
 its own.
 
-To re-render a project later with the same image, keeping its answers:
+The same image runs copier's other two commands on a project it made. Commit the project
+first, then replace `copy my-project` with one of these:
 
-```sh
-docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD:/project" \
-  --entrypoint copier ghcr.io/firstkeel/firstkeel:<version> \
-  recopy --trust --overwrite --skip-answered my-project
-```
+- `update my-project --skip-answered` brings the project to the image's version of the
+  template and keeps your changes. Use the image of the release you want. Updates
+  between versions before v1.0 have no migrations, so review the result.
+- `recopy my-project --skip-answered --overwrite` renders the project again from its
+  answers and discards your changes to the template's files.
 
 ## Full description
 

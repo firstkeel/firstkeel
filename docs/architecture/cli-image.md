@@ -1,46 +1,37 @@
 # CLI image
 
 The Dockerfile's `cli` stage is what a release of this repository ships: Python, copier,
-`firstkeel_kit`, uv, Node and the template, so anyone with Docker can render a project
-without cloning this repository or installing anything. The README shows how to run it.
+git, uv and Node, so anyone with Docker can render a project without cloning this
+repository or installing anything. The README shows how to run it.
 
-## The image ships the template as a folder, with the package's source in it
+## The image renders the template from GitHub, at its own commit
 
-**Decision:** The `cli` stage copies `copier.yml`, `templates/`, `extensions/` and
-`packages/firstkeel_kit/src/` to `/template`, at the paths they have in this repository,
-and the entrypoint runs `copier copy --trust /template <name>`. The template's extension
-loads `firstkeel_kit` from that copy (see [layout.md](layout.md)), so the image installs
-no workspace member, only their dependencies through `base`'s `uv sync`, and the stage
-runs no `uv sync` of its own. The stage compiles the copied source to bytecode. We
-turned down installing `firstkeel_kit` as a wheel, which the image did before the
-extension loaded from the template, and an image that holds only copier and renders
-`gh:firstkeel/firstkeel`.
+**Decision:** The image holds no copy of the template. Its entrypoint takes copier's
+`copy`, `update` and `recopy`, and runs each with `--vcs-ref` set to `IMAGE_REVISION`,
+the commit the image was built from. `copy` renders
+`https://github.com/firstkeel/firstkeel.git`; the other two read that URL from the
+project's `.copier-answers.yml`. We turned down a copy of the template in the image,
+which it rendered while this repository was private.
 
-**Why:** The template and the package that renders it change together, and only an image
-that holds both is sure to have matching versions. A wheel next to the copy would now go
-unused: the extension imports the source beside `copier.yml`, never an installed
-package. Rendering from GitHub would need git and network access to this repository,
-which is private for now. Copier renders a folder that isn't a git repository as it is,
-and it doesn't need git for that: it ignores the missing binary. So the image has no
-git. The image's users can't write bytecode (`PYTHONDONTWRITEBYTECODE`), so the build
-compiles it, as `base`'s `uv sync --compile-bytecode` does for the installed packages.
+**Why:** `copier update` renders the project's old template commit and the new one, and
+merges the difference. It finds them through `_src_path` and `_commit` in the project's
+answers. A project rendered from a folder in the image recorded `_src_path: /template`,
+which exists nowhere else, and no `_commit`, so copier refused to update it.
 
-One consequence: a generated project's `.copier-answers.yml` records
-`_src_path: /template` and no `_commit`. `copier recopy` works through the image
-(`--entrypoint copier`), but `copier update` can't, because it needs git history. No
-project relies on `copier update` - see the principles in [README.md](README.md).
+Without `--vcs-ref` copier renders the newest tag. The image's packages are the ones its
+own commit was tested with, and a later template may need newer ones. A tag can also be
+moved to other code, a commit can't. To move a project to another version, use that
+version's image.
 
-**Revisit when:** The image should support `copier update`. That needs the template as a
-git repository in the image, and git.
+**Revisit when:** Not expected to change.
 
 ## The image carries `LICENSE` and `NOTICE`
 
-**Decision:** The `cli` stage copies both to `/template`, next to `copier.yml`.
+**Decision:** The `cli` stage copies both to `/usr/share/doc/firstkeel`.
 
 **Why:** The Apache License 2.0 asks for the license and the notices with every copy,
-and the image is one. `NOTICE` credits Docker for the seccomp profile the template
-ships. Copier renders only `_subdirectory`, so neither file reaches a generated project:
-it gets a `LICENSE` and a `NOTICE` of its own (see [layout.md](layout.md)).
+and the image ships this repository's entrypoint. Neither file reaches a generated
+project: it gets a `LICENSE` and a `NOTICE` of its own (see [layout.md](layout.md)).
 
 **Revisit when:** The template takes in more third-party files: credit them in `NOTICE`,
 and in generated projects through the component's `notice` macro.
@@ -81,8 +72,9 @@ their host.
 
 **Why:** `--trust` lets the template import `firstkeel_kit` and run shell tasks. On a
 host, those tasks run with the user's rights. In the image they run as a non-root user
-that sees only the mounted folder. The image's entrypoint renders only the template
-copied into it.
+that sees only the mounted folder. `copy` renders only this repository's template.
+`update` and `recopy` render the one the project's answers name, so run them on projects
+you trust.
 
 **Revisit when:** Not expected to change.
 

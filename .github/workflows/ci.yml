@@ -62,9 +62,9 @@ jobs:
       - name: pytest
         run: scripts/test --online
 
-  # Renders a project in the CLI image, tasks included, as a user would. No
-  # vulnerability scan here: publish-image.yml scans what a release ships, and
-  # the weekly audit what was last released.
+  # Renders and updates a project in the CLI image, tasks included, as a user
+  # would. No vulnerability scan here: publish-image.yml scans what a release
+  # ships, and the weekly audit what was last released.
   image:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -104,12 +104,17 @@ jobs:
       # The runner's UID has no account in the image, like a host user's
       # `--user "$(id -u):$(id -g)"`.
       - name: Render a project in the image
+        env:
+          # A pull request's head, not GITHUB_SHA: GitHub replaces the merge
+          # commit when main moves, and a clone can't reach the old one.
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           out="$RUNNER_TEMP/render"
           mkdir "$out"
           cp scripts/hands_on_presets/python_api_type_1.yml "$out/answers.yml"
           docker run --rm --user "$(id -u):$(id -g)" --volume "$out:/project" \
-            firstkeel:ci rendered \
+            --env "IMAGE_REVISION=$REVISION" \
+            firstkeel:ci copy rendered \
             --data-file /project/answers.yml --defaults
           for lockfile in uv.lock package-lock.json .devcontainer/agents/package-lock.json; do
             if [ ! -s "$out/rendered/$lockfile" ]; then
@@ -118,9 +123,25 @@ jobs:
             fi
           done
           if [ ! -x "$out/rendered/scripts/setup_git" ]; then
-            echo "::error::scripts/setup_git rendered without its executable bit - the image's copy of the template lost it."
+            echo "::error::scripts/setup_git rendered without its executable bit - git records the wrong mode for it in the template, see AGENTS.md."
             exit 1
           fi
+      # On the project the last step made. update needs it committed, and the
+      # template's URL and commit in its answers.
+      - name: Update and recopy the project in the image
+        env:
+          REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          out="$RUNNER_TEMP/render"
+          git -C "$out/rendered" init --quiet
+          git -C "$out/rendered" add --all
+          git -C "$out/rendered" -c user.name=ci -c user.email=ci@example.com commit --quiet --message init
+          for command in update "recopy --overwrite"; do
+            # shellcheck disable=SC2086 # a command and its option
+            docker run --rm --user "$(id -u):$(id -g)" --volume "$out:/project" \
+              --env "IMAGE_REVISION=$REVISION" \
+              firstkeel:ci $command --defaults rendered
+          done
 
   # The ruleset's only required check: add new jobs to `needs`.
   # `always()`: a job skipped after a failed `needs` would report as passing.

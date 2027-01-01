@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from tests.dockerfile import UV_MOUNT, stages, uv_copies
-from tests.paths import PARTIALS_ROOT, ROOT, TEMPLATE
+from tests.paths import ROOT, TEMPLATE
 from tests.rendering import render
 from tests.workflows import (
     SBOM_IMAGE,
@@ -120,35 +120,11 @@ def test_each_stage_copies_in_only_the_uv_it_runs() -> None:
     assert by_name["dev"].index("COPY --from=uv ") < by_name["dev"].index("uv sync")
 
 
-def test_the_image_holds_the_whole_template() -> None:
-    # The image copies templates/ whole: the rendered files and the partials
-    # they include must both live in it. The extension and the Python it loads
-    # sit at the paths they have here: the extension finds the package by its
-    # path from copier.yml - see docs/architecture/layout.md.
-    for path in (TEMPLATE, PARTIALS_ROOT):
-        assert path.is_relative_to(ROOT / "templates"), path
-    dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
-    for copied in [
-        "copier.yml /template/copier.yml",
-        "templates/ /template/templates/",
-        "extensions/ /template/extensions/",
-        "packages/firstkeel_kit/src/ /template/packages/firstkeel_kit/src/",
-    ]:
-        assert f"\nCOPY {copied}\n" in dockerfile
-    dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
-    for admitted in [
-        "!copier.yml",
-        "!templates",
-        "!extensions",
-        "!packages/firstkeel_kit",
-        "!.devcontainer/cli-entrypoint.sh",
-    ]:
-        assert admitted in dockerignore
-
-
 def test_the_image_carries_the_license_and_the_notice() -> None:
     dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
-    assert "\nCOPY LICENSE NOTICE /template/\n" in stages(dockerfile)["cli"]
+    assert (
+        "\nCOPY LICENSE NOTICE /usr/share/doc/firstkeel/\n" in stages(dockerfile)["cli"]
+    )
     dockerignore = (ROOT / ".dockerignore").read_text().splitlines()
     for name in ["LICENSE", "NOTICE"]:
         assert (ROOT / name).is_file()
@@ -198,7 +174,7 @@ def entrypoint(*arguments: str) -> subprocess.CompletedProcess[str]:
         capture_output=True,
         text=True,
         check=False,
-        env={**os.environ, "PATH": "/usr/bin:/bin"},
+        env={**os.environ, "PATH": "/usr/bin:/bin", "IMAGE_REVISION": ""},
     )
 
 
@@ -214,14 +190,77 @@ def test_the_entrypoint_names_every_problem_at_once() -> None:
     result = entrypoint()
     assert result.returncode == 2
     assert result.stderr.startswith("cli-entrypoint: nothing rendered:\n")
-    assert "  - no project name - put it after the image" in result.stderr
+    assert "  - no command - put copy, update or recopy" in result.stderr
     assert "  - nothing is mounted at /project" in result.stderr
-    assert '--volume "$PWD:/project" <image> <name> [copier options]' in result.stderr
+    assert "  - the image doesn't name the template commit" in result.stderr
+    assert '--volume "$PWD:/project" <image> copy <name>' in result.stderr
 
 
 @needs_no_project_mount
-def test_the_entrypoint_refuses_to_render_into_the_container() -> None:
-    result = entrypoint("my-project")
+@pytest.mark.parametrize(
+    ("arguments", "problem"),
+    [
+        (["copy"], "no project name"),
+        (["my-project"], "unknown command 'my-project'"),
+        (["copy", "my-project"], None),
+        (["update"], None),
+        (["recopy"], None),
+    ],
+)
+def test_the_entrypoint_checks_the_command(
+    arguments: list[str], problem: str | None
+) -> None:
+    result = entrypoint(*arguments)
+    # The missing mount is reported either way.
     assert result.returncode == 2
     assert "  - nothing is mounted at /project" in result.stderr
-    assert "no project name" not in result.stderr
+    if problem:
+        assert f"  - {problem}" in result.stderr
+    else:
+        assert "command" not in result.stderr
+        assert "no project name" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("command", "template"),
+    [
+        ("copy", ["https://github.com/firstkeel/firstkeel.git"]),
+        ("update", []),
+        ("recopy", []),
+    ],
+)
+def test_each_command_renders_the_images_commit(
+    tmp_path: Path, command: str, template: list[str]
+) -> None:
+    # The script's own text, with the paths only a container has moved to
+    # tmp_path, and a copier that prints its arguments. CI's `image` job runs
+    # the real one.
+    project = tmp_path / "project"
+    project.mkdir()
+    mounts = tmp_path / "mountinfo"
+    mounts.write_text(f"1 0 0:1 / {project} rw - ext4 /dev/sda rw\n")
+    copier = tmp_path / "copier"
+    copier.write_text("#!/bin/sh\nprintf '%s\\n' \"$@\"\n")
+    copier.chmod(0o755)
+    script = tmp_path / "entrypoint.sh"
+    script.write_text(
+        ENTRYPOINT.read_text()
+        .replace("/proc/self/mountinfo", str(mounts))
+        .replace("/project", str(project))
+    )
+    result = subprocess.run(
+        ["sh", str(script), command, "my-project", "--data", "project_name=Two words"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            **os.environ,
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "IMAGE_REVISION": "0123abc",
+        },
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        *(command, "--trust", "--vcs-ref", "0123abc", *template),
+        *("my-project", "--data", "project_name=Two words"),
+    ]
