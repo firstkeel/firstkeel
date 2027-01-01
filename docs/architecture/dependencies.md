@@ -110,6 +110,25 @@ before changing it.
 
 **Revisit when:** The owner decides to.
 
+## Image pins shared with the Dockerfile are compared by hand
+
+**Decision:** `scripts/compare_image_pins` reports the images that
+`.devcontainer/Dockerfile` and `pins.toml` both pin but at a different version or
+digest. It pairs each stage with the pin of the same name, so a new shared image is
+compared without being listed. The script passes the exception,
+`--pin-key base=python-previous`: this repository runs on the template's `previous`
+Python line. No test and no CI job compares the two files, uv included:
+`tests/repo/test_ci_tools.py` only holds CI to the Dockerfile's uv.
+
+**Why:** Dependabot moves the Dockerfile and Renovate `pins.toml`, each on its own
+schedule, so a test would fail on most bumps until the other bot's PR lands. Rolling
+tags such as Python's and Node's `-slim` get a new digest on every re-push, so those two
+differ most often. Left unchecked, the gap goes unnoticed: on 2027-01-01 hadolint was
+v2.17.0 here and v2.20.0 in `pins.toml`, so the template tests linted the renders with
+an older hadolint than the generated projects get.
+
+**Revisit when:** One bot moves both files. Then a test can hold them equal.
+
 ## CI reads uv's version from the Dockerfile
 
 **Decision:** Every `setup-uv` step - the template's and this repository's - takes its

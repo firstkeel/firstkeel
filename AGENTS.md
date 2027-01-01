@@ -86,10 +86,11 @@ it.
   data it renders from (pins, package sets, project types, Python lines).
 - `packages/firstkeel_refresh/` - refreshes the template's snapshots: of upstream data
   (`pins.toml`, Chromium's seccomp profile) for `scripts/update_cached_versions`, and of
-  git's index (`executables.toml`) for `scripts/update_executables`. Never runs during a
-  render, so it is a dev dependency, not a runtime one, and depends on `firstkeel_kit`,
-  never the reverse. Code a render needs never goes here, and code only a refresh needs
-  never goes in `firstkeel_kit`.
+  git's index (`executables.toml`) for `scripts/update_executables`. Also compares this
+  repository's own image pins with the template's for `scripts/compare_image_pins`.
+  Never runs during a render, so it is a dev dependency, not a runtime one, and depends
+  on `firstkeel_kit`, never the reverse. Code a render needs never goes here, and code
+  only a refresh needs never goes in `firstkeel_kit`.
 - `tests/` - one suite for all of them.
 
 Render from the root with `--vcs-ref HEAD`

@@ -7,7 +7,6 @@ the container - and a new uv release could break CI with no change here.
 
 import re
 
-from firstkeel_kit.pins.catalog import Datasource, load_pins
 from tests.paths import ROOT, TEMPLATE
 from tests.workflows import (
     IMAGE_TOOLS,
@@ -25,11 +24,13 @@ from tests.workflows import (
 
 
 def test_ci_installs_the_containers_uv() -> None:
-    pinned = load_pins()[Datasource.DOCKER]["uv"].version
+    # Not compared with pins.toml: scripts/compare_image_pins does that.
     dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
-    assert f"/uv:{pinned}@" in dockerfile
+    (version,) = re.findall(
+        r"^FROM \S+:(\S+)@sha256:\S+ AS uv$", dockerfile, re.MULTILINE
+    )
     assert action_callers(ROOT, SETUP_UV)
-    assert setup_uv_version(ROOT) == pinned
+    assert setup_uv_version(ROOT) == version
 
 
 def test_ci_installs_the_containers_lint_tools() -> None:

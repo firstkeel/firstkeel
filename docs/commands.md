@@ -140,6 +140,21 @@ Run one folder or file directly while working on it:
 uv run pytest tests/template/test_databases.py
 ```
 
+## Compare the image pins
+
+`.devcontainer/Dockerfile` and `pins.toml` pin some of the same images, such as hadolint
+and Grype, and different bots move them. This repository's Python follows the template's
+`previous` line. To see which versions or digests differ:
+
+```sh
+scripts/compare_image_pins
+```
+
+It exits 1 if any does. Merge the open Dependabot (Dockerfile) or Renovate (`pins.toml`)
+PR, or move the older pin by hand, with its digest. No bot moves Python's line or Node's
+major. CI doesn't run it, because the two files differ whenever one bot's PR is merged
+before the other's.
+
 ## Build the package
 
 `firstkeel-kit` is not published, but it builds like any distributable package:
