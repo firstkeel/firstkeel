@@ -138,7 +138,8 @@ def test_a_release_publishes_as_a_generated_project_does(
     theirs = workflow(service_project, "publish-image.yml")
     for key in [True, "concurrency", "permissions"]:  # PyYAML reads `on` as True.
         assert ours[key] == theirs[key], key
-    assert ours["jobs"].keys() == theirs["jobs"].keys()
+    # Docker Hub is this repository's own: generated projects publish to ghcr.io.
+    assert ours["jobs"].keys() == theirs["jobs"].keys() | {"dockerhub"}
     for job in ["verify", "sbom"]:
         assert unpinned(ours["jobs"][job]) == unpinned(theirs["jobs"][job]), job
 
@@ -147,9 +148,89 @@ def test_a_release_publishes_as_a_generated_project_does(
         return unpinned({**job, "steps": steps})
 
     publish = ours["jobs"]["publish"]
+    # For the dockerhub job.
+    assert publish.pop("outputs") == {"digest": "${{ steps.push.outputs.digest }}"}
     assert without_build(publish) == without_build(theirs["jobs"]["publish"])
     (build,) = (s for s in publish["steps"] if s.get("name") == BUILD_STEP)
     assert "--target cli" in build["run"]
+
+
+def run_dockerhub_step(
+    tmp_path: Path, name: str, **env: str
+) -> subprocess.CompletedProcess[str]:
+    """Run a step of the dockerhub job with a docker that logs its arguments."""
+    steps = workflow(ROOT, "publish-image.yml")["jobs"]["dockerhub"]["steps"]
+    (step,) = (s for s in steps if s.get("name") == name)
+    docker = tmp_path / "docker"
+    docker.write_text(
+        "#!/bin/sh\n"
+        f"echo \"$*\" >> '{tmp_path}/docker.log'\n"
+        'case "$*" in *inspect*) echo "$COPIED" ;; esac\n'
+    )
+    docker.chmod(0o755)
+    return subprocess.run(
+        ["bash", "-eo", "pipefail", "-c", step["run"]],
+        capture_output=True,
+        text=True,
+        check=False,
+        env={
+            "PATH": f"{tmp_path}:/usr/bin:/bin",
+            "GITHUB_OUTPUT": str(tmp_path / "output"),
+            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+            **env,
+        },
+    )
+
+
+def test_docker_hub_gets_a_copy_of_the_scanned_image(tmp_path: Path) -> None:
+    job = workflow(ROOT, "publish-image.yml")["jobs"]["dockerhub"]
+    assert job["needs"] == ["publish"]
+    assert job["permissions"] == {}
+    # The token's secret is there, behind its deployment rules.
+    assert job["environment"] == {"name": "production"}
+
+    named = run_dockerhub_step(
+        tmp_path,
+        "Name the image",
+        GITHUB_REPOSITORY="Firstkeel/firstkeel",
+        TAG="v1.2.3",
+        DIGEST="sha256:abc",
+    )
+    assert named.returncode == 0, named.stderr
+    assert (tmp_path / "output").read_text().splitlines() == [
+        "source=ghcr.io/firstkeel/firstkeel@sha256:abc",
+        "ref=docker.io/firstkeel/firstkeel:1.2.3",
+        "account=firstkeel",
+    ]
+
+
+@pytest.mark.parametrize(("copied", "returncode"), [("sha256:a", 0), ("sha256:b", 1)])
+def test_the_docker_hub_copy_must_keep_the_digest(
+    tmp_path: Path, copied: str, returncode: int
+) -> None:
+    result = run_dockerhub_step(
+        tmp_path,
+        "Copy the image to Docker Hub",
+        SOURCE="ghcr.io/o/r@sha256:a",
+        REF="docker.io/o/r:1.2.3",
+        DIGEST="sha256:a",
+        COPIED=copied,
+    )
+    assert result.returncode == returncode, result.stderr
+    assert ("::error::" in result.stdout) == bool(returncode)
+    assert (tmp_path / "docker.log").read_text().splitlines()[0] == (
+        "buildx imagetools create --prefer-index=false"
+        " --tag docker.io/o/r:1.2.3 ghcr.io/o/r@sha256:a"
+    )
+
+
+def test_a_missing_docker_hub_token_names_the_fix(tmp_path: Path) -> None:
+    result = run_dockerhub_step(
+        tmp_path, "Log in to Docker Hub", ACCOUNT="firstkeel", DOCKERHUB_TOKEN=""
+    )
+    assert result.returncode == 1
+    assert "::error::DOCKERHUB_TOKEN is not set" in result.stdout
+    assert not (tmp_path / "docker.log").exists()
 
 
 def test_the_audit_scans_the_last_release_as_a_generated_project_does(

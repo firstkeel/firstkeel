@@ -101,3 +101,27 @@ Releases create git tags, and `copier copy gh:firstkeel/firstkeel` renders the n
 tag unless `--vcs-ref` says otherwise.
 
 **Revisit when:** Not expected to change.
+
+## Docker Hub gets a copy of the ghcr.io image, by digest
+
+**Decision:** `publish-image.yml`'s `dockerhub` job copies the image `publish` pushed
+from ghcr.io to `docker.io/firstkeel/firstkeel:<version>` with
+`docker buildx imagetools create`, and fails if the digest differs. ghcr.io stays the
+registry the README's commands use. The job is this repository's own: generated projects
+publish to ghcr.io only. It logs in with an access token, the `production` environment's
+`DOCKERHUB_TOKEN` secret, as the account the namespace is named after. We turned down a
+second build, a second push from the `publish` job, and OIDC for now.
+
+**Why:** A second build is another image, which nothing has scanned. With the same
+digest, the scan, the SBOM and the weekly audit hold for the copy, and
+`gh attestation verify oci://docker.io/firstkeel/firstkeel:<version> --repo firstkeel/firstkeel`
+passes, because GitHub finds attestations by digest. In a job of its own, the token is
+never on the runner that builds the image and runs Grype and Syft, a Docker Hub outage
+can't keep the SBOM from the release, and "Re-run failed jobs" repeats only the copy.
+
+OIDC would leave no token to store or rotate, but Docker offers it only to organizations
+with a Team, Business or Hardened Images subscription, or in the Docker-Sponsored Open
+Source program (as of 2027-01-01).
+
+**Revisit when:** The `firstkeel` namespace becomes such an organization: replace the
+token with an OIDC connection.
