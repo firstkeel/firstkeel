@@ -9,6 +9,8 @@ layout of generated projects. Before v1.0.0, any release can break them.
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
 ### Changed
 
 - **Breaking:** The docker image takes a copier command first: `<command> my-project`
@@ -52,5 +54,6 @@ repository.
   and Dependabot updates.
 - Build provenance and an SBOM for the firstkeel image, both signed.
 
-[Unreleased]: https://github.com/firstkeel/firstkeel/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/firstkeel/firstkeel/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/firstkeel/firstkeel/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/firstkeel/firstkeel/releases/tag/v0.1.0
