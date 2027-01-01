@@ -29,7 +29,7 @@ FROM ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72ac
 
 # Must match requires-python in pyproject.toml. Moves by hand: Dependabot only
 # bumps the digest.
-FROM python:3.14-slim@sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76 AS base
+FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS base
 
 # In both images: the template's tasks run npm to lock what they render.
 # The binary links libatomic1, which the node image has and python:slim
