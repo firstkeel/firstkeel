@@ -7,7 +7,8 @@
 #
 # A release can tag any commit, so verify checks the tagged commit is on main
 # with ci-success green before publish can push anything. sbom then attaches
-# the image's SBOM to the release.
+# the image's SBOM to the release, and dockerhub copies the image to Docker Hub
+# as <owner>/<repository>:<version>.
 name: Publish image
 
 on:
@@ -64,6 +65,8 @@ jobs:
       # Signs the provenance and SBOM attestations and stores them.
       id-token: write
       attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -220,3 +223,60 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name }}
         run: gh release upload "$TAG" "$RUNNER_TEMP"/sbom/*.spdx.json --clobber --repo "$GITHUB_REPOSITORY"
+
+  # A copy of what publish pushed, never a build of its own: the digest stays
+  # the same, so the scan, the SBOM and the attestations hold for it too. A job
+  # of its own, so the Docker Hub token is never beside the build, Grype and
+  # Syft, and a failure here re-runs alone. See docs/architecture/cli-image.md.
+  dockerhub:
+    needs: [publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+    # The source image is public: nothing here needs the GitHub token.
+    permissions: {}
+    steps:
+      - name: Name the image
+        id: name
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          repository="${GITHUB_REPOSITORY,,}"
+          {
+            echo "source=ghcr.io/$repository@$DIGEST"
+            echo "ref=docker.io/$repository:${TAG#v}"
+            echo "account=${repository%%/*}"
+          } >> "$GITHUB_OUTPUT"
+      # The account is the namespace: a personal access token's user, or an
+      # organization access token's organization.
+      - name: Log in to Docker Hub
+        env:
+          ACCOUNT: ${{ steps.name.outputs.account }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -z "$DOCKERHUB_TOKEN" ]; then
+            echo "::error::DOCKERHUB_TOKEN is not set - add a Docker Hub access token of the account $ACCOUNT, with read and write access, as a secret of the production environment, then re-run this job."
+            exit 1
+          fi
+          printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username "$ACCOUNT" --password-stdin
+      # --prefer-index=false: buildx would wrap a single manifest in an index,
+      # which has another digest.
+      - name: Copy the image to Docker Hub
+        env:
+          DIGEST: ${{ needs.publish.outputs.digest }}
+          REF: ${{ steps.name.outputs.ref }}
+          SOURCE: ${{ steps.name.outputs.source }}
+        run: |
+          docker buildx imagetools create --prefer-index=false --tag "$REF" "$SOURCE"
+          copied=$(docker buildx imagetools inspect --format '{{ .Manifest.Digest }}' "$REF")
+          if [ "$copied" != "$DIGEST" ]; then
+            echo "::error::$REF has the digest $copied, not $DIGEST as on ghcr.io - its attestations don't cover it. Delete the tag on Docker Hub, then re-run this job."
+            exit 1
+          fi
+          echo "Published $REF@$DIGEST, a copy of $SOURCE" >> "$GITHUB_STEP_SUMMARY"
+      # Even after a failure: the token stays in ~/.docker/config.json until then.
+      - name: Log out of Docker Hub
+        if: always()
+        run: docker logout docker.io

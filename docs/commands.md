@@ -64,9 +64,15 @@ Publish a GitHub Release whose tag (`v1.2.3`) is a commit on `main` with CI gree
 `.github/workflows/publish-image.yml` checks both, builds the `cli` stage of
 `.devcontainer/Dockerfile`, scans it with Grype and pushes
 `ghcr.io/firstkeel/firstkeel:1.2.3`. The release then gets the image's SBOM, written by
-Syft, as `firstkeel-1.2.3.spdx.json`. The weekly audit scans the latest release's image
-again. Restrict the `production` environment under Settings -> Environments ->
-Deployment branches and tags to `v*`.
+Syft, as `firstkeel-1.2.3.spdx.json`, and the image is copied to Docker Hub as
+`firstkeel/firstkeel:1.2.3`. The weekly audit scans the latest release's image again.
+Restrict the `production` environment under Settings -> Environments -> Deployment
+branches and tags to `v*`.
+
+The copy needs a Docker Hub access token of the `firstkeel` account, with read and write
+access, as the `production` environment's `DOCKERHUB_TOKEN` secret. When the token
+expires, only the `dockerhub` job fails: replace the secret, then choose "Re-run failed
+jobs".
 
 See [docs/architecture/cli-image.md](architecture/cli-image.md).
 

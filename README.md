@@ -42,6 +42,9 @@ Rendering needs network access. Copier's options go after the name, such as
 folder. `--user` makes the files yours on a Linux host. Docker Desktop maps the owner on
 its own.
 
+Releases from v0.2.1 on are also on Docker Hub, as `firstkeel/firstkeel:<version>`: the
+same image, with the same digest.
+
 The same image runs copier's other two commands on a project it made. Commit the project
 first, then replace `copy my-project` with one of these:
 
