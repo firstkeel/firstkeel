@@ -65,7 +65,7 @@ def test_the_image_mounts_every_member_where_it_runs(member: str) -> None:
     runs = re.findall(r"^RUN (?:.*\\\n)*.*$", dockerfile, re.MULTILINE)
     syncs = [run for run in runs if "uv sync" in run]
     # base's, then dev's editable install. cli has none of its own: it
-    # renders with the firstkeel_kit source it copies - see
+    # renders with the firstkeel_kit source it clones - see
     # docs/architecture/cli-image.md.
     assert len(syncs) == 2
     mount = f"--mount=type=bind,source={member},target=/workspace/{member} "

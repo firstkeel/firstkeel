@@ -1,8 +1,12 @@
 #!/bin/sh
-# The CLI image's entrypoint: renders the template baked into the image into
-# /project/<name> - see docs/architecture/cli-image.md. Copier's options go
-# after the name, e.g. `my-project --data-file /project/answers.yml`.
+# The CLI image's entrypoint: runs copier's copy, update or recopy in /project
+# with this repository's template, at the commit the image was built from - see
+# docs/architecture/cli-image.md. The rest of the command line is copier's,
+# e.g. `copy my-project --data-file /project/answers.yml`.
 set -eu
+
+# Recorded in each project, where `copier update` looks for the template.
+template=https://github.com/firstkeel/firstkeel.git
 
 # Single quotes: the usage shows the command to type, unexpanded.
 # shellcheck disable=SC2016
@@ -23,9 +27,13 @@ user_mounts() {
     /proc/self/mountinfo 2>/dev/null | tr '\n' ' '
 }
 
-if [ "$#" -eq 0 ]; then
-  problem "no project name - put it after the image: ... <image> my-project"
-fi
+command=${1:-}
+case $command in
+  copy) [ "$#" -gt 1 ] || problem "no project name - put it after copy: ... <image> copy my-project" ;;
+  update | recopy) ;;
+  "") problem "no command - put copy, update or recopy after the image" ;;
+  *) problem "unknown command '$command' - use copy, update or recopy" ;;
+esac
 
 # Without a mount the project would land in the container and vanish with it.
 if ! awk '$5 == "/project" { found = 1 } END { exit !found }' /proc/self/mountinfo 2>/dev/null; then
@@ -37,13 +45,24 @@ elif [ ! -w /project ]; then
     "with --user \"\$(id -u):\$(id -g)\""
 fi
 
+if [ -z "${IMAGE_REVISION:-}" ]; then
+  problem "the image doesn't name the template commit to render -" \
+    "build it with --build-arg IMAGE_REVISION=<a commit on GitHub>"
+fi
+
 if [ -n "$problems" ]; then
   echo "cli-entrypoint: nothing rendered:$problems" >&2
-  echo "Usage: $run <name> [copier options]" >&2
-  echo "Renders the template into ./<name>, asking its questions." >&2
+  echo "Usage: $run copy <name> [copier options]" >&2
+  echo "       $run update|recopy [name] [copier options]" >&2
   exit 2
 fi
 
+shift
 # --trust: the template's Jinja extension and tasks are "unsafe" copier
-# features, and this image runs no template but its own.
-exec copier copy --trust /template "$@"
+# features. --vcs-ref: copier would render the newest release, which this
+# image's packages may be too old for.
+case $command in
+  copy) exec copier copy --trust --vcs-ref "$IMAGE_REVISION" "$template" "$@" ;;
+  # The project's answers name the template.
+  *) exec copier "$command" --trust --vcs-ref "$IMAGE_REVISION" "$@" ;;
+esac

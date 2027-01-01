@@ -26,14 +26,15 @@ renders without the lockfiles, which need uv, npm and network access.
 
 ## Render with the CLI image
 
-The image a release publishes holds copier, `firstkeel_kit` and the template. The README
-shows the `docker run`. Build and try the working tree's image from the host, since the
-devcontainer has no Docker:
+The image a release publishes renders the template from GitHub, at the commit it was
+built from. The README shows the `docker run`. Build and try one from the host, since
+the devcontainer has no Docker. It renders the pushed commit, not the working tree:
 
 ```sh
-docker build --file .devcontainer/Dockerfile --target cli --tag firstkeel .
+docker build --file .devcontainer/Dockerfile --target cli --tag firstkeel \
+  --build-arg IMAGE_REVISION="$(git rev-parse HEAD)" .
 docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD/.hands_on_test_template_output:/project" \
-  firstkeel my-project
+  firstkeel copy my-project
 ```
 
 ## Publishing it
@@ -44,11 +45,7 @@ Publish a GitHub Release whose tag (`v1.2.3`) is a commit on `main` with CI gree
 `ghcr.io/firstkeel/firstkeel:1.2.3`. The release then gets the image's SBOM, written by
 Syft, as `firstkeel-1.2.3.spdx.json`. The weekly audit scans the latest release's image
 again. Restrict the `production` environment under Settings -> Environments ->
-Deployment branches and tags to `v*`. To build it locally, from the host:
-
-```sh
-docker build --file .devcontainer/Dockerfile --target cli --tag firstkeel .
-```
+Deployment branches and tags to `v*`.
 
 See [docs/architecture/cli-image.md](architecture/cli-image.md).
 
