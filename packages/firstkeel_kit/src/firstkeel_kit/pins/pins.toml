@@ -41,8 +41,8 @@ digest = "sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27
 [docker.hadolint]
 package = "hadolint/hadolint"
 track = 'v\d+\.\d+\.\d+'
-version = "v2.17.0"
-digest = "sha256:fcfb13bca1f605f3eb57d6afe57feb3451d1d4cbdfee1d3bdeeb3e7275b0f569"
+version = "v2.20.0"
+digest = "sha256:7e7f666cce0dbb21a0e4b0fea3de46ad2bb721202c45ec6653412292fce94d42"
 
 [docker.shellcheck]
 package = "koalaman/shellcheck"
@@ -83,13 +83,13 @@ digest = "sha256:bea79f93bb3af272364f74739bf14348d12cc7f998e743258c9bbbd0915b2f9
 package = "python"
 track = false
 version = "3.15-slim"
-digest = "sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f"
+digest = "sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a"
 
 [docker.python-previous]
 package = "python"
 track = false
 version = "3.14-slim"
-digest = "sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f76"
+digest = "sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0"
 
 # Services: the major is fixed in the track because a new major must upgrade
 # the data volume first (pg_upgrade, MongoDB's FCV). Qdrant only migrates from
@@ -99,7 +99,7 @@ digest = "sha256:f184ac0582d6fbb935f7398493e0e2dc0a378afb0ee0ce9fe9cf42529e419f7
 package = "postgres"
 track = '18\.\d+-trixie'
 version = "18.7-trixie"
-digest = "sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579"
+digest = "sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc"
 
 [docker.mongodb]
 package = "mongo"
@@ -211,11 +211,11 @@ digest = "7245906fb61fa33a13554f9d5fb856fe61758086"
 alembic = { version = "1.20.1" }
 crawlee = { version = "1.11.9" }
 duckdb = { version = "2.0.1" }
-fastapi = { version = "0.168.4" }
+fastapi = { version = "0.170.9" }
 hatch-vcs = { version = "0.5.0" }
 hatchling = { version = "1.33.0" }
-httpx2 = { version = "2.18.1" }
-hypothesis = { version = "6.177.3" }
+httpx2 = { version = "2.18.4" }
+hypothesis = { version = "6.179.0" }
 marimo = { version = "0.26.1" }
 mypy = { version = "2.5.0" }
 neo4j = { version = "6.4.1" }
@@ -228,7 +228,7 @@ pandas-stubs = { version = "3.1.2.261202" }
 pip-audit = { version = "2.10.1" }
 playwright = { version = "1.66.1" }
 polars = { version = "2.2.0" }
-psycopg = { version = "3.3.10" }
+psycopg = { version = "3.3.11" }
 pyarrow = { version = "27.0.0" }
 pydantic = { version = "2.14.4" }
 pymongo = { version = "4.20.3" }
@@ -238,17 +238,17 @@ pytest-xdist = { version = "3.9.0" }
 qdrant-client = { version = "1.21.0" }
 redis = { version = "8.2.1" }
 ruff = { version = "0.17.8" }
-rumdl = { version = "0.4.3" }
+rumdl = { version = "0.5.0" }
 sqlalchemy = { version = "2.1.10" }
-tombi = { version = "1.12.2" }
-typos = { version = "1.53.0" }
+tombi = { version = "1.12.12" }
+typos = { version = "1.54.0" }
 uvicorn = { version = "0.58.0" }
 validate-pyproject = { version = "0.27" }
-zizmor = { version = "1.33.1" }
+zizmor = { version = "1.34.0" }
 
 [npm]
-"@anthropic-ai/claude-code" = { version = "2.1.357" }
+"@anthropic-ai/claude-code" = { version = "2.1.358" }
 "@openai/codex" = { version = "0.180.0" }
-"@opencode/cli" = { version = "2.6.7" }
+"@opencode/cli" = { version = "2.7.0" }
 "@playwright/cli" = { version = "0.1.27" }
 prettier = { version = "3.10.3" }
