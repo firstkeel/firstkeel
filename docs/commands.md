@@ -39,6 +39,27 @@ docker run --rm -it --user "$(id -u):$(id -g)" --volume "$PWD/.hands_on_test_tem
 
 ## Publishing it
 
+First give the release its section in [CHANGELOG.md](../CHANGELOG.md), in a pull
+request:
+
+1. Rename `Unreleased` to the version and date, such as `## [1.2.3] - 2027-01-31`, and
+   add an empty `## [Unreleased]` above it.
+2. At the bottom of the file, point `[Unreleased]` at `compare/v1.2.3...HEAD` and add
+   `[1.2.3]` with `compare/<previous tag>...v1.2.3`.
+
+Once it is merged, print that section as the draft of the release notes:
+
+```sh
+version=1.2.3
+awk -v heading="## [$version]" \
+  '/^## \[/ { found = index($0, heading) == 1; next } /^\[.*\]: / { next } found' \
+  CHANGELOG.md | npx prettier --parser markdown --prose-wrap never
+```
+
+Prettier joins the wrapped lines, because GitHub shows each line break in release notes.
+Add what the announcement needs, such as the `docker run` command. Link to files at the
+release's tag (`blob/v1.2.3/...`), never at `main`, which moves on.
+
 Publish a GitHub Release whose tag (`v1.2.3`) is a commit on `main` with CI green.
 `.github/workflows/publish-image.yml` checks both, builds the `cli` stage of
 `.devcontainer/Dockerfile`, scans it with Grype and pushes

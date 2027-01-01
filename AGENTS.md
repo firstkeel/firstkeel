@@ -105,6 +105,22 @@ function, registered in `copier_extension.py`, with a unit test.
 propose the change to your human. See
 [docs/architecture/layout.md](docs/architecture/layout.md).
 
+## Changelog
+
+[CHANGELOG.md](CHANGELOG.md) is the record of what each release changed, and the source
+of its GitHub release notes. It follows
+[Keep a Changelog 2.0.0](https://keepachangelog.com/en/2.0.0/). When a change is notable
+to someone who uses the image or a generated project, add it under `Unreleased`:
+
+- Write for that user: what is different for them and why, not how it was done. Never
+  paste commit messages. Several commits can be one entry, and most need none: leave out
+  refactors, tests, CI, and version bumps that users won't notice.
+- Use only `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed` and `Security`. Start a
+  `Security` entry with its CVE, if it has one.
+- Start a breaking entry with `**Breaking:**`, and say what to do about it.
+- Describe the difference from the last release. Something added and then fixed between
+  two releases is one `Added` entry.
+
 ## Architecture decisions
 
 [docs/architecture/](docs/architecture/README.md) records why things are the way they
